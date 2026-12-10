@@ -153,4 +153,94 @@ describe('useTokenStore', () => {
     expect(store.applyTokensSnapshot(snapshot)).toBe(false);
     expect(store.canUndo).toBe(false);
   });
+
+  it('applies primaryTextMode fix and color fix for #FACC15 with Undo support', () => {
+    const store = useTokenStore();
+    store.setColor('primary', '#FACC15');
+    expect(store.wcagFailCount).toBe(1);
+
+    const modeOutcome = store.applyPrimaryTextModeFix();
+    expect(modeOutcome).toEqual({
+      pairId: 'onPrimaryOnPrimary',
+      kind: 'primaryTextMode',
+      message: '已將主色按鈕切換為深字（#0F172A）',
+    });
+    expect(store.tokens.primaryTextMode).toBe('dark');
+    expect(store.onPrimaryHex).toBe('#0F172A');
+    expect(store.wcagFailCount).toBe(0);
+    expect(store.canUndo).toBe(true);
+
+    expect(store.undoLastApply()).toBe(true);
+    expect(store.tokens.primaryTextMode).toBe('light');
+    expect(store.wcagFailCount).toBe(1);
+
+    const colorOutcome = store.applyWcagColorFix('onPrimaryOnPrimary');
+    expect(colorOutcome?.kind).toBe('color');
+    expect(colorOutcome?.pairId).toBe('onPrimaryOnPrimary');
+    expect(store.tokens.colors.primary).not.toBe('#FACC15');
+    expect(store.wcagFailCount).toBe(0);
+
+    expect(store.undoLastApply()).toBe(true);
+    expect(store.tokens.colors.primary).toBe('#FACC15');
+    expect(store.wcagFailCount).toBe(1);
+  });
+
+  it('rejects primaryTextMode fix in mid-lightness dual-fail zone and keeps previousSnapshot intact', () => {
+    const store = useTokenStore();
+    store.setColor('primary', '#7A7A7A');
+    expect(store.wcagResults[4]?.suggestedPrimaryTextMode).toBeUndefined();
+    expect(store.applyPrimaryTextModeFix()).toBeNull();
+    expect(store.canUndo).toBe(false);
+
+    const outcome = store.applyWcagColorFix('onPrimaryOnPrimary');
+    expect(outcome?.kind).toBe('color');
+    expect(store.wcagFailCount).toBe(0);
+    expect(store.canUndo).toBe(true);
+    expect(store.undoLastApply()).toBe(true);
+    expect(store.tokens.colors.primary).toBe('#7A7A7A');
+  });
+
+  it('re-evaluates primaryTextMode symmetrically when primary is manually changed and resets on preset', () => {
+    const store = useTokenStore();
+    store.setColor('primary', '#FACC15');
+    expect(store.applyPrimaryTextModeFix()?.kind).toBe('primaryTextMode');
+    expect(store.tokens.primaryTextMode).toBe('dark');
+
+    // Manually changing back to dark blue immediately exposes light-text recovery
+    store.setColor('primary', '#1D4ED8');
+    const primaryResult = store.wcagResults.find((item) => item.pairId === 'onPrimaryOnPrimary')!;
+    expect(primaryResult.passAA).toBe(false);
+    expect(primaryResult.suggestedPrimaryTextMode).toBe('light');
+
+    const switchedBack = store.applyPrimaryTextModeFix();
+    expect(switchedBack?.message).toBe('已將主色按鈕切換為白字（#FFFFFF）');
+    expect(store.tokens.primaryTextMode).toBe('light');
+    expect(store.wcagFailCount).toBe(0);
+
+    // Preset application also resets primaryTextMode to preset's mode
+    store.setColor('primary', '#FACC15');
+    store.applyPrimaryTextModeFix();
+    expect(store.tokens.primaryTextMode).toBe('dark');
+    store.applyPreset('pine');
+    expect(store.tokens.primaryTextMode).toBe('light');
+  });
+
+  it('fixes dual-background textMuted simultaneously and returns null on unfixable backgrounds', () => {
+    const store = useTokenStore();
+    store.setColor('textMuted', '#CBD5E1');
+    expect(store.wcagFailCount).toBe(2);
+
+    const outcome = store.applyWcagColorFix('textMutedOnBackground');
+    expect(outcome?.kind).toBe('color');
+    expect(store.wcagFailCount).toBe(0);
+
+    // Unfixable dual-background keeps previousSnapshot untouched
+    const snapshotBeforeUnfixable = store.previousSnapshot;
+    store.setColor('background', '#0F172A');
+    store.setColor('surface', '#FFFFFF');
+    store.setColor('textPrimary', '#64748B');
+
+    expect(store.applyWcagColorFix('textPrimaryOnBackground')).toBeNull();
+    expect(store.previousSnapshot).toEqual(snapshotBeforeUnfixable);
+  });
 });

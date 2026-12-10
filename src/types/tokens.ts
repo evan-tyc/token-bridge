@@ -46,6 +46,12 @@ export interface WcagCheckResult {
   unfixableReason?: string;
 }
 
+export interface WcagFixOutcome {
+  pairId: WcagPairId;
+  kind: 'color' | 'primaryTextMode';
+  message: string;
+}
+
 export interface ThemeProposal {
   id: string;
   roomId: string;

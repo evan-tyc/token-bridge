@@ -7,10 +7,25 @@ import {
   RADIUS_RANGE,
   TOKEN_PRESETS,
 } from '@/constants/tokens';
-import type { DesignTokenConfig, TokenColorKey, TokenPreset, TokenPresetId } from '@/types/tokens';
+import type {
+  DesignTokenConfig,
+  TokenColorKey,
+  TokenPreset,
+  TokenPresetId,
+  WcagFixOutcome,
+  WcagPairId,
+} from '@/types/tokens';
 import { normalizeHexColor } from '@/utils/color';
 import { resolveOnPrimaryHex, toPreviewCssVars } from '@/utils/tokenExport';
 import { evaluateWcagChecks } from '@/utils/wcag';
+
+const PAIR_TARGET_COLOR_MAP: Record<WcagPairId, { key: TokenColorKey; label: string }> = {
+  textPrimaryOnBackground: { key: 'textPrimary', label: '主文字' },
+  textPrimaryOnSurface: { key: 'textPrimary', label: '主文字' },
+  textMutedOnBackground: { key: 'textMuted', label: '次文字' },
+  textMutedOnSurface: { key: 'textMuted', label: '次文字' },
+  onPrimaryOnPrimary: { key: 'primary', label: '主色' },
+};
 
 function clampInt(value: number, min: number, max: number): number | null {
   if (!Number.isFinite(value)) {
@@ -112,6 +127,43 @@ export const useTokenStore = defineStore('tokens', () => {
     return applied ? preset : null;
   }
 
+  function applyWcagColorFix(pairId: WcagPairId): WcagFixOutcome | null {
+    const result = wcagResults.value.find((item) => item.pairId === pairId);
+    if (!result || result.passAA || !result.suggestedFixHex) {
+      return null;
+    }
+    const target = PAIR_TARGET_COLOR_MAP[pairId];
+    const next = cloneTokens(tokens.value);
+    next.colors[target.key] = result.suggestedFixHex;
+    if (!applyTokensSnapshot(next)) {
+      return null;
+    }
+    return {
+      pairId,
+      kind: 'color',
+      message: `已將${target.label}修正為 ${result.suggestedFixHex}`,
+    };
+  }
+
+  function applyPrimaryTextModeFix(): WcagFixOutcome | null {
+    const result = wcagResults.value.find((item) => item.pairId === 'onPrimaryOnPrimary');
+    if (!result || result.passAA || !result.suggestedPrimaryTextMode) {
+      return null;
+    }
+    const mode = result.suggestedPrimaryTextMode;
+    const next = cloneTokens(tokens.value);
+    next.primaryTextMode = mode;
+    if (!applyTokensSnapshot(next)) {
+      return null;
+    }
+    return {
+      pairId: 'onPrimaryOnPrimary',
+      kind: 'primaryTextMode',
+      message:
+        mode === 'dark' ? '已將主色按鈕切換為深字（#0F172A）' : '已將主色按鈕切換為白字（#FFFFFF）',
+    };
+  }
+
   function undoLastApply(): boolean {
     if (previousSnapshot.value === null) {
       return false;
@@ -141,6 +193,8 @@ export const useTokenStore = defineStore('tokens', () => {
     setFontSizeBasePx,
     applyTokensSnapshot,
     applyPreset,
+    applyWcagColorFix,
+    applyPrimaryTextModeFix,
     undoLastApply,
     resetToDefault,
   };
