@@ -1,0 +1,168 @@
+# TokenBridge 設計對齊工作台 — 開發規格書
+
+> **定位**：通用型 Design Token 即時預覽與團隊對齊工具（預設內建「臺中市政府青年局」政府專題情境），讓設計與非設計成員在同一畫布即時驗證色彩、圓角、字級與 WCAG 無障礙對比度，並於團隊投票定案後一鍵匯出程式碼變數。
+
+---
+
+## 1. 產品定位與核心閉環
+
+* **核心閉環**：**即時看懂樣式變化 → 自動擋下不符無障礙對比度的配色 → 團隊雲端投票定案並一鍵匯出程式碼變數**。
+* **解決痛點**：消除非設計背景成員對色碼與圓角的抽象理解落差、守住政府網站 WCAG 對比度與鍵盤操作門檻、免除定案後手動抄寫 CSS 變數的誤差。
+
+---
+
+## 2. MVP 規格（必做核心）
+
+### 2.1 畫面三區與互動規則
+
+1. **左欄（控制面板＋WCAG 紅綠燈）**：
+   * 採單一畫布編輯，調整 6 色（`primary`、`secondary`、`background`、`surface`、`textPrimary`、`textMuted`）、圓角（`radiusPx`: `0–24px`）、基準字級（`fontSizeBasePx`: `14–18px`），並提供 3 組一鍵套用的起手色票。
+   * 主色按鈕字色（`primaryTextMode`: `'light' | 'dark'`）預設採白字 `'light'`（`#FFFFFF`），不於一般狀態額外露出開關；僅當主色按鈕對比度亮紅燈時採**漸進式揭露**提供切換為深字（`#0F172A`）或調整主色明度的選項。
+   * 成功／警告／錯誤三種狀態語意色由系統內建合格配色，不納入左欄調色盤；`secondary` 輔色在預覽元件僅用於非正文承載元素（如次按鈕外框／hover 淡底、活動標籤淺底搭配已檢核 `textPrimary` 文字、導覽列底線或裝飾強調），避免繞過 5 組 WCAG 檢核。
+   * 每次套用起手色票、套用他人提案或執行一鍵修正後，提供極簡草稿復原機制（Pinia 保留最近快照並於輕量 Toast 附「復原」操作），避免誤點覆蓋調色草稿。
+2. **右欄主舞台（即時元件預覽）與小螢幕 RWD**：
+   * 同專案 Vue 元件直接綁定 CSS 變數（免 `iframe`），毫秒級換裝；預覽舞台採**局部專屬前綴 CSS 變數**（例如 `--preview-primary`、`--preview-text-base`）注入預覽容器作用域，避免污染編輯器本體樣式。桌機寬度（`>= lg`）於上方切換桌機（`100%`）／手機（`375px` 置中模擬框），採 **Tailwind CSS v4 原生容器查詢（`@container`）** 控制排版。
+   * **小螢幕（`< lg`）互動架構**：主舞台常駐於畫面上方，螢幕寬度不足時自動隱藏桌機／手機模擬切換鈕並以小字提示（於較寬螢幕開啟可切換雙視角）；底部固定雙操作鈕（「調色與檢核」附紅燈數／「團隊提案」附提案數），點擊滑出約 `55%` 螢幕高度的**半高抽屜**（上半部維持即時預覽可見、重用原控制面板與提案列表元件、抽屜頂部附展開／收合鈕、支援 `Esc` 關閉與焦點返回）；「新增提案表單」改以標準彈窗（Modal）開啟以避開手機虛擬鍵盤遮擋。
+   * 固定內建 4 大展示元件（切版紀律：高度不寫死、按鈕與導覽列允許自動換行、行高採無單位倍數如 `1.5`，為後續 P2 文字縮放預留彈性）：
+     * **迷你導覽列**：品牌 `臺中市政府青年局`｜連結 `最新消息`、`補助計畫`、`青年創業`｜搜尋框 `搜尋補助或活動關鍵字`
+     * **活動資訊卡片**：標籤 `創業補助`、`開放申請`｜標題 `2026 臺中青年創業孵化計畫徵件開跑`｜內文 `提供最高 50 萬元創業啟動金與一對一業師輔導，協助青年團隊完成商模驗證與市場落地。`｜主／次按鈕 `立即線上申請`、`查看申請簡章`
+     * **迷你表單**：欄位標籤 `申請聯絡信箱`（提示 `name@example.com`）｜勾選 `我已閱讀並同意個人資料蒐集聲明`｜錯誤提示示範 `請輸入有效的電子郵件格式，以便寄發審查通知。`
+     * **狀態提示條**：成功 `申請資料已送出，案件編號 #TC-20260412。`｜警告 `計畫書附件容量上限為 10 MB，建議先壓縮後上傳。`｜錯誤 `系統偵測到必填欄位尚未填寫完整，請檢查標示區塊。`
+3. **底部／側邊抽屜（團隊提案庫）**：
+   * **進場與分房（無公共 `demo` 房）**：未帶 `?room=` 開啟首頁即進入本機試玩模式；啟動卡提供「一鍵建房」（呼叫 `create_room` 建立極簡 `rooms` 紀錄，產生高熵代碼 `tb-<8碼英數>` 或強制附帶隨機碼的 `<自訂英文代稱>-<6碼英數>`，不重整更新網址並保留手上草稿）與「輸入代碼加入」（支援智慧解析純房號、大小寫、前後空白或整串含 `?room=` 的分享網址，擷取房號後透過 `get_room_proposals` 單次驗證房間是否存在並取得提案與投票狀態；若查無房間則明確提示代碼不存在，若為已建置空房則維持當前畫布等待第一筆提案，若有已定案版本則優先載入）。
+   * **房內協作**：支援前端關鍵字即時篩選、一鍵套用提案、雙向愛心投票（點一下 `+1`、再點一下收回 `-1`）、刪除自己的提案（旁註提示僅限原瀏覽器刪除自己提案）、複製房間分享連結，以及房內全員可操作的「標記／取消唯一定案」（二次確認視窗同步提示該提案的 WCAG 檢核結果，定案自動置頂並顯示標籤）。另提供無痛局部同步：提案庫標頭附「重新整理提案」按鈕，並於視窗切回前景（`visibilitychange`）或手機展開提案抽屜時搭配 15 秒節流靜默重拉 `get_room_proposals`，且絕不覆蓋左欄草稿。
+
+### 2.2 WCAG 對比度檢核與一鍵修正
+
+* **5 組核心配對**：
+  1. `textPrimary` 對 `background`
+  2. `textPrimary` 對 `surface`
+  3. `textMuted` 對 `background`
+  4. `textMuted` 對 `surface`
+  5. 主色按鈕文字（依 `primaryTextMode` 取 `#FFFFFF` 或 `#0F172A`）對 `primary`
+* **判定門檻**：`< 4.5:1` 亮紅燈警告；`>= 4.5:1` 綠燈通過 AA；`>= 7.0:1` 標示 AAA 高標準。
+* **一鍵修正演算法（OKLCH＋sRGB 色域收斂）**：
+  * 零外部相依純 TypeScript 實作：將目標色轉為人眼感知均勻的 **OKLCH** 色彩空間，鎖定色相（Hue）與彩度（Chroma），依底色明暗方向以二分搜尋調整明度（Lightness）至精準跨過 `4.5:1`，並於每個候選明度進行 **sRGB 色域收斂（Gamut Mapping）** 避免色相漂移。
+  * **雙底色聯立求解**：修正 `textPrimary` 或 `textMuted` 時，同時滿足 `min(對 background 對比度, 對 surface 對比度) >= 4.5`；若 `background` 與 `surface` 明暗基調落差過大導致數學交集為空（無解），停用該項一鍵修正鈕並明確提示請將兩底色調整至相近明暗基調。
+  * **主色按鈕漸進式揭露、智慧優先級與狀態同步防呆**：當第 5 組配對 `< 4.5:1` 亮紅燈時，介面採智慧優先級判定：先試算切換 `primaryTextMode`（深字 `#0F172A`／白字 `#FFFFFF`）是否可直接通過 AA；若可通過則優先推薦「切換按鈕字色（保留品牌主色）」，並將「OKLCH 調整主色明度」列為次選；若深淺字皆未達 `4.5:1`，則僅提供「OKLCH 調整主色明度」（不顯示切換後仍為紅燈的無效選項）。當使用者手動變更 `primary` 導致目前 `primaryTextMode` 失效（例如切為 `'dark'` 後又改回深藍主色）時，即時重驗並觸發對稱的紅燈漸進式揭露；套用內建起手色票時同步重設為該色票定義的 `primaryTextMode`。
+
+### 2.3 匯出格式（MVP 2 種）
+
+匯出時統一輸出對齊 Tailwind CSS v4 `@theme` 命名慣例的標準變數清單（與預覽舞台的局部前綴變數分離）：`--color-primary`、`--color-secondary`、`--color-background`、`--color-surface`、`--color-text-primary`、`--color-text-muted`、`--color-on-primary`、`--radius-base`、`--text-base`。
+
+1. **`:root` CSS 變數區塊**（支援一鍵複製，完整輸出上述 9 個標準變數）。
+2. **Tailwind CSS v4 `@theme` 設定區塊**（支援一鍵複製，完整輸出上述 9 個標準變數）。
+
+### 2.4 內建 3 組起手色票（純前端，全項通過 WCAG AA）
+
+| 範本名稱 | `primary` / `secondary` | `background` / `surface` | `textPrimary` / `textMuted` | `radiusPx` / `primaryTextMode` | 關鍵對比度驗算 |
+| :--- | :--- | :--- | :--- | :--- | :--- |
+| **公部門專業藍**（預設） | `#1D4ED8` / `#0369A1` | `#F8FAFC` / `#FFFFFF` | `#0F172A` / `#475569` | `6px` / `'light'` | 主文對底 `17.06:1` (AAA)・次文對底 `7.24:1` (AAA)・主色配白字 `6.70:1` (AA) |
+| **青年活力暖橘** | `#C2410C` / `#0F766E` | `#FFFBF5` / `#FFFFFF` | `#1C1917` / `#57534E` | `12px` / `'light'` | 主文對底 `16.96:1` (AAA)・次文對底 `7.40:1` (AAA)・主色配白字 `5.18:1` (AA) |
+| **自然親民綠** | `#15803D` / `#0E7490` | `#F6FAF7` / `#FFFFFF` | `#14261C` / `#4B5E52` | `8px` / `'light'` | 主文對底 `15.06:1` (AAA)・次文對底 `6.60:1` (AA)・主色配白字 `5.02:1` (AA) |
+
+---
+
+## 3. 技術架構與工程亮點
+
+* **技術棧**：Vue 3（Composition API）+ TypeScript（Strict Mode）+ Tailwind CSS v4（`@container`）+ Pinia + Supabase（Postgres + Anonymous Sign-Ins）。
+* **資料與權限設計**（完整 DDL 與策略見 [supabase_schema.sql](./supabase_schema.sql)）：
+  * **極簡 `rooms` 表＋外鍵＋RPC 收口**：獨立 `rooms` 表驗證房間存在性並防止平行無效房間（`rooms` 與 `create_room` 強制至少 8 碼高熵下限 `^[a-z0-9][a-z0-9-]{7,31}$`，`get_room_proposals` 採寬容檢查 `^[a-z0-9][a-z0-9-]{2,31}$`）；關閉 `rooms` 與 `theme_proposals` 對前端的跨房直接 `SELECT`（`theme_proposals` 僅允許作者讀取自己剛寫入的資料，並以 `jsonb_typeof(tokens) = 'object' and pg_column_size(tokens) <= 4096` 限制寫入型別與 4KB 上限），所有房間建立、讀房與提案查詢統一由 `create_room` 與 `get_room_proposals` 兩個 `SECURITY DEFINER` RPC 控管。
+  * **提案不可覆寫快照**：僅開放新增與刪除（想調整請載入舊案微調後另存新案），防止投票後內容遭修改導致票數失真，同時免除 `UPDATE` 權限與防篡改 Trigger 複雜度。
+  * **匿名登入＋RLS＋原子 RPC**：開頁自動匿名登入取得 `auth.uid()`；僅原作者可刪除自己提案（限原瀏覽器，未來如需跨裝置認人可透過 `linkIdentity` 升級綁定帳號），票數與定案旗標一律透過 `toggle_proposal_vote` 與 `set_final_proposal` 兩個 `SECURITY DEFINER` RPC 搭配 `FOR UPDATE` 行鎖（`set_final_proposal` 先鎖 `rooms` 列序列化，再鎖目標提案，徹底消除同房並發設為定案撞上 Partial Unique Index 的競態條件）原子更新。小班共用同 IP 若觸發匿名登入頻率上限可於後台調高。
+  * **前端驗證與映射**：camelCase／snake_case 由 Mapper 層轉換（讀取舊資料或外部 JSON 時自動補上 `primaryTextMode ?? 'light'`）；建房產生格式固定為 `tb-<8碼>` 或 `<自訂代稱>-<6碼>`，加入房間時智慧解析純代碼或整串 `?room=` 網址參數、去除空白並轉小寫後驗證（`^[a-z0-9][a-z0-9-]{2,31}$`）；送出前檢查名稱與暱稱不可空白、色碼須為合法 Hex；顯示全面採 Vue 文字插值防 XSS。
+
+### TypeScript 核心型別（MVP Strict Mode）
+
+```ts
+export type ViewportPreview = 'desktop' | 'mobile';
+export type PrimaryTextMode = 'light' | 'dark';
+
+export type WcagPairId =
+  | 'textPrimaryOnBackground'
+  | 'textPrimaryOnSurface'
+  | 'textMutedOnBackground'
+  | 'textMutedOnSurface'
+  | 'onPrimaryOnPrimary';
+
+export interface DesignTokenConfig {
+  colors: {
+    primary: string;
+    secondary: string;
+    background: string;
+    surface: string;
+    textPrimary: string;
+    textMuted: string;
+  };
+  primaryTextMode: PrimaryTextMode;
+  radiusPx: number;
+  fontSizeBasePx: number;
+}
+
+export interface WcagCheckResult {
+  pairId: WcagPairId;
+  pairName: string;
+  ratio: number;
+  passAA: boolean;
+  passAAA: boolean;
+  suggestedFixHex?: string;
+  suggestedPrimaryTextMode?: PrimaryTextMode;
+  unfixableReason?: string;
+}
+
+export interface ThemeProposal {
+  id: string;
+  roomId: string;
+  name: string;
+  authorNickname: string;
+  authorUserId: string;
+  note: string;
+  tokens: DesignTokenConfig;
+  votes: number;
+  hasVoted?: boolean;
+  isFinal: boolean;
+  createdAt: string;
+}
+
+export interface ToggleVoteResult {
+  voted: boolean;
+  votes: number;
+}
+
+export interface RoomProposalsResponse {
+  roomExists: boolean;
+  proposals: ThemeProposal[];
+}
+```
+
+### 4 大工程亮點
+
+| 工程亮點 | 具體實作與設計理由 |
+| :--- | :--- |
+| **OKLCH＋sRGB 色域收斂與聯立求解** | 零外部相依純函式實作 OKLCH 明度二分搜尋與 sRGB 色域映射，同時聯立滿足 `background`／`surface` 雙底色對比度，並於主色紅燈時漸進式揭露按鈕深淺字切換。 |
+| **樂觀更新（Optimistic Update）** | 愛心投票點擊後立即切換票數與愛心狀態，若 RPC 失敗則回滾狀態並顯示錯誤提示。 |
+| **骨架屏與穩健狀態回饋** | 進房載入提案時顯示卡片 Skeleton；讀取失敗提供明確錯誤提示與手動重試按鈕；新增送出鎖定按鈕防連點。 |
+| **高熵房號＋RPC 收口＋鍵盤 A11y** | 關閉跨房全表 `SELECT`，以單次 `get_room_proposals` 驗證房間並載入提案與投票狀態；控制滑桿、半高抽屜、提案卡片與匯出彈窗皆支援 `Tab` / 方向鍵 / `Enter` / `Esc`。 |
+
+---
+
+## 4. MVP 實作里程碑（6 版本漸進迭代）
+
+保留原 MVP 全部工程標準（從 `v0.1` 即遵守 TS Strict、沿用 `src/types/tokens.ts`、預覽區 `--preview-*` 隔離與彈性切版紀律），每版專注單一核心主題且可獨立驗收。
+
+* **v0.1 — 最小互動骨架與基礎匯出**：建立 Pinia Token Store（沿用 `DesignTokenConfig`）與左欄基礎控制（6 色、圓角、基準字級）；完成 4 大展示元件（含系統內建狀態語意色、`--preview-*` 局部 CSS 變數隔離、不破版切版紀律）；完成 CSS `:root` 與 Tailwind v4 `@theme`（9 個標準變數）一鍵複製匯出。
+* **v0.2 — WCAG 對比度紅綠燈檢核**：實作 5 組核心配對對比度純函式與 Vitest 單元測試；於左欄呈現紅綠燈檢核結果（`< 4.5:1` 警示、AA、AAA）。
+* **v0.3 — 預覽視角、起手色票與 RWD 抽屜**：補齊 3 組內建起手色票與極簡草稿復原（Undo Toast）；實作桌機（`100%`）／手機（`375px`）`@container` 容器查詢切換與小螢幕（`< lg`）半高抽屜 RWD 架構。
+* **v0.4 — OKLCH 智慧一鍵修正**：實作零外部相依 OKLCH＋sRGB 色域收斂二分搜尋、雙底色聯立求解、主色按鈕紅燈漸進式揭露（深／淺字智慧優先級）與主色異動狀態同步防呆，並以 Vitest 覆蓋純黑／純白／高彩度黃藍等極端色邊界測試。
+* **v0.5 — Supabase 雲端建房與提案庫**：執行 [supabase_schema.sql](./supabase_schema.sql) 並啟用 Anonymous Sign-Ins，完成匿名登入、Mapper、`create_room`／`get_room_proposals` 建房加房與新增／刪除提案流程，並涵蓋無環境變數優雅降級、Skeleton 載入與錯誤重試提示。
+* **v1.0 — 投票定案與完整打磨（MVP 完成）**：串接 `toggle_proposal_vote`（含樂觀更新與失敗回滾）與 `set_final_proposal` 唯一定案；補齊前端關鍵字即時篩選、15 秒節流靜默重拉、全站鍵盤 A11y（`Tab` / 方向鍵 / `Enter` / `Esc`）、RWD 檢查與組員實際試用回饋。
+
+---
+
+## 5. 後續擴充清單（P2 Backlog，不阻塞 MVP）
+
+* **多主題與跨基調混搭**：淺色／深色／高對比切換（各自暫存編輯草稿，存檔記錄單一模式並標註卡片標籤），以及獨立 `onBackground`／`onSurface` 文字色以支援「深背景＋白卡片」等跨明暗基調混搭。
+* **進階 Token（預設折疊面板）**：4 種繁體中文免費字體（系統預設黑體、`Inter` + `Noto Sans TC`、`Noto Serif TC`、`Huninn` 粉圓體）、間距倍數（`compact` / `comfortable` / `spacious`）、陰影強度（`flat` / `soft` / `elevated`）。
+* **無障礙檢視模擬**：視覺模擬濾鏡（紅綠色弱／全灰階／輕度模糊）、WCAG 1.4.4 文字縮放（`100%` / `150%` / `200%`，以 `基準字級 × 倍數` 真實計算，不使用 `transform: scale()`）。
+* **多情境假字與進階匯出**：補齊「觀光市集與活動票券」、「專題專欄與市政誌」2 套假字情境與自訂品牌名稱；新增 JSON Token 與設計規範 Markdown 摘要匯出。
+* **空間便捷體驗**：以 `LocalStorage` 極簡記錄最近造訪的 3 個房間快捷入口。
