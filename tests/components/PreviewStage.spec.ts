@@ -1,0 +1,58 @@
+import { describe, expect, it } from 'vitest';
+import { mount } from '@vue/test-utils';
+import { createPinia } from 'pinia';
+import PreviewStage from '@/components/preview/PreviewStage.vue';
+
+describe('PreviewStage', () => {
+  it('defaults to desktop viewport with @container wrapper and narrow-screen hint', () => {
+    const wrapper = mount(PreviewStage, {
+      global: {
+        plugins: [createPinia()],
+      },
+    });
+
+    const frame = wrapper.get('[data-testid="preview-viewport-frame"]');
+    expect(frame.attributes('data-viewport')).toBe('desktop');
+    expect(frame.classes()).toContain('@container');
+    expect(frame.classes()).toContain('max-w-4xl');
+
+    expect(wrapper.get('[data-testid="viewport-option-desktop"]').attributes('aria-checked')).toBe(
+      'true',
+    );
+    expect(wrapper.get('[data-testid="viewport-option-mobile"]').attributes('aria-checked')).toBe(
+      'false',
+    );
+    expect(wrapper.get('[data-testid="viewport-narrow-hint"]').text()).toContain(
+      '於較寬螢幕開啟可切換桌機／手機雙視角',
+    );
+  });
+
+  it('switches between desktop and 375px mobile container via click and arrow keys', async () => {
+    const wrapper = mount(PreviewStage, {
+      attachTo: document.body,
+      global: {
+        plugins: [createPinia()],
+      },
+    });
+
+    const desktopBtn = wrapper.get('[data-testid="viewport-option-desktop"]');
+    const mobileBtn = wrapper.get('[data-testid="viewport-option-mobile"]');
+    const frame = wrapper.get('[data-testid="preview-viewport-frame"]');
+
+    await mobileBtn.trigger('click');
+    expect(frame.attributes('data-viewport')).toBe('mobile');
+    expect(frame.classes()).toContain('lg:max-w-[375px]');
+    expect(mobileBtn.attributes('aria-checked')).toBe('true');
+
+    await mobileBtn.trigger('keydown', { key: 'ArrowLeft' });
+    expect(frame.attributes('data-viewport')).toBe('desktop');
+    expect(frame.classes()).toContain('max-w-4xl');
+    expect(document.activeElement).toBe(desktopBtn.element);
+
+    await desktopBtn.trigger('keydown', { key: 'ArrowRight' });
+    expect(frame.attributes('data-viewport')).toBe('mobile');
+    expect(document.activeElement).toBe(mobileBtn.element);
+
+    wrapper.unmount();
+  });
+});

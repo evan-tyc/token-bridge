@@ -4,7 +4,7 @@ const tags = ['創業補助', '開放申請'];
 
 <template>
   <article
-    class="border border-l-4 p-5 shadow-xs sm:p-6"
+    class="border border-l-4 p-4 shadow-xs @lg:p-6"
     style="
       background-color: var(--preview-surface);
       border-color: color-mix(in srgb, var(--preview-text-muted) 20%, transparent);
@@ -33,7 +33,7 @@ const tags = ['創業補助', '開放申請'];
     </div>
 
     <h3
-      class="text-[1.25em] leading-[1.4] font-bold tracking-tight"
+      class="text-[1.125em] leading-[1.4] font-bold tracking-tight @lg:text-[1.25em]"
       style="color: var(--preview-text-primary)"
     >
       2026 臺中青年創業孵化計畫徵件開跑
@@ -43,10 +43,12 @@ const tags = ['創業補助', '開放申請'];
       提供最高 50 萬元創業啟動金與一對一業師輔導，協助青年團隊完成商模驗證與市場落地。
     </p>
 
-    <div class="mt-5 flex flex-wrap items-center gap-3">
+    <div
+      class="mt-4 flex flex-col items-stretch gap-2.5 @lg:mt-5 @lg:flex-row @lg:flex-wrap @lg:items-center @lg:gap-3"
+    >
       <button
         type="button"
-        class="cursor-pointer px-4 py-2 text-[0.875em] leading-[1.4] font-semibold transition-opacity hover:opacity-90"
+        class="w-full cursor-pointer px-4 py-2 text-center text-[0.875em] leading-[1.4] font-semibold transition-opacity hover:opacity-90 @lg:w-auto"
         style="
           background-color: var(--preview-primary);
           color: var(--preview-on-primary);
@@ -58,7 +60,7 @@ const tags = ['創業補助', '開放申請'];
 
       <button
         type="button"
-        class="preview-secondary-btn cursor-pointer border-[1.5px] px-4 py-2 text-[0.875em] leading-[1.4] font-semibold transition-colors"
+        class="preview-secondary-btn w-full cursor-pointer border-[1.5px] px-4 py-2 text-center text-[0.875em] leading-[1.4] font-semibold transition-colors @lg:w-auto"
         style="
           border-color: var(--preview-secondary);
           color: var(--preview-text-primary);

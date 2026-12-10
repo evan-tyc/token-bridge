@@ -40,7 +40,7 @@ const banners = [
     <div
       v-for="banner in banners"
       :key="banner.id"
-      class="flex items-start gap-3 border border-l-4 px-4 py-3"
+      class="flex items-start gap-2.5 border border-l-4 px-3.5 py-2.5 @lg:gap-3 @lg:px-4 @lg:py-3"
       :style="{
         backgroundColor: banner.bgColor,
         borderColor: banner.borderColor,

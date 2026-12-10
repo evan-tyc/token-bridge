@@ -5,7 +5,7 @@ import { AlertCircle } from 'lucide-vue-next';
 <template>
   <section
     aria-labelledby="preview-form-heading"
-    class="border p-5 shadow-xs sm:p-6"
+    class="border p-4 shadow-xs @lg:p-6"
     style="
       background-color: var(--preview-surface);
       border-color: color-mix(in srgb, var(--preview-text-muted) 20%, transparent);
@@ -14,7 +14,7 @@ import { AlertCircle } from 'lucide-vue-next';
   >
     <h3 id="preview-form-heading" class="sr-only">申請聯絡表單示範</h3>
 
-    <div class="space-y-4">
+    <div class="space-y-3.5 @lg:space-y-4">
       <div>
         <label
           for="preview-contact-email"

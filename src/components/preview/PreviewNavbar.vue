@@ -12,7 +12,9 @@ const navLinks = ['最新消息', '補助計畫', '青年創業'];
       border-color: color-mix(in srgb, var(--preview-text-muted) 22%, transparent);
     "
   >
-    <div class="flex flex-wrap items-center justify-between gap-4 px-5 py-3.5 sm:px-6">
+    <div
+      class="flex flex-col gap-3 px-4 py-3 @lg:flex-row @lg:flex-wrap @lg:items-center @lg:justify-between @lg:gap-4 @lg:px-6 @lg:py-3.5"
+    >
       <div class="flex items-center gap-3">
         <div
           class="flex h-[2.25em] w-[2.25em] shrink-0 items-center justify-center"
@@ -40,7 +42,10 @@ const navLinks = ['最新消息', '補助計畫', '青年創業'];
         </div>
       </div>
 
-      <div class="flex flex-wrap items-center gap-x-5 gap-y-2.5">
+      <div
+        class="flex flex-col gap-2.5 border-t pt-2.5 @lg:flex-row @lg:flex-wrap @lg:items-center @lg:gap-x-5 @lg:border-t-0 @lg:pt-0"
+        style="border-color: color-mix(in srgb, var(--preview-text-muted) 16%, transparent)"
+      >
         <nav aria-label="預覽導覽列" class="flex flex-wrap items-center gap-x-4 gap-y-1.5">
           <a
             v-for="link in navLinks"
@@ -54,7 +59,7 @@ const navLinks = ['最新消息', '補助計畫', '青年創業'];
           </a>
         </nav>
 
-        <div class="relative min-w-[13em] flex-1 sm:flex-initial">
+        <div class="relative w-full min-w-0 @lg:w-52 @lg:flex-initial">
           <Search
             class="pointer-events-none absolute top-1/2 left-2.5 h-[0.95em] w-[0.95em] -translate-y-1/2"
             style="color: var(--preview-text-muted)"
