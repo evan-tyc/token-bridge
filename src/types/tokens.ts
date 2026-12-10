@@ -1,5 +1,7 @@
 export type ViewportPreview = 'desktop' | 'mobile';
 export type PrimaryTextMode = 'light' | 'dark';
+export type TokenColorKey = keyof DesignTokenConfig['colors'];
+export type ExportFormat = 'root' | 'tailwind';
 
 export type WcagPairId =
   | 'textPrimaryOnBackground'
