@@ -5,6 +5,7 @@ import App from '@/App.vue';
 
 describe('App', () => {
   afterEach(() => {
+    vi.useRealTimers();
     vi.restoreAllMocks();
   });
 
@@ -185,5 +186,60 @@ describe('App', () => {
     await wrapper.get('[data-testid="toast-action-button"]').trigger('click');
     await wrapper.vm.$nextTick();
     expect(wrapper.get('[data-testid="wcag-summary"]').text()).toBe('3/5 通過');
+  });
+
+  it('keeps Undo toast persistent across drawer close and auto-clears only on dismiss or manual edit', async () => {
+    vi.useFakeTimers();
+    const wrapper = mount(App, {
+      global: {
+        plugins: [createPinia()],
+      },
+    });
+
+    // Open mobile drawer, trigger #FACC15 fix, and close drawer -> Undo toast persists
+    await wrapper.get('[data-testid="mobile-drawer-trigger"]').trigger('click');
+    await wrapper.vm.$nextTick();
+    await wrapper.get('#mobile-drawer-token-color-primary-hex').setValue('#FACC15');
+    await wrapper.vm.$nextTick();
+
+    await wrapper
+      .get('[data-testid="mobile-control-drawer"] [data-testid="wcag-fix-primary-mode-btn"]')
+      .trigger('click');
+    await wrapper.vm.$nextTick();
+
+    await wrapper.get('[data-testid="drawer-close-button"]').trigger('click');
+    await wrapper.vm.$nextTick();
+
+    vi.advanceTimersByTime(10_000);
+    await wrapper.vm.$nextTick();
+    expect(wrapper.find('[role="status"]').exists()).toBe(true);
+    expect(wrapper.find('[data-testid="toast-dismiss-button"]').exists()).toBe(true);
+
+    // Clicking × dismisses toast and clears undo
+    await wrapper.get('[data-testid="toast-dismiss-button"]').trigger('click');
+    await wrapper.vm.$nextTick();
+    expect(wrapper.find('[role="status"]').exists()).toBe(false);
+
+    // Apply preset -> Undo toast persists, then manual token edit auto-dismisses it
+    await wrapper.get('[data-testid="preset-swatch-terracotta"]').trigger('click');
+    await wrapper.vm.$nextTick();
+    expect(wrapper.find('[role="status"]').exists()).toBe(true);
+
+    await wrapper.get('[role="radio"][aria-label="18 px"]').trigger('click');
+    await wrapper.vm.$nextTick();
+    expect(wrapper.find('[role="status"]').exists()).toBe(false);
+
+    // Pure notification ("已復原先前草稿") auto-dismisses after 2.4s without close button
+    await wrapper.get('[data-testid="preset-swatch-pine"]').trigger('click');
+    await wrapper.vm.$nextTick();
+    await wrapper.get('[data-testid="toast-action-button"]').trigger('click');
+    await wrapper.vm.$nextTick();
+
+    expect(wrapper.get('[role="status"]').text()).toContain('已復原先前草稿');
+    expect(wrapper.find('[data-testid="toast-dismiss-button"]').exists()).toBe(false);
+
+    vi.advanceTimersByTime(2_500);
+    await wrapper.vm.$nextTick();
+    expect(wrapper.find('[role="status"]').exists()).toBe(false);
   });
 });

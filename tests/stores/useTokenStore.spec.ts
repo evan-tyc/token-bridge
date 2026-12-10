@@ -233,14 +233,41 @@ describe('useTokenStore', () => {
     const outcome = store.applyWcagColorFix('textMutedOnBackground');
     expect(outcome?.kind).toBe('color');
     expect(store.wcagFailCount).toBe(0);
+    expect(store.canUndo).toBe(true);
 
-    // Unfixable dual-background keeps previousSnapshot untouched
-    const snapshotBeforeUnfixable = store.previousSnapshot;
+    // Manual edits clear the pending undo snapshot, while unfixable fix stays a no-op
     store.setColor('background', '#0F172A');
+    expect(store.canUndo).toBe(false);
     store.setColor('surface', '#FFFFFF');
     store.setColor('textPrimary', '#64748B');
 
     expect(store.applyWcagColorFix('textPrimaryOnBackground')).toBeNull();
-    expect(store.previousSnapshot).toEqual(snapshotBeforeUnfixable);
+    expect(store.canUndo).toBe(false);
+  });
+
+  it('clears undo snapshot only on actual manual token changes and supports clearUndoSnapshot', () => {
+    const store = useTokenStore();
+    store.applyPreset('terracotta');
+    expect(store.canUndo).toBe(true);
+
+    // No-op writes (same value on blur/re-emit) keep undo available
+    store.setColor('primary', '#C2410C');
+    store.setRadiusPx(12);
+    store.setFontSizeBasePx(16);
+    expect(store.canUndo).toBe(true);
+
+    // Actual manual change clears undo snapshot
+    store.setRadiusPx(14);
+    expect(store.canUndo).toBe(false);
+
+    store.applyPreset('pine');
+    expect(store.canUndo).toBe(true);
+    store.setFontSizeBasePx(18);
+    expect(store.canUndo).toBe(false);
+
+    store.applyPreset('ultramarine');
+    expect(store.canUndo).toBe(true);
+    store.clearUndoSnapshot();
+    expect(store.canUndo).toBe(false);
   });
 });

@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { SlidersHorizontal } from 'lucide-vue-next';
-import { computed, onBeforeUnmount, onMounted, ref } from 'vue';
+import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue';
 import AppToast from '@/components/common/AppToast.vue';
 import TokenControlPanel from '@/components/controls/TokenControlPanel.vue';
 import ExportCodeModal from '@/components/export/ExportCodeModal.vue';
@@ -13,6 +13,7 @@ import type { ExportFormat, TokenPreset, WcagFixOutcome } from '@/types/tokens';
 interface ToastState {
   message: string;
   actionLabel?: string;
+  dismissible?: boolean;
   onAction?: () => void;
 }
 
@@ -40,19 +41,35 @@ function clearToastTimer(): void {
 
 function showToast(
   message: string,
-  options?: { actionLabel?: string; onAction?: () => void; durationMs?: number },
+  options?: {
+    actionLabel?: string;
+    onAction?: () => void;
+    persistent?: boolean;
+    dismissible?: boolean;
+    durationMs?: number;
+  },
 ): void {
   clearToastTimer();
   toastState.value = {
     message,
     actionLabel: options?.actionLabel,
+    dismissible: options?.dismissible,
     onAction: options?.onAction,
   };
-  const duration = options?.durationMs ?? (options?.actionLabel ? 5000 : 2400);
+  if (options?.persistent) {
+    return;
+  }
+  const duration = options?.durationMs ?? 2400;
   toastTimer = setTimeout(() => {
     toastState.value = null;
     toastTimer = null;
   }, duration);
+}
+
+function dismissToast(): void {
+  clearToastTimer();
+  toastState.value = null;
+  tokenStore.clearUndoSnapshot();
 }
 
 function handleToastAction(): void {
@@ -70,7 +87,8 @@ function handleExportCopied(format: ExportFormat): void {
 function showUndoToast(message: string): void {
   showToast(message, {
     actionLabel: '復原',
-    durationMs: 5000,
+    persistent: true,
+    dismissible: true,
     onAction: () => {
       if (tokenStore.undoLastApply()) {
         showToast('已復原先前草稿');
@@ -78,6 +96,16 @@ function showUndoToast(message: string): void {
     },
   });
 }
+
+watch(
+  () => tokenStore.canUndo,
+  (canUndo) => {
+    if (!canUndo && toastState.value?.dismissible) {
+      clearToastTimer();
+      toastState.value = null;
+    }
+  },
+);
 
 function handlePresetApplied(preset: TokenPreset): void {
   showUndoToast(`已套用「${preset.label}」起手色票`);
@@ -184,8 +212,10 @@ onBeforeUnmount(() => {
     <AppToast
       :message="toastState?.message ?? null"
       :action-label="toastState?.actionLabel"
+      :dismissible="toastState?.dismissible ?? false"
       :offset-class="toastOffsetClass"
       @action="handleToastAction"
+      @dismiss="dismissToast"
     />
   </div>
 </template>

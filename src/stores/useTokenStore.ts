@@ -83,24 +83,30 @@ export const useTokenStore = defineStore('tokens', () => {
     if (!normalized) {
       return false;
     }
+    if (tokens.value.colors[key] === normalized) {
+      return true;
+    }
     tokens.value.colors[key] = normalized;
+    previousSnapshot.value = null;
     return true;
   }
 
   function setRadiusPx(value: number): void {
     const clamped = clampInt(value, RADIUS_RANGE.min, RADIUS_RANGE.max);
-    if (clamped === null) {
+    if (clamped === null || clamped === tokens.value.radiusPx) {
       return;
     }
     tokens.value.radiusPx = clamped;
+    previousSnapshot.value = null;
   }
 
   function setFontSizeBasePx(value: number): void {
     const clamped = clampInt(value, FONT_SIZE_RANGE.min, FONT_SIZE_RANGE.max);
-    if (clamped === null) {
+    if (clamped === null || clamped === tokens.value.fontSizeBasePx) {
       return;
     }
     tokens.value.fontSizeBasePx = clamped;
+    previousSnapshot.value = null;
   }
 
   function applyTokensSnapshot(next: DesignTokenConfig): boolean {
@@ -173,6 +179,10 @@ export const useTokenStore = defineStore('tokens', () => {
     return true;
   }
 
+  function clearUndoSnapshot(): void {
+    previousSnapshot.value = null;
+  }
+
   function resetToDefault(): void {
     tokens.value = createDefaultTokens();
     previousSnapshot.value = null;
@@ -196,6 +206,7 @@ export const useTokenStore = defineStore('tokens', () => {
     applyWcagColorFix,
     applyPrimaryTextModeFix,
     undoLastApply,
+    clearUndoSnapshot,
     resetToDefault,
   };
 });
