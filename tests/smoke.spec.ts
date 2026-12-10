@@ -8,7 +8,7 @@ describe('App', () => {
     vi.restoreAllMocks();
   });
 
-  it('renders v0.1 workbench sections and all 4 government preview components', () => {
+  it('renders v0.2 workbench sections, WCAG summary, and all 4 government preview components', () => {
     const wrapper = mount(App, {
       global: {
         plugins: [createPinia()],
@@ -17,12 +17,15 @@ describe('App', () => {
 
     const text = wrapper.text();
     expect(text).toContain('TokenBridge 設計對齊工作台');
+    expect(text).toContain('v0.2');
     expect(text).toContain('匯出程式碼');
     expect(text).toContain('01');
     expect(text).toContain('色彩配置');
     expect(text).toContain('02');
     expect(text).toContain('圓角與字級');
-    expect(text).not.toContain('無障礙檢核');
+    expect(text).toContain('03');
+    expect(text).toContain('無障礙檢核');
+    expect(text).toContain('5/5 通過');
 
     expect(text).toContain('臺中市政府青年局');
     expect(text).toContain('2026 臺中青年創業孵化計畫徵件開跑');

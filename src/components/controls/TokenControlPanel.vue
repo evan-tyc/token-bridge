@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import ColorHexInput from '@/components/controls/ColorHexInput.vue';
 import RangeSliderField from '@/components/controls/RangeSliderField.vue';
+import WcagCheckPanel from '@/components/controls/WcagCheckPanel.vue';
 import { FONT_SIZE_RANGE, RADIUS_RANGE, TOKEN_COLOR_FIELDS } from '@/constants/tokens';
 import { useTokenStore } from '@/stores/useTokenStore';
 
@@ -69,5 +70,7 @@ const tokenStore = useTokenStore();
         />
       </div>
     </section>
+
+    <WcagCheckPanel :results="tokenStore.wcagResults" :pass-count="tokenStore.wcagPassCount" />
   </div>
 </template>
