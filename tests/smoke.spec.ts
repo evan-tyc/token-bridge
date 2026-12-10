@@ -152,7 +152,7 @@ describe('App', () => {
     await wrapper.vm.$nextTick();
 
     const modeBtn = wrapper.get('[data-testid="wcag-fix-primary-mode-btn"]');
-    expect(modeBtn.text()).toContain('改用深字（保留主色）');
+    expect(modeBtn.text()).toContain('按鈕改為深字');
     await modeBtn.trigger('click');
     await wrapper.vm.$nextTick();
 
@@ -160,7 +160,7 @@ describe('App', () => {
     expect(wrapper.get('[data-testid="preview-viewport-frame"]').attributes('style')).toContain(
       '--preview-on-primary: #0F172A',
     );
-    expect(wrapper.get('[role="status"]').text()).toContain('已將主色按鈕切換為深字');
+    expect(wrapper.get('[role="status"]').text()).toContain('已將按鈕改為深字');
 
     // Undo restores light mode and 4/5 fail state
     await wrapper.get('[data-testid="toast-action-button"]').trigger('click');
@@ -181,7 +181,7 @@ describe('App', () => {
     await wrapper.vm.$nextTick();
 
     expect(wrapper.get('[data-testid="wcag-summary"]').text()).toBe('5/5 通過');
-    expect(wrapper.get('[role="status"]').text()).toContain('已將次文字修正為');
+    expect(wrapper.get('[role="status"]').text()).toContain('已將次文字改為');
 
     await wrapper.get('[data-testid="toast-action-button"]').trigger('click');
     await wrapper.vm.$nextTick();

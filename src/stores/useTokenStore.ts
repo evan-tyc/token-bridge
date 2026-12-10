@@ -147,7 +147,7 @@ export const useTokenStore = defineStore('tokens', () => {
     return {
       pairId,
       kind: 'color',
-      message: `已將${target.label}修正為 ${result.suggestedFixHex}`,
+      message: `已將${target.label}改為 ${result.suggestedFixHex}`,
     };
   }
 
@@ -165,8 +165,7 @@ export const useTokenStore = defineStore('tokens', () => {
     return {
       pairId: 'onPrimaryOnPrimary',
       kind: 'primaryTextMode',
-      message:
-        mode === 'dark' ? '已將主色按鈕切換為深字（#0F172A）' : '已將主色按鈕切換為白字（#FFFFFF）',
+      message: mode === 'dark' ? '已將按鈕改為深字（#0F172A）' : '已將按鈕改為白字（#FFFFFF）',
     };
   }
 

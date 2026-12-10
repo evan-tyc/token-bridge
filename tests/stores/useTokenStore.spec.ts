@@ -163,7 +163,7 @@ describe('useTokenStore', () => {
     expect(modeOutcome).toEqual({
       pairId: 'onPrimaryOnPrimary',
       kind: 'primaryTextMode',
-      message: '已將主色按鈕切換為深字（#0F172A）',
+      message: '已將按鈕改為深字（#0F172A）',
     });
     expect(store.tokens.primaryTextMode).toBe('dark');
     expect(store.onPrimaryHex).toBe('#0F172A');
@@ -213,7 +213,7 @@ describe('useTokenStore', () => {
     expect(primaryResult.suggestedPrimaryTextMode).toBe('light');
 
     const switchedBack = store.applyPrimaryTextModeFix();
-    expect(switchedBack?.message).toBe('已將主色按鈕切換為白字（#FFFFFF）');
+    expect(switchedBack?.message).toBe('已將按鈕改為白字（#FFFFFF）');
     expect(store.tokens.primaryTextMode).toBe('light');
     expect(store.wcagFailCount).toBe(0);
 

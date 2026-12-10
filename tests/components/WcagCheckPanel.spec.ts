@@ -124,10 +124,10 @@ describe('WcagCheckPanel', () => {
     });
 
     const modeBtn = wrapper.get('[data-testid="wcag-fix-primary-mode-btn"]');
-    expect(modeBtn.text()).toContain('改用深字（保留主色）');
+    expect(modeBtn.text()).toContain('按鈕改為深字');
 
     const colorBtn = wrapper.get('[data-testid="wcag-fix-color-btn"]');
-    expect(colorBtn.text()).toContain('改調主色');
+    expect(colorBtn.text()).toContain('主色改為');
     expect(colorBtn.text()).toContain('#B88600');
 
     await modeBtn.trigger('click');
@@ -158,7 +158,7 @@ describe('WcagCheckPanel', () => {
 
     expect(wrapper.find('[data-testid="wcag-fix-primary-mode-btn"]').exists()).toBe(false);
     const colorBtn = wrapper.get('[data-testid="wcag-fix-color-btn"]');
-    expect(colorBtn.text()).toContain('調整主色明度');
+    expect(colorBtn.text()).toContain('主色改為');
     expect(colorBtn.text()).toContain('#767676');
 
     await colorBtn.trigger('click');
@@ -167,6 +167,14 @@ describe('WcagCheckPanel', () => {
 
   it('renders text fix button or disabled unfixable state with reason', async () => {
     const results: WcagCheckResult[] = [
+      {
+        pairId: 'textPrimaryOnBackground',
+        pairName: '主文字 / 頁面底色',
+        ratio: 2.8,
+        passAA: false,
+        passAAA: false,
+        suggestedFixHex: '#1E293B',
+      },
       {
         pairId: 'textMutedOnBackground',
         pairName: '次文字 / 頁面底色',
@@ -192,13 +200,17 @@ describe('WcagCheckPanel', () => {
       },
     });
 
-    const fixBtn = wrapper.get('[data-testid="wcag-fix-color-btn"]');
-    expect(fixBtn.text()).toContain('一鍵修正');
-    expect(fixBtn.text()).toContain('#64748B');
-    await fixBtn.trigger('click');
+    const fixBtns = wrapper.findAll('[data-testid="wcag-fix-color-btn"]');
+    expect(fixBtns).toHaveLength(2);
+    expect(fixBtns[0]!.text()).toContain('主文字改為');
+    expect(fixBtns[0]!.text()).toContain('#1E293B');
+    expect(fixBtns[1]!.text()).toContain('次文字改為');
+    expect(fixBtns[1]!.text()).toContain('#64748B');
+    await fixBtns[1]!.trigger('click');
     expect(wrapper.emitted('apply-color-fix')).toEqual([['textMutedOnBackground']]);
 
     const unfixableBtn = wrapper.get('[data-testid="wcag-unfixable-btn"]');
+    expect(unfixableBtn.text()).toContain('無法自動修正');
     expect(unfixableBtn.attributes('disabled')).toBeDefined();
     expect(wrapper.get('[data-testid="wcag-unfixable-reason"]').text()).toContain(
       '兩底色明暗落差過大',

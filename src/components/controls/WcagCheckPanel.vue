@@ -1,7 +1,16 @@
 <script setup lang="ts">
+import { ArrowLeftRight, Wand2 } from 'lucide-vue-next';
 import { computed } from 'vue';
 import type { WcagCheckResult, WcagPairId } from '@/types/tokens';
 import { formatContrastRatio } from '@/utils/wcag';
+
+const COLOR_TARGET_LABELS: Record<WcagPairId, string> = {
+  textPrimaryOnBackground: '主文字',
+  textPrimaryOnSurface: '主文字',
+  textMutedOnBackground: '次文字',
+  textMutedOnSurface: '次文字',
+  onPrimaryOnPrimary: '主色',
+};
 
 const props = withDefaults(
   defineProps<{
@@ -29,6 +38,10 @@ const allPassed = computed(
 
 function hasFixBlock(item: WcagCheckResult): boolean {
   return Boolean(item.suggestedPrimaryTextMode || item.suggestedFixHex || item.unfixableReason);
+}
+
+function getColorTargetLabel(pairId: WcagPairId): string {
+  return COLOR_TARGET_LABELS[pairId];
 }
 
 function getDotClass(item: WcagCheckResult): string {
@@ -112,108 +125,76 @@ function getBadgeClass(item: WcagCheckResult): string {
           data-testid="wcag-fix-actions"
           class="flex flex-wrap items-center gap-1.5 pt-0.5 pl-4"
         >
-          <template v-if="item.pairId === 'onPrimaryOnPrimary'">
-            <template v-if="item.suggestedPrimaryTextMode">
-              <button
-                type="button"
-                data-testid="wcag-fix-primary-mode-btn"
-                class="inline-flex cursor-pointer items-center gap-1.5 border border-zinc-900 bg-zinc-900 px-2 py-1 text-[11px] leading-tight font-medium text-white transition-colors hover:bg-zinc-800 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-zinc-900"
-                @click="emit('apply-primary-text-mode')"
-              >
-                {{
-                  item.suggestedPrimaryTextMode === 'dark'
-                    ? '改用深字（保留主色）'
-                    : '改用白字（保留主色）'
-                }}
-              </button>
-
-              <button
-                v-if="item.suggestedFixHex"
-                type="button"
-                data-testid="wcag-fix-color-btn"
-                :aria-label="`將主色調整為 ${item.suggestedFixHex}`"
-                class="inline-flex cursor-pointer items-center gap-1.5 border border-zinc-400 bg-white px-2 py-1 text-[11px] leading-tight font-medium text-zinc-800 transition-colors hover:border-zinc-900 hover:bg-zinc-50 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-zinc-900"
-                @click="emit('apply-color-fix', item.pairId)"
-              >
-                <span
-                  class="h-2.5 w-2.5 shrink-0 border border-zinc-900/40"
-                  :style="{ backgroundColor: item.suggestedFixHex }"
-                  aria-hidden="true"
-                />
-                <span>改調主色</span>
-                <span class="font-mono">{{ item.suggestedFixHex }}</span>
-              </button>
-            </template>
-
+          <template v-if="item.pairId === 'onPrimaryOnPrimary' && item.suggestedPrimaryTextMode">
             <button
-              v-else-if="item.suggestedFixHex"
               type="button"
-              data-testid="wcag-fix-color-btn"
-              :aria-label="`調整主色明度為 ${item.suggestedFixHex}`"
-              class="inline-flex cursor-pointer items-center gap-1.5 border border-zinc-900 bg-zinc-900 px-2 py-1 text-[11px] leading-tight font-medium text-white transition-colors hover:bg-zinc-800 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-zinc-900"
-              @click="emit('apply-color-fix', item.pairId)"
+              data-testid="wcag-fix-primary-mode-btn"
+              class="inline-flex cursor-pointer items-center gap-1.5 rounded-[3px] border border-zinc-900 bg-zinc-900 px-2.5 py-1.5 text-[11px] leading-none font-medium text-white shadow-[0_1px_0_0_#09090b] transition-all hover:bg-zinc-700 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-zinc-900 active:translate-y-px active:shadow-none"
+              @click="emit('apply-primary-text-mode')"
             >
-              <span
-                class="h-2.5 w-2.5 shrink-0 border border-white/70"
-                :style="{ backgroundColor: item.suggestedFixHex }"
-                aria-hidden="true"
-              />
-              <span>調整主色明度</span>
-              <span class="font-mono">{{ item.suggestedFixHex }}</span>
+              <ArrowLeftRight class="h-3 w-3 shrink-0" aria-hidden="true" />
+              <span>
+                {{ item.suggestedPrimaryTextMode === 'dark' ? '按鈕改為深字' : '按鈕改為白字' }}
+              </span>
             </button>
 
-            <template v-else-if="item.unfixableReason">
-              <button
-                type="button"
-                disabled
-                data-testid="wcag-unfixable-btn"
-                class="inline-flex cursor-not-allowed items-center border border-zinc-300 bg-zinc-100 px-2 py-1 text-[11px] leading-tight font-medium text-zinc-400"
-              >
-                無法修正
-              </button>
-              <span
-                data-testid="wcag-unfixable-reason"
-                class="text-[11px] leading-snug text-red-700"
-              >
-                {{ item.unfixableReason }}
-              </span>
-            </template>
-          </template>
-
-          <template v-else>
             <button
               v-if="item.suggestedFixHex"
               type="button"
               data-testid="wcag-fix-color-btn"
-              :aria-label="`一鍵修正${item.pairName}為 ${item.suggestedFixHex}`"
-              class="inline-flex cursor-pointer items-center gap-1.5 border border-zinc-900 bg-white px-2 py-1 text-[11px] leading-tight font-medium text-zinc-900 transition-colors hover:bg-zinc-100 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-zinc-900"
+              :aria-label="`主色改為 ${item.suggestedFixHex}`"
+              class="inline-flex cursor-pointer items-center gap-1.5 rounded-[3px] border border-zinc-900 bg-zinc-50 px-2.5 py-1.5 text-[11px] leading-none font-medium text-zinc-900 shadow-[0_1px_0_0_#18181b] transition-all hover:bg-zinc-200/70 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-zinc-900 active:translate-y-px active:shadow-none"
               @click="emit('apply-color-fix', item.pairId)"
             >
+              <Wand2 class="h-3 w-3 shrink-0" aria-hidden="true" />
+              <span>主色改為</span>
               <span
-                class="h-2.5 w-2.5 shrink-0 border border-zinc-900/40"
+                class="h-2.5 w-2.5 shrink-0 rounded-[1px] border border-zinc-900/40"
                 :style="{ backgroundColor: item.suggestedFixHex }"
                 aria-hidden="true"
               />
-              <span>一鍵修正</span>
-              <span class="font-mono">{{ item.suggestedFixHex }}</span>
+              <span class="font-mono font-semibold">{{ item.suggestedFixHex }}</span>
             </button>
+          </template>
 
-            <template v-else-if="item.unfixableReason">
-              <button
-                type="button"
-                disabled
-                data-testid="wcag-unfixable-btn"
-                class="inline-flex cursor-not-allowed items-center border border-zinc-300 bg-zinc-100 px-2 py-1 text-[11px] leading-tight font-medium text-zinc-400"
-              >
-                無法修正
-              </button>
-              <span
-                data-testid="wcag-unfixable-reason"
-                class="text-[11px] leading-snug text-red-700"
-              >
-                {{ item.unfixableReason }}
-              </span>
-            </template>
+          <button
+            v-else-if="item.suggestedFixHex"
+            type="button"
+            data-testid="wcag-fix-color-btn"
+            :aria-label="`${getColorTargetLabel(item.pairId)}改為 ${item.suggestedFixHex}`"
+            class="inline-flex cursor-pointer items-center gap-1.5 rounded-[3px] border border-zinc-900 px-2.5 py-1.5 text-[11px] leading-none font-medium transition-all focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-zinc-900 active:translate-y-px active:shadow-none"
+            :class="
+              item.pairId === 'onPrimaryOnPrimary'
+                ? 'bg-zinc-900 text-white shadow-[0_1px_0_0_#09090b] hover:bg-zinc-700'
+                : 'bg-zinc-50 text-zinc-900 shadow-[0_1px_0_0_#18181b] hover:bg-zinc-200/70'
+            "
+            @click="emit('apply-color-fix', item.pairId)"
+          >
+            <Wand2 class="h-3 w-3 shrink-0" aria-hidden="true" />
+            <span>{{ getColorTargetLabel(item.pairId) }}改為</span>
+            <span
+              class="h-2.5 w-2.5 shrink-0 rounded-[1px] border"
+              :class="
+                item.pairId === 'onPrimaryOnPrimary' ? 'border-white/70' : 'border-zinc-900/40'
+              "
+              :style="{ backgroundColor: item.suggestedFixHex }"
+              aria-hidden="true"
+            />
+            <span class="font-mono font-semibold">{{ item.suggestedFixHex }}</span>
+          </button>
+
+          <template v-else-if="item.unfixableReason">
+            <button
+              type="button"
+              disabled
+              data-testid="wcag-unfixable-btn"
+              class="inline-flex cursor-not-allowed items-center rounded-[3px] border border-zinc-300 bg-zinc-100 px-2.5 py-1.5 text-[11px] leading-none font-medium text-zinc-400"
+            >
+              無法自動修正
+            </button>
+            <span data-testid="wcag-unfixable-reason" class="text-[11px] leading-snug text-red-700">
+              {{ item.unfixableReason }}
+            </span>
           </template>
         </div>
       </li>
