@@ -1,6 +1,6 @@
 # TokenBridge 設計對齊工作台 — 開發規格書
 
-> **定位**：通用型 Design Token 即時預覽與團隊對齊工具（預設內建「臺中市政府青年局」政府專題情境），讓設計與非設計成員在同一畫布即時驗證色彩、圓角、字級與 WCAG 無障礙對比度，並於團隊投票定案後一鍵匯出程式碼變數。
+> **定位**：通用型 Design Token 即時預覽與團隊對齊工具（預設內建「臺中市政府青年局」公部門示範情境；預覽畫面中之機關名稱、計畫文案與數據皆為 UI 排版示意假字，非官方網站亦與實際活動無關），讓設計與非設計成員在同一畫布即時驗證色彩、圓角、字級與 WCAG 無障礙對比度，並於團隊投票定案後一鍵匯出程式碼變數。
 
 ---
 
@@ -71,7 +71,7 @@
   * **左欄 3×2 色票網格、雙軌輸入與匯出彈窗**：預設色票區標頭為 `基準色卡`（`SWATCHES · 03`），提供 `A · 群青`、`B · 赤陶`、`C · 松綠` 三組切換；6 色採 2 欄緊湊網格（`主色`、`輔色`、`頁面底色`、`卡片底色`、`主文字`、`次文字`）以守住單屏高度，每格皆採**雙軌輸入**——左側色塊點選開啟原生選色器，右側 Hex 採可編輯文字輸入框支援直接複製貼上（點擊自動全選、容錯處理前後空白／漏打 `#`／小寫／3 碼簡寫如 `#fff` 展開為 `#FFFFFF`，輸入半途保留前次有效預覽，失焦或按 Enter 若不合法自動還原上次合法值）。匯出程式碼按鈕置於頂部列右側（炭黑主按鈕），點擊開啟 Modal 彈窗切換 `:root` / `@theme` 一鍵複製並支援 `Esc` 關閉。
   * **右欄畫布底層**：採極淡點陣底紋（Dot Grid）托出預覽畫框，一眼區分外殼工具與受控預覽網站。
 * **右欄預覽舞台（現代數位公部門語彙＋連貫迷你官網頁）**：
-  * 對標台灣現代數位公部門（數位發展部資通安全署）乾淨俐落語彙，採**去大圖 Hero Banner 的連貫迷你官網頁**，導覽列下方直接承接 `--preview-background` 頁底與 `--preview-surface` 卡片，確保 6 色調整即時有感。
+  * 參考現代政府網站樣式與乾淨俐落語彙，採**去大圖 Hero Banner 的連貫迷你官網頁**，導覽列下方直接承接 `--preview-background` 頁底與 `--preview-surface` 卡片，確保 6 色調整即時有感。
   * **迷你導覽列**：左側雙行機關識別（幾何標誌＋`臺中市政府青年局`＋英文副標 `Youth Development Bureau`），右側清爽連結＋搜尋框，底緣以細分隔線與主色／輔色細條收邊。
   * **活動資訊主卡**：`--preview-surface` 卡片＋極淡陰影＋**左側 `4px` 主色／輔色實色直條**，搭配極淡輔色標籤（承載已檢核 `textPrimary` 文字）、清晰標題／內文與主次按鈕。
   * **迷你表單與狀態提示條**：表單採高對比清楚邊框與明確驗證錯誤態；成功／警告／錯誤狀態條延續「左側 `4px` 實色語意直條＋極淡語意底色＋系統內建合格深字」，與上方卡片維持統一家族語言。
@@ -85,7 +85,7 @@
 * **資料與權限設計**（完整 DDL 與策略見 [supabase_schema.sql](./supabase_schema.sql)）：
   * **極簡 `rooms` 表＋外鍵＋RPC 收口**：獨立 `rooms` 表驗證房間存在性並防止平行無效房間（`rooms` 與 `create_room` 強制至少 8 碼高熵下限 `^[a-z0-9][a-z0-9-]{7,31}$`，`get_room_proposals` 採寬容檢查 `^[a-z0-9][a-z0-9-]{2,31}$`）；關閉 `rooms` 與 `theme_proposals` 對前端的跨房直接 `SELECT`（`theme_proposals` 僅允許作者讀取自己剛寫入的資料，並以 `jsonb_typeof(tokens) = 'object' and pg_column_size(tokens) <= 4096` 限制寫入型別與 4KB 上限），所有房間建立、讀房與提案查詢統一由 `create_room` 與 `get_room_proposals` 兩個 `SECURITY DEFINER` RPC 控管。
   * **提案不可覆寫快照**：僅開放新增與刪除（想調整請載入舊案微調後另存新案），防止投票後內容遭修改導致票數失真，同時免除 `UPDATE` 權限與防篡改 Trigger 複雜度。
-  * **匿名登入＋RLS＋原子 RPC**：開頁自動匿名登入取得 `auth.uid()`；僅原作者可刪除自己提案（限原瀏覽器，未來如需跨裝置認人可透過 `linkIdentity` 升級綁定帳號），票數與定案旗標一律透過 `toggle_proposal_vote` 與 `set_final_proposal` 兩個 `SECURITY DEFINER` RPC 搭配 `FOR UPDATE` 行鎖（`set_final_proposal` 先鎖 `rooms` 列序列化，再鎖目標提案，徹底消除同房並發設為定案撞上 Partial Unique Index 的競態條件）原子更新。小班共用同 IP 若觸發匿名登入頻率上限可於後台調高。
+  * **匿名登入＋RLS＋原子 RPC**：開頁自動匿名登入取得 `auth.uid()`；僅原作者可刪除自己提案（限原瀏覽器，未來如需跨裝置認人可透過 `linkIdentity` 升級綁定帳號），票數與定案旗標一律透過 `toggle_proposal_vote` 與 `set_final_proposal` 兩個 `SECURITY DEFINER` RPC 搭配 `FOR UPDATE` 行鎖（`set_final_proposal` 先鎖 `rooms` 列序列化，再鎖目標提案，徹底消除同房並發設為定案撞上 Partial Unique Index 的競態條件）原子更新。多人共用同一 IP（如會議室或工作坊）若觸發匿名登入頻率上限，可於後台調高。
   * **前端驗證與映射**：camelCase／snake_case 由 Mapper 層轉換（讀取舊資料或外部 JSON 時自動補上 `primaryTextMode ?? 'light'`）；建房產生格式固定為 `tb-<8碼>` 或 `<自訂代稱>-<6碼>`，加入房間時智慧解析純代碼或整串 `?room=` 網址參數、去除空白並轉小寫後驗證（`^[a-z0-9][a-z0-9-]{2,31}$`）；送出前檢查名稱與暱稱不可空白、色碼須為合法 Hex；顯示全面採 Vue 文字插值防 XSS。
 
 ### TypeScript 核心型別（MVP Strict Mode）
@@ -171,7 +171,7 @@ export interface RoomProposalsResponse {
 * **v0.3 — 預覽視角、起手色票與 RWD 抽屜**：補齊 3 組內建起手色票與極簡草稿復原（Undo Toast）；實作桌機（`100%`）／手機（`375px`）`@container` 容器查詢切換與小螢幕（`< lg`）半高抽屜 RWD 架構。
 * **v0.4 — OKLCH 智慧一鍵修正**：實作零外部相依 OKLCH＋sRGB 色域收斂二分搜尋、雙底色聯立求解、主色按鈕紅燈漸進式揭露（深／淺字智慧優先級）與主色異動狀態同步防呆，並以 Vitest 覆蓋純黑／純白／高彩度黃藍等極端色邊界測試。
 * **v0.5 — Supabase 雲端建房與提案庫**：執行 [supabase_schema.sql](./supabase_schema.sql) 並啟用 Anonymous Sign-Ins，完成匿名登入、Mapper、`create_room`／`get_room_proposals` 建房加房與新增／刪除提案流程，並涵蓋無環境變數優雅降級、Skeleton 載入與錯誤重試提示。
-* **v1.0 — 投票定案與完整打磨（MVP 完成）**：串接 `toggle_proposal_vote`（含樂觀更新與失敗回滾）與 `set_final_proposal` 唯一定案；補齊前端關鍵字即時篩選、15 秒節流靜默重拉、全站鍵盤 A11y（`Tab` / 方向鍵 / `Enter` / `Esc`）、RWD 檢查與組員實際試用回饋。
+* **v1.0 — 投票定案與完整打磨（MVP 完成）**：串接 `toggle_proposal_vote`（含樂觀更新與失敗回滾）與 `set_final_proposal` 唯一定案；補齊前端關鍵字即時篩選、15 秒節流靜默重拉、全站鍵盤 A11y（`Tab` / 方向鍵 / `Enter` / `Esc`）、RWD 檢查與團隊實際試用回饋。
 
 ---
 

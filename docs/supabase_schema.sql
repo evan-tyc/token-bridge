@@ -1,6 +1,6 @@
 -- TokenBridge Supabase Schema (MVP 精簡版：極簡 rooms 表 + 提案不可覆寫快照 + RPC 收口)
 -- 使用前請於 Supabase Dashboard 開啟：
--- Authentication -> Providers -> Anonymous Sign-Ins（小班共用 Wi-Fi 時視需求調整頻率上限）
+-- Authentication -> Providers -> Anonymous Sign-Ins（多人共用會議室 Wi-Fi / 同一 IP 時視需求調整頻率上限）
 -- 並於 SQL Editor 一次執行以下腳本。
 
 -- 1. 房間主表（驗證房間存在性，防止打錯房號產生平行房間；強制至少 8 碼高熵下限，對應 tb-<8碼> 與最短 <1碼代稱>-<6碼>）
