@@ -12,3 +12,52 @@
   background-image: radial-gradient(#d4d4d8 1px, transparent 1px);
   background-size: 16px 16px;
 }
+
+body {
+  background-color: #ffffff;
+  color: #18181b;
+  font-family: var(--font-sans);
+  -webkit-font-smoothing: antialiased;
+}
+
+.console-slider {
+  -webkit-appearance: none;
+  appearance: none;
+  height: 20px;
+  background: transparent;
+  cursor: pointer;
+}
+
+.console-slider:focus-visible {
+  outline: 2px solid #18181b;
+  outline-offset: 3px;
+}
+
+.console-slider::-webkit-slider-runnable-track {
+  height: 2px;
+  background-color: #18181b;
+}
+
+.console-slider::-webkit-slider-thumb {
+  -webkit-appearance: none;
+  appearance: none;
+  width: 14px;
+  height: 14px;
+  margin-top: -6px;
+  border-radius: 9999px;
+  background-color: #ffffff;
+  border: 2px solid #18181b;
+}
+
+.console-slider::-moz-range-track {
+  height: 2px;
+  background-color: #18181b;
+}
+
+.console-slider::-moz-range-thumb {
+  width: 14px;
+  height: 14px;
+  border-radius: 9999px;
+  background-color: #ffffff;
+  border: 2px solid #18181b;
+}
