@@ -2,15 +2,28 @@
 import { ChevronDown, ChevronUp, X } from 'lucide-vue-next';
 import { nextTick, onBeforeUnmount, ref, watch } from 'vue';
 
+const BADGE_TONE_CLASS_MAP: Record<'success' | 'danger' | 'neutral', string> = {
+  danger: 'bg-red-700 text-white',
+  success: 'bg-emerald-800 text-white',
+  neutral: 'bg-zinc-900 text-white',
+};
+
 const props = withDefaults(
   defineProps<{
     open: boolean;
     expanded: boolean;
-    failCount: number;
+    drawerId?: string;
+    title?: string;
+    badgeText?: string;
+    badgeTone?: 'success' | 'danger' | 'neutral';
     disableEscape?: boolean;
     returnFocusEl?: HTMLElement | null;
   }>(),
   {
+    drawerId: 'mobile-control-drawer',
+    title: '調色與檢核',
+    badgeText: undefined,
+    badgeTone: 'neutral',
     disableEscape: false,
     returnFocusEl: null,
   },
@@ -23,6 +36,7 @@ const emit = defineEmits<{
 
 const expandButtonRef = ref<HTMLButtonElement | null>(null);
 let previousFocused: HTMLElement | null = null;
+let isKeydownBound = false;
 
 function handleWindowKeydown(event: KeyboardEvent): void {
   if (!props.disableEscape && event.key === 'Escape') {
@@ -31,55 +45,79 @@ function handleWindowKeydown(event: KeyboardEvent): void {
   }
 }
 
+function bindKeydown(): void {
+  if (!isKeydownBound) {
+    window.addEventListener('keydown', handleWindowKeydown);
+    isKeydownBound = true;
+  }
+}
+
+function unbindKeydown(): void {
+  if (isKeydownBound) {
+    window.removeEventListener('keydown', handleWindowKeydown);
+    isKeydownBound = false;
+  }
+}
+
 watch(
   () => props.open,
-  async (isOpen) => {
+  async (isOpen, wasOpen) => {
     if (isOpen) {
       previousFocused =
         props.returnFocusEl ??
         (document.activeElement instanceof HTMLElement ? document.activeElement : null);
-      window.addEventListener('keydown', handleWindowKeydown);
+      bindKeydown();
       await nextTick();
+      if (!props.open) {
+        return;
+      }
       expandButtonRef.value?.focus();
-    } else {
-      window.removeEventListener('keydown', handleWindowKeydown);
+    } else if (wasOpen) {
+      unbindKeydown();
       const target = props.returnFocusEl ?? previousFocused;
       previousFocused = null;
       await nextTick();
-      target?.focus();
+      if (!props.open) {
+        target?.focus();
+      }
     }
   },
+  { immediate: true },
 );
 
 onBeforeUnmount(() => {
-  window.removeEventListener('keydown', handleWindowKeydown);
+  unbindKeydown();
 });
 </script>
 
 <template>
   <section
     v-if="props.open"
-    id="mobile-control-drawer"
+    :id="props.drawerId"
     role="dialog"
     aria-modal="false"
-    aria-labelledby="mobile-drawer-title"
-    data-testid="mobile-control-drawer"
-    class="fixed inset-x-0 bottom-0 z-50 flex flex-col border-t-2 border-zinc-900 bg-white shadow-2xl transition-[height] duration-200 lg:hidden"
-    :class="props.expanded ? 'h-[85vh] h-[85dvh]' : 'h-[55vh] h-[55dvh]'"
+    :aria-labelledby="`${props.drawerId}-title`"
+    :data-testid="props.drawerId"
+    class="fixed inset-x-0 bottom-0 z-40 flex flex-col border-t-2 border-zinc-900 bg-white shadow-2xl transition-[height] duration-200 lg:hidden"
+    :class="props.expanded ? 'mobile-drawer-expanded' : 'mobile-drawer-half'"
   >
     <div
       class="flex shrink-0 items-center justify-between gap-2 border-b border-zinc-900 bg-zinc-50 px-3.5 py-2.5"
     >
       <div class="flex min-w-0 items-center gap-2">
-        <h2 id="mobile-drawer-title" class="text-xs font-semibold tracking-wide text-zinc-900">
-          調色與檢核
+        <h2
+          :id="`${props.drawerId}-title`"
+          class="text-xs font-semibold tracking-wide text-zinc-900"
+        >
+          {{ props.title }}
         </h2>
         <span
-          data-testid="drawer-wcag-badge"
+          v-if="props.badgeText"
+          data-testid="drawer-badge"
           class="inline-flex items-center px-1.5 py-0.5 font-mono text-[11px] font-semibold tabular-nums"
-          :class="props.failCount > 0 ? 'bg-red-700 text-white' : 'bg-emerald-800 text-white'"
+          :class="BADGE_TONE_CLASS_MAP[props.badgeTone]"
         >
-          {{ props.failCount > 0 ? `${props.failCount} 項未通過` : '5/5 通過' }}
+          {{ props.badgeText }}
         </span>
       </div>
 
@@ -89,7 +127,7 @@ onBeforeUnmount(() => {
           type="button"
           data-testid="drawer-toggle-expand"
           :aria-expanded="props.expanded"
-          :aria-label="props.expanded ? '收合控制抽屜高度' : '展開控制抽屜高度'"
+          :aria-label="props.expanded ? `收合${props.title}抽屜高度` : `展開${props.title}抽屜高度`"
           class="inline-flex cursor-pointer items-center gap-1 border border-zinc-900 bg-white px-2.5 py-1 font-mono text-[11px] font-medium text-zinc-900 transition-colors hover:bg-zinc-100 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-zinc-900"
           @click="emit('toggle-expand')"
         >
@@ -101,7 +139,7 @@ onBeforeUnmount(() => {
         <button
           type="button"
           data-testid="drawer-close-button"
-          aria-label="關閉調色與檢核抽屜"
+          :aria-label="`關閉${props.title}抽屜`"
           class="cursor-pointer border border-zinc-900 bg-white p-1.5 text-zinc-900 transition-colors hover:bg-zinc-100 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-zinc-900"
           @click="emit('close')"
         >

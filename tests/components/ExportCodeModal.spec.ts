@@ -1,4 +1,5 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
+import { defineComponent, ref } from 'vue';
 import { mount } from '@vue/test-utils';
 import ExportCodeModal from '@/components/export/ExportCodeModal.vue';
 import { createDefaultTokens } from '@/constants/tokens';
@@ -67,5 +68,139 @@ describe('ExportCodeModal', () => {
 
     expect(wrapper.emitted('close')).toEqual([[]]);
     wrapper.unmount();
+  });
+
+  it('traps Tab and Shift+Tab focus inside dialog (skipping tabindex="-1") and restores focus on close', async () => {
+    const Host = defineComponent({
+      components: { ExportCodeModal },
+      setup() {
+        const open = ref(false);
+        const tokens = createDefaultTokens();
+        return { open, tokens };
+      },
+      template: `
+        <div>
+          <button data-testid="outside-before" type="button">外部按鈕</button>
+          <button data-testid="open-trigger" type="button" @click="open = true">開啟匯出</button>
+          <ExportCodeModal :open="open" :tokens="tokens" @close="open = false" />
+        </div>
+      `,
+    });
+
+    const wrapper = mount(Host, { attachTo: document.body });
+    const trigger = wrapper.get('[data-testid="open-trigger"]');
+    (trigger.element as HTMLButtonElement).focus();
+    await trigger.trigger('click');
+    await wrapper.vm.$nextTick();
+
+    const tabs = wrapper.findAll('[role="tab"]');
+    expect(tabs[0]?.attributes('tabindex')).toBe('0');
+    expect(tabs[1]?.attributes('tabindex')).toBe('-1');
+    expect(document.activeElement).toBe(tabs[0]!.element);
+
+    const closeIconBtn = wrapper.get('button[aria-label="關閉匯出視窗"]');
+    const copyBtn = wrapper
+      .findAll('button')
+      .find((button) => button.text().includes('複製程式碼'));
+    expect(copyBtn).toBeDefined();
+
+    // Forward Tab from last focusable wraps to first focusable (close icon button)
+    (copyBtn!.element as HTMLButtonElement).focus();
+    window.dispatchEvent(new KeyboardEvent('keydown', { key: 'Tab' }));
+    expect(document.activeElement).toBe(closeIconBtn.element);
+
+    // Backward Shift+Tab from first focusable wraps to last focusable (copy button)
+    window.dispatchEvent(new KeyboardEvent('keydown', { key: 'Tab', shiftKey: true }));
+    expect(document.activeElement).toBe(copyBtn!.element);
+
+    // Escape closes modal and returns focus to trigger
+    window.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape' }));
+    await wrapper.vm.$nextTick();
+    expect(wrapper.find('[role="dialog"]').exists()).toBe(false);
+    expect(document.activeElement).toBe(trigger.element);
+    wrapper.unmount();
+  });
+
+  it('focuses active tab and binds Escape immediately when mounted with open: true', async () => {
+    const wrapper = mount(ExportCodeModal, {
+      attachTo: document.body,
+      props: {
+        open: true,
+        tokens: createDefaultTokens(),
+      },
+    });
+
+    await wrapper.vm.$nextTick();
+    const firstTab = wrapper.findAll('[role="tab"]')[0]!;
+    expect(document.activeElement).toBe(firstTab.element);
+
+    window.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape' }));
+    expect(wrapper.emitted('close')).toEqual([[]]);
+    wrapper.unmount();
+  });
+
+  it('switches export format and moves focus with ArrowRight and ArrowLeft on tabs', async () => {
+    const wrapper = mount(ExportCodeModal, {
+      attachTo: document.body,
+      props: {
+        open: true,
+        tokens: createDefaultTokens(),
+      },
+    });
+
+    await wrapper.vm.$nextTick();
+    const tabs = wrapper.findAll('[role="tab"]');
+    const rootTab = tabs[0]!;
+    const tailwindTab = tabs[1]!;
+
+    expect(document.activeElement).toBe(rootTab.element);
+    await rootTab.trigger('keydown', { key: 'ArrowRight' });
+    expect(document.activeElement).toBe(tailwindTab.element);
+    expect(tailwindTab.attributes('aria-selected')).toBe('true');
+    expect(wrapper.get('pre code').text()).toContain('@theme {');
+
+    await tailwindTab.trigger('keydown', { key: 'ArrowLeft' });
+    expect(document.activeElement).toBe(rootTab.element);
+    expect(rootTab.attributes('aria-selected')).toBe('true');
+    expect(wrapper.get('pre code').text()).toContain(':root {');
+    wrapper.unmount();
+  });
+
+  it('falls back to document.execCommand("copy") when navigator.clipboard.writeText rejects', async () => {
+    const writeText = vi.fn().mockRejectedValue(new Error('Clipboard blocked'));
+    Object.defineProperty(navigator, 'clipboard', {
+      value: { writeText },
+      configurable: true,
+    });
+
+    const originalExecCommand = document.execCommand;
+    const execCommandMock = vi.fn().mockReturnValue(true);
+    Object.defineProperty(document, 'execCommand', {
+      value: execCommandMock,
+      configurable: true,
+    });
+
+    try {
+      const wrapper = mount(ExportCodeModal, {
+        props: {
+          open: true,
+          tokens: createDefaultTokens(),
+        },
+      });
+
+      const copyButton = wrapper
+        .findAll('button')
+        .find((button) => button.text().includes('複製程式碼'));
+      await copyButton!.trigger('click');
+
+      expect(writeText).toHaveBeenCalledTimes(1);
+      expect(execCommandMock).toHaveBeenCalledWith('copy');
+      expect(wrapper.emitted('copied')).toEqual([['root']]);
+    } finally {
+      Object.defineProperty(document, 'execCommand', {
+        value: originalExecCommand,
+        configurable: true,
+      });
+    }
   });
 });

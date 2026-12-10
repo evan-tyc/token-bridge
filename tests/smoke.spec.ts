@@ -2,6 +2,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import { mount } from '@vue/test-utils';
 import { createPinia } from 'pinia';
 import App from '@/App.vue';
+import { useTokenStore } from '@/stores/useTokenStore';
 
 describe('App', () => {
   afterEach(() => {
@@ -87,7 +88,7 @@ describe('App', () => {
     await wrapper.vm.$nextTick();
 
     expect(wrapper.get('[data-testid="mobile-wcag-badge"]').text()).toBe('1 項未通過');
-    expect(wrapper.get('[data-testid="drawer-wcag-badge"]').text()).toBe('1 項未通過');
+    expect(wrapper.get('[data-testid="drawer-badge"]').text()).toBe('1 項未通過');
 
     window.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape' }));
     await wrapper.vm.$nextTick();
@@ -241,5 +242,168 @@ describe('App', () => {
     vi.advanceTimersByTime(2_500);
     await wrapper.vm.$nextTick();
     expect(wrapper.find('[role="status"]').exists()).toBe(false);
+  });
+
+  it('clears pending undo snapshot when export copy notice overwrites undo toast', async () => {
+    vi.useFakeTimers();
+    const writeText = vi.fn().mockResolvedValue(undefined);
+    Object.defineProperty(navigator, 'clipboard', {
+      value: { writeText },
+      configurable: true,
+    });
+
+    const pinia = createPinia();
+    const wrapper = mount(App, {
+      global: {
+        plugins: [pinia],
+      },
+    });
+    const tokenStore = useTokenStore(pinia);
+
+    await wrapper.get('[data-testid="preset-swatch-terracotta"]').trigger('click');
+    await wrapper.vm.$nextTick();
+    expect(tokenStore.canUndo).toBe(true);
+
+    const openBtn = wrapper
+      .findAll('button')
+      .find((button) => button.text().includes('匯出程式碼'));
+    await openBtn!.trigger('click');
+    await wrapper.vm.$nextTick();
+
+    const copyBtn = wrapper
+      .findAll('button')
+      .find((button) => button.text().includes('複製程式碼'));
+    await copyBtn!.trigger('click');
+    await wrapper.vm.$nextTick();
+
+    expect(wrapper.get('[role="status"]').text()).toContain('已複製 :root CSS 變數 程式碼');
+    expect(tokenStore.canUndo).toBe(false);
+
+    vi.advanceTimersByTime(2_500);
+    await wrapper.vm.$nextTick();
+    expect(wrapper.find('[role="status"]').exists()).toBe(false);
+    expect(tokenStore.canUndo).toBe(false);
+  });
+
+  it('isolates dismissible notice toast from undo snapshot and manual token edits', async () => {
+    const pinia = createPinia();
+    const wrapper = mount(App, {
+      global: {
+        plugins: [pinia],
+      },
+    });
+    const tokenStore = useTokenStore(pinia);
+
+    await wrapper.get('[data-testid="preset-swatch-terracotta"]').trigger('click');
+    await wrapper.vm.$nextTick();
+    expect(tokenStore.canUndo).toBe(true);
+
+    // Simulate a dismissible notice toast (kind: 'notice') while undo snapshot exists
+    const appVm = wrapper.vm as unknown as {
+      showToast: (
+        message: string,
+        options?: {
+          kind?: 'undo' | 'notice';
+          dismissible?: boolean;
+          persistent?: boolean;
+        },
+      ) => void;
+    };
+    appVm.showToast('模擬可關閉通知', {
+      kind: 'notice',
+      dismissible: true,
+      persistent: true,
+    });
+    await wrapper.vm.$nextTick();
+
+    // Note: showToast('notice') above cleared the previous undo toast's snapshot; re-establish a pending snapshot directly
+    tokenStore.applyPreset('pine');
+    expect(tokenStore.canUndo).toBe(true);
+
+    // Dismissing a notice toast must NOT clear the pending undo snapshot
+    await wrapper.get('[data-testid="toast-dismiss-button"]').trigger('click');
+    await wrapper.vm.$nextTick();
+    expect(wrapper.find('[role="status"]').exists()).toBe(false);
+    expect(tokenStore.canUndo).toBe(true);
+
+    // Re-show dismissible notice toast, then perform a manual edit -> notice toast must stay open
+    appVm.showToast('模擬可關閉通知', {
+      kind: 'notice',
+      dismissible: true,
+      persistent: true,
+    });
+    await wrapper.vm.$nextTick();
+
+    await wrapper.get('[role="radio"][aria-label="18 px"]').trigger('click');
+    await wrapper.vm.$nextTick();
+    expect(tokenStore.canUndo).toBe(false);
+    expect(wrapper.find('[role="status"]').exists()).toBe(true);
+    expect(wrapper.get('[role="status"]').text()).toContain('模擬可關閉通知');
+  });
+
+  it('keeps mobile drawer open when Escape closes ExportCodeModal on top of it', async () => {
+    const wrapper = mount(App, {
+      attachTo: document.body,
+      global: {
+        plugins: [createPinia()],
+      },
+    });
+
+    await wrapper.get('[data-testid="mobile-drawer-trigger"]').trigger('click');
+    await wrapper.vm.$nextTick();
+    expect(wrapper.find('[data-testid="mobile-control-drawer"]').exists()).toBe(true);
+
+    const openExportBtn = wrapper
+      .findAll('button')
+      .find((button) => button.text().includes('匯出程式碼'));
+    await openExportBtn!.trigger('click');
+    await wrapper.vm.$nextTick();
+
+    expect(wrapper.find('#export-modal-title').exists()).toBe(true);
+
+    // First Escape closes ExportCodeModal only (hasOpenModal suppresses drawer Escape)
+    window.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape' }));
+    await wrapper.vm.$nextTick();
+    expect(wrapper.find('#export-modal-title').exists()).toBe(false);
+    expect(wrapper.find('[data-testid="mobile-control-drawer"]').exists()).toBe(true);
+
+    // Second Escape closes MobileControlDrawer
+    window.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape' }));
+    await wrapper.vm.$nextTick();
+    await wrapper.vm.$nextTick();
+    expect(wrapper.find('[data-testid="mobile-control-drawer"]').exists()).toBe(false);
+    wrapper.unmount();
+  });
+
+  it('handles chained applyPreset -> applyWcagColorFix -> Undo restoring post-preset color', async () => {
+    const pinia = createPinia();
+    const wrapper = mount(App, {
+      global: {
+        plugins: [pinia],
+      },
+    });
+    const tokenStore = useTokenStore(pinia);
+
+    // 1. Apply preset B · 赤陶 (primary: #C2410C)
+    await wrapper.get('[data-testid="preset-swatch-terracotta"]').trigger('click');
+    await wrapper.vm.$nextTick();
+    expect(tokenStore.tokens.colors.primary).toBe('#C2410C');
+
+    // 2. Manually tweak textMuted to failing #CBD5E1 (clears preset undo snapshot)
+    const mutedInput = wrapper.get('#token-color-textMuted-hex');
+    await mutedInput.setValue('#CBD5E1');
+    await wrapper.vm.$nextTick();
+    expect(wrapper.get('[data-testid="wcag-summary"]').text()).toBe('3/5 通過');
+
+    // 3. Apply WCAG color fix, then Undo -> must restore post-preset draft (#CBD5E1 + #C2410C), not initial preset A
+    await wrapper.get('[data-testid="wcag-fix-color-btn"]').trigger('click');
+    await wrapper.vm.$nextTick();
+    expect(wrapper.get('[data-testid="wcag-summary"]').text()).toBe('5/5 通過');
+
+    await wrapper.get('[data-testid="toast-action-button"]').trigger('click');
+    await wrapper.vm.$nextTick();
+    expect(tokenStore.tokens.colors.primary).toBe('#C2410C');
+    expect(tokenStore.tokens.colors.textMuted).toBe('#CBD5E1');
+    expect(wrapper.get('[data-testid="wcag-summary"]').text()).toBe('3/5 通過');
   });
 });

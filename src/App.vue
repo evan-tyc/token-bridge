@@ -10,7 +10,10 @@ import PreviewStage from '@/components/preview/PreviewStage.vue';
 import { useTokenStore } from '@/stores/useTokenStore';
 import type { ExportFormat, TokenPreset, WcagFixOutcome } from '@/types/tokens';
 
+type ToastKind = 'undo' | 'notice';
+
 interface ToastState {
+  kind: ToastKind;
   message: string;
   actionLabel?: string;
   dismissible?: boolean;
@@ -32,6 +35,17 @@ const toastOffsetClass = computed(() =>
     : 'inset-x-3 bottom-20 sm:inset-x-auto sm:right-5 lg:bottom-5',
 );
 
+const wcagTotalCount = computed(() => tokenStore.wcagResults.length);
+const wcagBadgeText = computed(() =>
+  tokenStore.wcagFailCount > 0
+    ? `${tokenStore.wcagFailCount} 項未通過`
+    : `${wcagTotalCount.value}/${wcagTotalCount.value} 通過`,
+);
+const wcagBadgeTone = computed<'danger' | 'success'>(() =>
+  tokenStore.wcagFailCount > 0 ? 'danger' : 'success',
+);
+const hasOpenModal = computed(() => isExportOpen.value);
+
 function clearToastTimer(): void {
   if (toastTimer !== null) {
     clearTimeout(toastTimer);
@@ -42,6 +56,7 @@ function clearToastTimer(): void {
 function showToast(
   message: string,
   options?: {
+    kind?: ToastKind;
     actionLabel?: string;
     onAction?: () => void;
     persistent?: boolean;
@@ -49,13 +64,19 @@ function showToast(
     durationMs?: number;
   },
 ): void {
+  const nextKind: ToastKind = options?.kind ?? 'notice';
+  const wasUndoToast = toastState.value?.kind === 'undo';
   clearToastTimer();
   toastState.value = {
+    kind: nextKind,
     message,
     actionLabel: options?.actionLabel,
     dismissible: options?.dismissible,
     onAction: options?.onAction,
   };
+  if (nextKind === 'notice' && wasUndoToast) {
+    tokenStore.clearUndoSnapshot();
+  }
   if (options?.persistent) {
     return;
   }
@@ -67,9 +88,12 @@ function showToast(
 }
 
 function dismissToast(): void {
+  const wasUndoToast = toastState.value?.kind === 'undo';
   clearToastTimer();
   toastState.value = null;
-  tokenStore.clearUndoSnapshot();
+  if (wasUndoToast) {
+    tokenStore.clearUndoSnapshot();
+  }
 }
 
 function handleToastAction(): void {
@@ -86,6 +110,7 @@ function handleExportCopied(format: ExportFormat): void {
 
 function showUndoToast(message: string): void {
   showToast(message, {
+    kind: 'undo',
     actionLabel: '復原',
     persistent: true,
     dismissible: true,
@@ -100,7 +125,7 @@ function showUndoToast(message: string): void {
 watch(
   () => tokenStore.canUndo,
   (canUndo) => {
-    if (!canUndo && toastState.value?.dismissible) {
+    if (!canUndo && toastState.value?.kind === 'undo') {
       clearToastTimer();
       toastState.value = null;
     }
@@ -141,6 +166,8 @@ onBeforeUnmount(() => {
   clearToastTimer();
   desktopMediaQuery?.removeEventListener('change', handleDesktopMediaChange);
 });
+
+defineExpose({ showToast });
 </script>
 
 <template>
@@ -157,7 +184,7 @@ onBeforeUnmount(() => {
     </div>
 
     <div
-      class="fixed inset-x-0 bottom-0 z-40 border-t border-zinc-900 bg-white px-3 py-2.5 pb-[max(0.625rem,env(safe-area-inset-bottom,0px))] lg:hidden"
+      class="fixed inset-x-0 bottom-0 z-30 border-t border-zinc-900 bg-white px-3 py-2.5 pb-[max(0.625rem,env(safe-area-inset-bottom,0px))] lg:hidden"
     >
       <div class="flex gap-2">
         <button
@@ -180,7 +207,7 @@ onBeforeUnmount(() => {
               tokenStore.wcagFailCount > 0 ? 'bg-red-600 text-white' : 'bg-emerald-700 text-white'
             "
           >
-            {{ tokenStore.wcagFailCount > 0 ? `${tokenStore.wcagFailCount} 項未通過` : '5/5 通過' }}
+            {{ wcagBadgeText }}
           </span>
         </button>
       </div>
@@ -189,8 +216,11 @@ onBeforeUnmount(() => {
     <MobileControlDrawer
       :open="isDrawerOpen"
       :expanded="isDrawerExpanded"
-      :fail-count="tokenStore.wcagFailCount"
-      :disable-escape="isExportOpen"
+      drawer-id="mobile-control-drawer"
+      title="調色與檢核"
+      :badge-text="wcagBadgeText"
+      :badge-tone="wcagBadgeTone"
+      :disable-escape="hasOpenModal"
       :return-focus-el="mobileTriggerRef"
       @close="closeMobileDrawer"
       @toggle-expand="isDrawerExpanded = !isDrawerExpanded"

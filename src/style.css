@@ -104,3 +104,13 @@ body {
   background-color: #18181b;
   box-shadow: 0 0 0 4px rgb(24 24 27 / 0.18);
 }
+
+.mobile-drawer-half {
+  height: 55vh;
+  height: 55dvh;
+}
+
+.mobile-drawer-expanded {
+  height: 85vh;
+  height: 85dvh;
+}

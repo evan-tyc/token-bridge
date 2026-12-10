@@ -19,43 +19,106 @@ const FORMAT_TABS: ReadonlyArray<{ id: ExportFormat; label: string }> = [
   { id: 'tailwind', label: 'Tailwind v4 @theme' },
 ];
 
+const FOCUSABLE_SELECTOR = [
+  'button:not([disabled]):not([tabindex="-1"])',
+  '[href]:not([tabindex="-1"])',
+  'input:not([disabled]):not([tabindex="-1"])',
+  'select:not([disabled]):not([tabindex="-1"])',
+  'textarea:not([disabled]):not([tabindex="-1"])',
+  '[tabindex]:not([tabindex="-1"])',
+].join(', ');
+
 const activeFormat = ref<ExportFormat>('root');
 const justCopied = ref(false);
+const dialogRef = ref<HTMLDivElement | null>(null);
 const firstTabRef = ref<HTMLButtonElement | null>(null);
 const secondTabRef = ref<HTMLButtonElement | null>(null);
 let previousFocused: HTMLElement | null = null;
 let copiedResetTimer: ReturnType<typeof setTimeout> | null = null;
+let isKeydownBound = false;
 
 const exportedCode = computed(() => formatTokenExport(props.tokens, activeFormat.value));
+
+function getFocusableElements(): HTMLElement[] {
+  if (!dialogRef.value) {
+    return [];
+  }
+  return Array.from(dialogRef.value.querySelectorAll(FOCUSABLE_SELECTOR)).filter(
+    (el): el is HTMLElement => el instanceof HTMLElement && el.tabIndex >= 0,
+  );
+}
 
 function handleWindowKeydown(event: KeyboardEvent): void {
   if (event.key === 'Escape') {
     event.preventDefault();
     emit('close');
+    return;
+  }
+
+  if (event.key !== 'Tab') {
+    return;
+  }
+
+  const focusables = getFocusableElements();
+  if (focusables.length === 0) {
+    return;
+  }
+
+  const first = focusables[0]!;
+  const last = focusables[focusables.length - 1]!;
+  const active = document.activeElement instanceof HTMLElement ? document.activeElement : null;
+  const isInside = active !== null && (dialogRef.value?.contains(active) ?? false);
+
+  if (event.shiftKey) {
+    if (!isInside || active === first) {
+      event.preventDefault();
+      last.focus();
+    }
+  } else if (!isInside || active === last) {
+    event.preventDefault();
+    first.focus();
+  }
+}
+
+function bindKeydown(): void {
+  if (!isKeydownBound) {
+    window.addEventListener('keydown', handleWindowKeydown);
+    isKeydownBound = true;
+  }
+}
+
+function unbindKeydown(): void {
+  if (isKeydownBound) {
+    window.removeEventListener('keydown', handleWindowKeydown);
+    isKeydownBound = false;
   }
 }
 
 watch(
   () => props.open,
-  async (isOpen) => {
+  async (isOpen, wasOpen) => {
     if (isOpen) {
       previousFocused =
         document.activeElement instanceof HTMLElement ? document.activeElement : null;
-      window.addEventListener('keydown', handleWindowKeydown);
+      bindKeydown();
       await nextTick();
+      if (!props.open) {
+        return;
+      }
       const targetTab = activeFormat.value === 'root' ? firstTabRef.value : secondTabRef.value;
       targetTab?.focus();
-    } else {
-      window.removeEventListener('keydown', handleWindowKeydown);
+    } else if (wasOpen) {
+      unbindKeydown();
       justCopied.value = false;
       previousFocused?.focus();
       previousFocused = null;
     }
   },
+  { immediate: true },
 );
 
 onBeforeUnmount(() => {
-  window.removeEventListener('keydown', handleWindowKeydown);
+  unbindKeydown();
   if (copiedResetTimer !== null) {
     clearTimeout(copiedResetTimer);
   }
@@ -132,6 +195,7 @@ async function handleCopy(): Promise<void> {
     @click.self="emit('close')"
   >
     <div
+      ref="dialogRef"
       role="dialog"
       aria-modal="true"
       aria-labelledby="export-modal-title"
