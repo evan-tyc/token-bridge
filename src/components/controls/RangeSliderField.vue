@@ -1,4 +1,6 @@
 <script setup lang="ts">
+import { computed } from 'vue';
+
 const props = withDefaults(
   defineProps<{
     id: string;
@@ -19,6 +21,15 @@ const emit = defineEmits<{
   'update:modelValue': [value: number];
 }>();
 
+const progressPercent = computed(() => {
+  const span = props.max - props.min;
+  if (span <= 0) {
+    return '0%';
+  }
+  const ratio = Math.min(1, Math.max(0, (props.modelValue - props.min) / span));
+  return `${(ratio * 100).toFixed(2)}%`;
+});
+
 function handleInput(event: Event): void {
   const target = event.target as HTMLInputElement;
   const parsed = Number(target.value);
@@ -29,7 +40,7 @@ function handleInput(event: Event): void {
 </script>
 
 <template>
-  <div class="space-y-1.5">
+  <div class="space-y-1">
     <div class="flex items-center justify-between gap-2">
       <label :for="id" class="text-xs font-medium text-zinc-900">
         {{ props.label }}
@@ -46,9 +57,10 @@ function handleInput(event: Event): void {
       :min="props.min"
       :max="props.max"
       :step="props.step"
+      :style="{ '--slider-progress': progressPercent }"
       @input="handleInput"
     />
-    <div class="flex justify-between font-mono text-[10px] text-zinc-500 tabular-nums">
+    <div class="flex justify-between font-mono text-[10px] leading-none text-zinc-500 tabular-nums">
       <span>{{ props.min }}{{ props.unit }}</span>
       <span>{{ props.max }}{{ props.unit }}</span>
     </div>

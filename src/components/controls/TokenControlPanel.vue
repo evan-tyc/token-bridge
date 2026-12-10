@@ -1,32 +1,74 @@
 <script setup lang="ts">
 import ColorHexInput from '@/components/controls/ColorHexInput.vue';
+import FontSizeSegmentedControl from '@/components/controls/FontSizeSegmentedControl.vue';
+import PresetSwatches from '@/components/controls/PresetSwatches.vue';
 import RangeSliderField from '@/components/controls/RangeSliderField.vue';
 import WcagCheckPanel from '@/components/controls/WcagCheckPanel.vue';
-import { FONT_SIZE_RANGE, RADIUS_RANGE, TOKEN_COLOR_FIELDS } from '@/constants/tokens';
+import {
+  FONT_SIZE_OPTIONS,
+  RADIUS_RANGE,
+  TOKEN_COLOR_FIELDS,
+  TOKEN_PRESETS,
+} from '@/constants/tokens';
 import { useTokenStore } from '@/stores/useTokenStore';
+import type { TokenPreset, TokenPresetId } from '@/types/tokens';
+
+const props = withDefaults(
+  defineProps<{
+    idPrefix?: string;
+  }>(),
+  {
+    idPrefix: '',
+  },
+);
+
+const emit = defineEmits<{
+  'preset-applied': [preset: TokenPreset];
+}>();
 
 const tokenStore = useTokenStore();
+
+function scopedId(base: string): string {
+  return props.idPrefix ? `${props.idPrefix}-${base}` : base;
+}
+
+function handleSelectPreset(presetId: TokenPresetId): void {
+  const applied = tokenStore.applyPreset(presetId);
+  if (applied) {
+    emit('preset-applied', applied);
+  }
+}
 </script>
 
 <template>
   <div class="divide-y divide-zinc-900 bg-white text-zinc-900">
-    <section aria-labelledby="section-colors-heading" class="p-4">
-      <div class="mb-3 flex items-center justify-between gap-2">
+    <PresetSwatches
+      :presets="TOKEN_PRESETS"
+      :active-preset-id="tokenStore.activePresetId"
+      :heading-id="scopedId('section-swatches-heading')"
+      @select="handleSelectPreset"
+    />
+
+    <section :aria-labelledby="scopedId('section-colors-heading')" class="px-4 py-2.5">
+      <div class="mb-2 flex items-center justify-between gap-2">
         <div class="flex items-center gap-2">
           <span class="bg-zinc-900 px-1.5 py-0.5 font-mono text-[11px] font-medium text-white">
             01
           </span>
-          <h2 id="section-colors-heading" class="text-xs font-semibold tracking-wide text-zinc-900">
+          <h2
+            :id="scopedId('section-colors-heading')"
+            class="text-xs font-semibold tracking-wide text-zinc-900"
+          >
             色彩配置
           </h2>
         </div>
         <span class="font-mono text-[11px] text-zinc-500">6 TOKENS</span>
       </div>
 
-      <div class="grid grid-cols-2 gap-2.5">
+      <div class="grid grid-cols-2 gap-2">
         <ColorHexInput
           v-for="field in TOKEN_COLOR_FIELDS"
-          :id="`token-color-${field.key}`"
+          :id="scopedId(`token-color-${field.key}`)"
           :key="field.key"
           :label="field.label"
           :model-value="tokenStore.tokens.colors[field.key]"
@@ -35,22 +77,25 @@ const tokenStore = useTokenStore();
       </div>
     </section>
 
-    <section aria-labelledby="section-scale-heading" class="p-4">
-      <div class="mb-3 flex items-center justify-between gap-2">
+    <section :aria-labelledby="scopedId('section-scale-heading')" class="px-4 py-2.5">
+      <div class="mb-2 flex items-center justify-between gap-2">
         <div class="flex items-center gap-2">
           <span class="bg-zinc-900 px-1.5 py-0.5 font-mono text-[11px] font-medium text-white">
             02
           </span>
-          <h2 id="section-scale-heading" class="text-xs font-semibold tracking-wide text-zinc-900">
+          <h2
+            :id="scopedId('section-scale-heading')"
+            class="text-xs font-semibold tracking-wide text-zinc-900"
+          >
             圓角與字級
           </h2>
         </div>
         <span class="font-mono text-[11px] text-zinc-500">SCALE</span>
       </div>
 
-      <div class="space-y-4">
+      <div class="space-y-2.5">
         <RangeSliderField
-          id="token-radius-px"
+          :id="scopedId('token-radius-px')"
           label="元件圓角"
           :model-value="tokenStore.tokens.radiusPx"
           :min="RADIUS_RANGE.min"
@@ -59,18 +104,20 @@ const tokenStore = useTokenStore();
           @update:model-value="tokenStore.setRadiusPx"
         />
 
-        <RangeSliderField
-          id="token-font-size-base-px"
+        <FontSizeSegmentedControl
+          :id="scopedId('token-font-size-base-px')"
           label="基準字級"
           :model-value="tokenStore.tokens.fontSizeBasePx"
-          :min="FONT_SIZE_RANGE.min"
-          :max="FONT_SIZE_RANGE.max"
-          :step="FONT_SIZE_RANGE.step"
+          :options="FONT_SIZE_OPTIONS"
           @update:model-value="tokenStore.setFontSizeBasePx"
         />
       </div>
     </section>
 
-    <WcagCheckPanel :results="tokenStore.wcagResults" :pass-count="tokenStore.wcagPassCount" />
+    <WcagCheckPanel
+      :results="tokenStore.wcagResults"
+      :pass-count="tokenStore.wcagPassCount"
+      :id-prefix="props.idPrefix"
+    />
   </div>
 </template>

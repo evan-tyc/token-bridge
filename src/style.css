@@ -23,41 +23,84 @@ body {
 .console-slider {
   -webkit-appearance: none;
   appearance: none;
-  height: 20px;
+  height: 38px;
   background: transparent;
   cursor: pointer;
+  touch-action: pan-y;
 }
 
 .console-slider:focus-visible {
   outline: 2px solid #18181b;
-  outline-offset: 3px;
+  outline-offset: 2px;
 }
 
 .console-slider::-webkit-slider-runnable-track {
-  height: 2px;
-  background-color: #18181b;
+  height: 4px;
+  border-radius: 9999px;
+  background: linear-gradient(
+    to right,
+    #18181b var(--slider-progress, 0%),
+    #d4d4d8 var(--slider-progress, 0%)
+  );
 }
 
 .console-slider::-webkit-slider-thumb {
   -webkit-appearance: none;
   appearance: none;
-  width: 14px;
-  height: 14px;
-  margin-top: -6px;
+  width: 18px;
+  height: 18px;
+  margin-top: -7px;
   border-radius: 9999px;
   background-color: #ffffff;
   border: 2px solid #18181b;
+  transition:
+    transform 120ms ease,
+    background-color 120ms ease,
+    box-shadow 120ms ease;
+}
+
+.console-slider:hover::-webkit-slider-thumb {
+  transform: scale(1.12);
+  box-shadow: 0 0 0 3px rgb(24 24 27 / 0.12);
+}
+
+.console-slider:active::-webkit-slider-thumb {
+  transform: scale(1.18);
+  background-color: #18181b;
+  box-shadow: 0 0 0 4px rgb(24 24 27 / 0.18);
 }
 
 .console-slider::-moz-range-track {
-  height: 2px;
+  height: 4px;
+  border-radius: 9999px;
+  background-color: #d4d4d8;
+}
+
+.console-slider::-moz-range-progress {
+  height: 4px;
+  border-radius: 9999px;
   background-color: #18181b;
 }
 
 .console-slider::-moz-range-thumb {
-  width: 14px;
-  height: 14px;
+  width: 18px;
+  height: 18px;
   border-radius: 9999px;
   background-color: #ffffff;
   border: 2px solid #18181b;
+  transition:
+    transform 120ms ease,
+    background-color 120ms ease,
+    box-shadow 120ms ease;
+}
+
+.console-slider:hover::-moz-range-thumb {
+  transform: scale(1.12);
+  box-shadow: 0 0 0 3px rgb(24 24 27 / 0.12);
+}
+
+.console-slider:active::-moz-range-thumb {
+  transform: scale(1.18);
+  background-color: #18181b;
+  box-shadow: 0 0 0 4px rgb(24 24 27 / 0.18);
 }

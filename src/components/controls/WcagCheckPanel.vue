@@ -3,10 +3,20 @@ import { computed } from 'vue';
 import type { WcagCheckResult } from '@/types/tokens';
 import { formatContrastRatio } from '@/utils/wcag';
 
-const props = defineProps<{
-  results: readonly WcagCheckResult[];
-  passCount: number;
-}>();
+const props = withDefaults(
+  defineProps<{
+    results: readonly WcagCheckResult[];
+    passCount: number;
+    idPrefix?: string;
+  }>(),
+  {
+    idPrefix: '',
+  },
+);
+
+const headingId = computed(() =>
+  props.idPrefix ? `${props.idPrefix}-section-wcag-heading` : 'section-wcag-heading',
+);
 
 const allPassed = computed(
   () => props.results.length > 0 && props.passCount === props.results.length,
@@ -38,13 +48,13 @@ function getBadgeClass(item: WcagCheckResult): string {
 </script>
 
 <template>
-  <section aria-labelledby="section-wcag-heading" class="p-4">
-    <div class="mb-3 flex items-center justify-between gap-2">
+  <section :aria-labelledby="headingId" class="px-4 py-2.5">
+    <div class="mb-2 flex items-center justify-between gap-2">
       <div class="flex items-center gap-2">
         <span class="bg-zinc-900 px-1.5 py-0.5 font-mono text-[11px] font-medium text-white">
           03
         </span>
-        <h2 id="section-wcag-heading" class="text-xs font-semibold tracking-wide text-zinc-900">
+        <h2 :id="headingId" class="text-xs font-semibold tracking-wide text-zinc-900">
           無障礙檢核
         </h2>
       </div>
@@ -57,7 +67,7 @@ function getBadgeClass(item: WcagCheckResult): string {
       </span>
     </div>
 
-    <ul class="space-y-1.5">
+    <ul class="space-y-1">
       <li
         v-for="item in props.results"
         :key="item.pairId"

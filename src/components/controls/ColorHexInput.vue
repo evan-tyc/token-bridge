@@ -73,12 +73,12 @@ function handleEnter(): void {
   <div class="border border-zinc-900 bg-white">
     <label
       :for="`${id}-hex`"
-      class="block border-b border-zinc-200 px-2.5 py-1.5 text-[11px] font-medium text-zinc-700"
+      class="block border-b border-zinc-200 px-2.5 py-1 text-[11px] font-medium text-zinc-700"
     >
       {{ label }}
     </label>
     <div
-      class="flex items-center gap-2 px-2 py-1.5 focus-within:ring-2 focus-within:ring-zinc-900 focus-within:ring-offset-1"
+      class="flex items-center gap-2 px-2 py-1 focus-within:ring-2 focus-within:ring-zinc-900 focus-within:ring-offset-1"
     >
       <label
         :for="`${id}-picker`"
