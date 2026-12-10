@@ -35,3 +35,10 @@
 - 進階 Token（字體切換、間距倍數、陰影強度）
 - 視覺障礙模擬濾鏡與 100%–200% 文字縮放
 - 多情境假字切換、JSON / Markdown 匯出、`LocalStorage` 最近房間紀錄
+
+## 6. Git 版本控制與提交紀律
+
+- **分支流程**：每個里程碑（`v0.1`～`v1.0`）從 `main` 開獨立分支（例：`feat/v0.1-workbench`），開發與驗證皆在分支上完成，經使用者驗收確認後再合併回 `main`。
+- **提交格式與粒度**：採 Conventional Commits（`feat` / `fix` / `chore` / `docs`），按可獨立驗證的模組小步提交，不把整個里程碑塞成單一巨型 commit。
+- **提交前門檻**：每次 commit 前須通過 `pnpm typecheck`、`pnpm lint`、`pnpm format:check`、`pnpm test`。
+- **標籤與遠端邊界**：合併回 `main` 且確認定案後才打語意化里程碑 tag（如 `v0.1.0`）；未獲明確要求不主動 `git push`，亦不執行未確認的破壞性 Git 操作。
