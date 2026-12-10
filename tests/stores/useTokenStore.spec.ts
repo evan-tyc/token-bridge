@@ -75,4 +75,25 @@ describe('useTokenStore', () => {
     expect(store.tokens.radiusPx).toBe(6);
     expect(store.tokens.fontSizeBasePx).toBe(16);
   });
+
+  it('derives 5 WCAG check results and passCount reactively', () => {
+    const store = useTokenStore();
+
+    expect(store.wcagResults).toHaveLength(5);
+    expect(store.wcagPassCount).toBe(5);
+    expect(store.wcagResults.slice(0, 4).every((item) => item.passAA && item.passAAA)).toBe(true);
+    expect(store.wcagResults[4]?.pairId).toBe('onPrimaryOnPrimary');
+    expect(store.wcagResults[4]?.passAA).toBe(true);
+    expect(store.wcagResults[4]?.passAAA).toBe(false);
+
+    store.setColor('primary', '#FACC15');
+    expect(store.wcagResults[4]?.passAA).toBe(false);
+    expect(store.wcagPassCount).toBe(4);
+
+    store.setColor('textMuted', '#CBD5E1');
+    expect(store.wcagPassCount).toBe(2);
+
+    store.resetToDefault();
+    expect(store.wcagPassCount).toBe(5);
+  });
 });
