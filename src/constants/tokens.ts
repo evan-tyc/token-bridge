@@ -3,12 +3,22 @@ import type {
   PrimaryTextMode,
   TokenColorKey,
   TokenPreset,
+  WcagPairId,
 } from '@/types/tokens';
 
 /** 主色按鈕文字對應色碼（白字 / 深字） */
 export const ON_PRIMARY_HEX: Record<PrimaryTextMode, string> = {
   light: '#FFFFFF',
   dark: '#0F172A',
+};
+
+/** WCAG 檢核配對對應的可調色目標欄位與中文標籤（單一來源） */
+export const WCAG_PAIR_TARGET_MAP: Record<WcagPairId, { key: TokenColorKey; label: string }> = {
+  textPrimaryOnBackground: { key: 'textPrimary', label: '主文字' },
+  textPrimaryOnSurface: { key: 'textPrimary', label: '主文字' },
+  textMutedOnBackground: { key: 'textMuted', label: '次文字' },
+  textMutedOnSurface: { key: 'textMuted', label: '次文字' },
+  onPrimaryOnPrimary: { key: 'primary', label: '主色' },
 };
 
 /** 內建 3 組起手色票（全項通過 WCAG AA） */

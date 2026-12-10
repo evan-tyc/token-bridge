@@ -4,8 +4,10 @@ import {
   cloneTokens,
   createDefaultTokens,
   FONT_SIZE_RANGE,
+  ON_PRIMARY_HEX,
   RADIUS_RANGE,
   TOKEN_PRESETS,
+  WCAG_PAIR_TARGET_MAP,
 } from '@/constants/tokens';
 import type {
   DesignTokenConfig,
@@ -17,23 +19,8 @@ import type {
 } from '@/types/tokens';
 import { normalizeHexColor } from '@/utils/color';
 import { resolveOnPrimaryHex, toPreviewCssVars } from '@/utils/tokenExport';
+import { clampTokenInt, sanitizeTokenConfig } from '@/utils/tokenSanitizer';
 import { evaluateWcagChecks } from '@/utils/wcag';
-
-const PAIR_TARGET_COLOR_MAP: Record<WcagPairId, { key: TokenColorKey; label: string }> = {
-  textPrimaryOnBackground: { key: 'textPrimary', label: '主文字' },
-  textPrimaryOnSurface: { key: 'textPrimary', label: '主文字' },
-  textMutedOnBackground: { key: 'textMuted', label: '次文字' },
-  textMutedOnSurface: { key: 'textMuted', label: '次文字' },
-  onPrimaryOnPrimary: { key: 'primary', label: '主色' },
-};
-
-function clampInt(value: number, min: number, max: number): number | null {
-  if (!Number.isFinite(value)) {
-    return null;
-  }
-  const rounded = Math.round(value);
-  return Math.min(max, Math.max(min, rounded));
-}
 
 function areColorsEqual(a: DesignTokenConfig['colors'], b: DesignTokenConfig['colors']): boolean {
   return (
@@ -92,7 +79,7 @@ export const useTokenStore = defineStore('tokens', () => {
   }
 
   function setRadiusPx(value: number): void {
-    const clamped = clampInt(value, RADIUS_RANGE.min, RADIUS_RANGE.max);
+    const clamped = clampTokenInt(value, RADIUS_RANGE.min, RADIUS_RANGE.max);
     if (clamped === null || clamped === tokens.value.radiusPx) {
       return;
     }
@@ -101,7 +88,7 @@ export const useTokenStore = defineStore('tokens', () => {
   }
 
   function setFontSizeBasePx(value: number): void {
-    const clamped = clampInt(value, FONT_SIZE_RANGE.min, FONT_SIZE_RANGE.max);
+    const clamped = clampTokenInt(value, FONT_SIZE_RANGE.min, FONT_SIZE_RANGE.max);
     if (clamped === null || clamped === tokens.value.fontSizeBasePx) {
       return;
     }
@@ -110,11 +97,12 @@ export const useTokenStore = defineStore('tokens', () => {
   }
 
   function applyTokensSnapshot(next: DesignTokenConfig): boolean {
-    if (areTokensEqual(tokens.value, next)) {
+    const sanitized = sanitizeTokenConfig(next);
+    if (!sanitized || areTokensEqual(tokens.value, sanitized)) {
       return false;
     }
     previousSnapshot.value = cloneTokens(tokens.value);
-    tokens.value = cloneTokens(next);
+    tokens.value = sanitized;
     return true;
   }
 
@@ -138,7 +126,7 @@ export const useTokenStore = defineStore('tokens', () => {
     if (!result || result.passAA || !result.suggestedFixHex) {
       return null;
     }
-    const target = PAIR_TARGET_COLOR_MAP[pairId];
+    const target = WCAG_PAIR_TARGET_MAP[pairId];
     const next = cloneTokens(tokens.value);
     next.colors[target.key] = result.suggestedFixHex;
     if (!applyTokensSnapshot(next)) {
@@ -165,7 +153,7 @@ export const useTokenStore = defineStore('tokens', () => {
     return {
       pairId: 'onPrimaryOnPrimary',
       kind: 'primaryTextMode',
-      message: mode === 'dark' ? '已將按鈕改為深字（#0F172A）' : '已將按鈕改為白字（#FFFFFF）',
+      message: `已將按鈕改為${mode === 'dark' ? '深字' : '白字'}（${ON_PRIMARY_HEX[mode]}）`,
     };
   }
 

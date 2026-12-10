@@ -100,7 +100,7 @@ function handleEnter(): void {
         ref="textInputRef"
         type="text"
         :value="draft"
-        maxlength="10"
+        maxlength="16"
         spellcheck="false"
         autocomplete="off"
         autocapitalize="characters"

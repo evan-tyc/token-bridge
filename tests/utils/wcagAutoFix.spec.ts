@@ -8,6 +8,11 @@ import {
 } from '@/utils/wcagAutoFix';
 import { WCAG_AA_THRESHOLD, formatContrastRatio, getContrastRatio } from '@/utils/wcagMath';
 
+function circularHueDiff(a: number, b: number): number {
+  const diff = Math.abs(a - b) % 360;
+  return Math.min(diff, 360 - diff);
+}
+
 function expectValidAaHex(fixHex: string | undefined, anchors: readonly string[]): string {
   expect(fixHex).toBeDefined();
   expect(fixHex).toMatch(/^#[0-9A-F]{6}$/);
@@ -34,13 +39,31 @@ describe('wcagAutoFix utilities', () => {
   it('fixes vibrant yellow #FACC15 and vibrant cyan #06B6D4 for white text while staying near target hue', () => {
     const yellowFix = solveColorForContrast('#FACC15', ['#FFFFFF']);
     const fixedYellow = expectValidAaHex(yellowFix.suggestedFixHex, ['#FFFFFF']);
-    const yellowHueDiff = Math.abs(hexToOklch(fixedYellow).H - hexToOklch('#FACC15').H);
-    expect(yellowHueDiff).toBeLessThan(8);
+    expect(circularHueDiff(hexToOklch(fixedYellow).H, hexToOklch('#FACC15').H)).toBeLessThan(8);
 
     const cyanFix = solveColorForContrast('#06B6D4', ['#FFFFFF']);
     const fixedCyan = expectValidAaHex(cyanFix.suggestedFixHex, ['#FFFFFF']);
-    const cyanHueDiff = Math.abs(hexToOklch(fixedCyan).H - hexToOklch('#06B6D4').H);
-    expect(cyanHueDiff).toBeLessThan(8);
+    expect(circularHueDiff(hexToOklch(fixedCyan).H, hexToOklch('#06B6D4').H)).toBeLessThan(8);
+  });
+
+  it('preserves hue across 0/360 wraparound for vivid red and boundary rose-red', () => {
+    const redFix = solveColorForContrast('#EF4444', ['#FFFFFF']);
+    const fixedRed = expectValidAaHex(redFix.suggestedFixHex, ['#FFFFFF']);
+    expect(circularHueDiff(hexToOklch(fixedRed).H, hexToOklch('#EF4444').H)).toBeLessThan(8);
+
+    // #FF1F7A sits right near the OKLCH 0/360 degree boundary (~354.7 deg)
+    const boundaryHue = hexToOklch('#FF1F7A').H;
+    expect(circularHueDiff(boundaryHue, 0)).toBeLessThanOrEqual(6);
+
+    const roseFix = solveColorForContrast('#FF1F7A', ['#FFFFFF']);
+    const fixedRose = expectValidAaHex(roseFix.suggestedFixHex, ['#FFFFFF']);
+    expect(circularHueDiff(hexToOklch(fixedRose).H, boundaryHue)).toBeLessThan(8);
+  });
+
+  it('throws RangeError on invalid targetHex or invalid anchorHexes and returns {} for empty anchors', () => {
+    expect(() => solveColorForContrast('bad-hex', ['#FFFFFF'])).toThrow(RangeError);
+    expect(() => solveColorForContrast('#1D4ED8', ['#FFFFFF', 'bad-anchor'])).toThrow(RangeError);
+    expect(solveColorForContrast('#1D4ED8', [])).toEqual({});
   });
 
   it('prioritizes primaryTextMode switch when alternate mode passes AA, symmetrically for light and dark', () => {

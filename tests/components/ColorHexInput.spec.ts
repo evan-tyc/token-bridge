@@ -62,4 +62,26 @@ describe('ColorHexInput', () => {
     expect(wrapper.emitted('update:modelValue')).toEqual([['#15803D']]);
     expect((wrapper.get('input[type="text"]').element as HTMLInputElement).value).toBe('#15803D');
   });
+
+  it('allows pasting hex with generous surrounding whitespace without maxlength truncation', async () => {
+    const wrapper = mount(ColorHexInput, {
+      props: {
+        id: 'primary',
+        label: '主色',
+        modelValue: '#000000',
+      },
+    });
+
+    const textInput = wrapper.get('input[type="text"]');
+    const pasted = '    #1D4ED8   '; // length 14 — maxlength=10 would truncate to '    #1D4ED'
+    const maxLen = Number(textInput.attributes('maxlength'));
+    expect(maxLen).toBeGreaterThanOrEqual(pasted.length);
+
+    await textInput.trigger('focus');
+    await textInput.setValue(pasted.slice(0, maxLen));
+    await textInput.trigger('blur');
+
+    expect((textInput.element as HTMLInputElement).value).toBe('#1D4ED8');
+    expect(wrapper.emitted('update:modelValue')).toEqual([['#1D4ED8'], ['#1D4ED8']]);
+  });
 });

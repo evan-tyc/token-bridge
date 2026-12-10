@@ -1,6 +1,8 @@
 import { createPinia, setActivePinia } from 'pinia';
 import { beforeEach, describe, expect, it } from 'vitest';
+import { ON_PRIMARY_HEX } from '@/constants/tokens';
 import { useTokenStore } from '@/stores/useTokenStore';
+import type { DesignTokenConfig } from '@/types/tokens';
 
 describe('useTokenStore', () => {
   beforeEach(() => {
@@ -213,7 +215,7 @@ describe('useTokenStore', () => {
     expect(primaryResult.suggestedPrimaryTextMode).toBe('light');
 
     const switchedBack = store.applyPrimaryTextModeFix();
-    expect(switchedBack?.message).toBe('已將按鈕改為白字（#FFFFFF）');
+    expect(switchedBack?.message).toBe(`已將按鈕改為白字（${ON_PRIMARY_HEX.light}）`);
     expect(store.tokens.primaryTextMode).toBe('light');
     expect(store.wcagFailCount).toBe(0);
 
@@ -269,5 +271,63 @@ describe('useTokenStore', () => {
     expect(store.canUndo).toBe(true);
     store.clearUndoSnapshot();
     expect(store.canUndo).toBe(false);
+  });
+
+  it('sanitizes applyTokensSnapshot inputs, skips normalized no-ops, and rejects corrupt payloads safely', () => {
+    const store = useTokenStore();
+
+    // Equivalent after normalization -> returns false without polluting previousSnapshot
+    const unnormalizedDefault: DesignTokenConfig = {
+      colors: {
+        primary: '1d4ed8',
+        secondary: '#0369a1',
+        background: '#f8fafc',
+        surface: '#fff',
+        textPrimary: '#0f172a',
+        textMuted: '#475569',
+      },
+      primaryTextMode: 'light',
+      radiusPx: 6,
+      fontSizeBasePx: 16,
+    };
+    expect(store.applyTokensSnapshot(unnormalizedDefault)).toBe(false);
+    expect(store.canUndo).toBe(false);
+
+    // Dirty-but-valid remote snapshot -> normalizes colors, clamps ranges, defaults primaryTextMode
+    const dirtyTerracotta = {
+      colors: {
+        primary: 'c2410c',
+        secondary: '#0f766e',
+        background: '#fffbf5',
+        surface: '#fff',
+        textPrimary: '#1c1917',
+        textMuted: '#57534e',
+      },
+      radiusPx: 12,
+      fontSizeBasePx: 99,
+    } as unknown as DesignTokenConfig;
+
+    expect(store.applyTokensSnapshot(dirtyTerracotta)).toBe(true);
+    expect(store.tokens.colors.primary).toBe('#C2410C');
+    expect(store.tokens.colors.surface).toBe('#FFFFFF');
+    expect(store.tokens.primaryTextMode).toBe('light');
+    expect(store.tokens.fontSizeBasePx).toBe(18);
+    expect(store.activePresetId).toBe('terracotta');
+    expect(store.canUndo).toBe(true);
+
+    // Corrupt color -> rejected cleanly without throwing RangeError in wcagResults
+    const corruptSnapshot: DesignTokenConfig = {
+      colors: {
+        ...store.tokens.colors,
+        primary: 'invalid-color',
+      },
+      primaryTextMode: 'light',
+      radiusPx: 8,
+      fontSizeBasePx: 16,
+    };
+    expect(store.applyTokensSnapshot(corruptSnapshot)).toBe(false);
+    expect(store.tokens.colors.primary).toBe('#C2410C');
+    expect(() => store.wcagResults).not.toThrow();
+    expect(store.wcagPassCount).toBe(5);
   });
 });

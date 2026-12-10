@@ -92,9 +92,13 @@ export function solveColorForContrast(
     throw new RangeError(`Invalid target hex color: "${targetHex}"`);
   }
 
-  const anchors = anchorHexes
-    .map((hex) => normalizeHexColor(hex))
-    .filter((hex): hex is string => hex !== null);
+  const anchors = anchorHexes.map((hex) => {
+    const normalized = normalizeHexColor(hex);
+    if (!normalized) {
+      throw new RangeError(`Invalid anchor hex color: "${hex}"`);
+    }
+    return normalized;
+  });
 
   if (anchors.length === 0) {
     return {};

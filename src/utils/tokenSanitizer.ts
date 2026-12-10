@@ -1,0 +1,100 @@
+import { FONT_SIZE_RANGE, RADIUS_RANGE } from '@/constants/tokens';
+import type { DesignTokenConfig, PrimaryTextMode, TokenColorKey } from '@/types/tokens';
+import { normalizeHexColor } from '@/utils/color';
+
+const REQUIRED_COLOR_KEYS: readonly TokenColorKey[] = [
+  'primary',
+  'secondary',
+  'background',
+  'surface',
+  'textPrimary',
+  'textMuted',
+];
+
+function isPlainRecord(value: unknown): value is Record<string, unknown> {
+  return typeof value === 'object' && value !== null && !Array.isArray(value);
+}
+
+/** 將有限數值四捨五入並夾限至指定區間；非有限數回傳 `null` */
+export function clampTokenInt(value: number, min: number, max: number): number | null {
+  if (!Number.isFinite(value)) {
+    return null;
+  }
+  const rounded = Math.round(value);
+  return Math.min(max, Math.max(min, rounded));
+}
+
+function sanitizePrimaryTextMode(rawMode: unknown): PrimaryTextMode | null {
+  if (rawMode === undefined || rawMode === null) {
+    return 'light';
+  }
+  if (rawMode === 'light' || rawMode === 'dark') {
+    return rawMode;
+  }
+  return null;
+}
+
+/**
+ * 驗證並正規化外部或快照傳入的 DesignTokenConfig：
+ * 統一轉換 6 色為大寫 `#RRGGBB`、夾限 `radiusPx` / `fontSizeBasePx` 並補齊 `primaryTextMode ?? 'light'`；
+ * 任一必要欄位缺漏或格式非法即回傳 `null`。
+ */
+export function sanitizeTokenConfig(raw: unknown): DesignTokenConfig | null {
+  if (!isPlainRecord(raw) || !isPlainRecord(raw.colors)) {
+    return null;
+  }
+
+  const rawColors = raw.colors;
+  const normalizedColors: Partial<DesignTokenConfig['colors']> = {};
+
+  for (const key of REQUIRED_COLOR_KEYS) {
+    const candidate = rawColors[key];
+    if (typeof candidate !== 'string') {
+      return null;
+    }
+    const normalized = normalizeHexColor(candidate);
+    if (!normalized) {
+      return null;
+    }
+    normalizedColors[key] = normalized;
+  }
+
+  const primaryTextMode = sanitizePrimaryTextMode(raw.primaryTextMode);
+  if (primaryTextMode === null) {
+    return null;
+  }
+
+  if (typeof raw.radiusPx !== 'number') {
+    return null;
+  }
+  const radiusPx = clampTokenInt(raw.radiusPx, RADIUS_RANGE.min, RADIUS_RANGE.max);
+  if (radiusPx === null) {
+    return null;
+  }
+
+  if (typeof raw.fontSizeBasePx !== 'number') {
+    return null;
+  }
+  const fontSizeBasePx = clampTokenInt(
+    raw.fontSizeBasePx,
+    FONT_SIZE_RANGE.min,
+    FONT_SIZE_RANGE.max,
+  );
+  if (fontSizeBasePx === null) {
+    return null;
+  }
+
+  return {
+    colors: {
+      primary: normalizedColors.primary!,
+      secondary: normalizedColors.secondary!,
+      background: normalizedColors.background!,
+      surface: normalizedColors.surface!,
+      textPrimary: normalizedColors.textPrimary!,
+      textMuted: normalizedColors.textMuted!,
+    },
+    primaryTextMode,
+    radiusPx,
+    fontSizeBasePx,
+  };
+}
