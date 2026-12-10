@@ -1,0 +1,117 @@
+import { describe, expect, it } from 'vitest';
+import { createDefaultTokens } from '@/constants/tokens';
+import {
+  evaluateWcagChecks,
+  formatContrastRatio,
+  getContrastRatio,
+  getRelativeLuminance,
+  parseHexToRgb,
+} from '@/utils/wcag';
+
+describe('wcag utilities', () => {
+  it('computes relative luminance and 21:1 contrast for pure black and pure white', () => {
+    expect(getRelativeLuminance('#000000')).toBe(0);
+    expect(getRelativeLuminance('#FFFFFF')).toBe(1);
+
+    expect(getContrastRatio('#000000', '#FFFFFF')).toBe(21);
+    expect(getContrastRatio('#FFFFFF', '#000000')).toBe(21);
+    expect(formatContrastRatio(getContrastRatio('#000000', '#FFFFFF'))).toBe('21.00:1');
+  });
+
+  it('computes 1:1 contrast for identical colors and supports shorthand/lowercase hex', () => {
+    expect(getContrastRatio('#1D4ED8', '#1D4ED8')).toBe(1);
+    expect(getContrastRatio('#FFFFFF', '#FFFFFF')).toBe(1);
+    expect(getContrastRatio('#000000', '#000000')).toBe(1);
+    expect(formatContrastRatio(getContrastRatio('#1D4ED8', '#1D4ED8'))).toBe('1.00:1');
+
+    expect(getContrastRatio('#fff', '000')).toBe(21);
+  });
+
+  it('evaluates 4.5 AA and 7.0 AAA thresholds accurately', () => {
+    const config = createDefaultTokens();
+
+    // #777777 on #FFFFFF -> ~4.478 (below AA)
+    config.colors.textMuted = '#777777';
+    config.colors.surface = '#FFFFFF';
+    const failResult = evaluateWcagChecks(config).find(
+      (item) => item.pairId === 'textMutedOnSurface',
+    )!;
+    expect(formatContrastRatio(failResult.ratio)).toBe('4.47:1');
+    expect(failResult.passAA).toBe(false);
+    expect(failResult.passAAA).toBe(false);
+
+    // #767676 on #FFFFFF -> ~4.542 (AA pass, AAA fail)
+    config.colors.textMuted = '#767676';
+    const aaResult = evaluateWcagChecks(config).find(
+      (item) => item.pairId === 'textMutedOnSurface',
+    )!;
+    expect(formatContrastRatio(aaResult.ratio)).toBe('4.54:1');
+    expect(aaResult.passAA).toBe(true);
+    expect(aaResult.passAAA).toBe(false);
+
+    // #5A5A5A on #FFFFFF -> ~6.896 (AA pass, AAA fail)
+    config.colors.textMuted = '#5A5A5A';
+    const nearAaaResult = evaluateWcagChecks(config).find(
+      (item) => item.pairId === 'textMutedOnSurface',
+    )!;
+    expect(formatContrastRatio(nearAaaResult.ratio)).toBe('6.89:1');
+    expect(nearAaaResult.passAA).toBe(true);
+    expect(nearAaaResult.passAAA).toBe(false);
+
+    // #595959 on #FFFFFF -> ~7.004 (AA + AAA pass)
+    config.colors.textMuted = '#595959';
+    const aaaResult = evaluateWcagChecks(config).find(
+      (item) => item.pairId === 'textMutedOnSurface',
+    )!;
+    expect(formatContrastRatio(aaaResult.ratio)).toBe('7.00:1');
+    expect(aaaResult.passAA).toBe(true);
+    expect(aaaResult.passAAA).toBe(true);
+  });
+
+  it('floors formatted contrast ratios so displayed values never contradict AA/AAA', () => {
+    expect(formatContrastRatio(4.496)).toBe('4.49:1');
+    expect(formatContrastRatio(4.5)).toBe('4.50:1');
+    expect(formatContrastRatio(6.999)).toBe('6.99:1');
+    expect(formatContrastRatio(7.0)).toBe('7.00:1');
+    expect(formatContrastRatio(21)).toBe('21.00:1');
+  });
+
+  it('matches all 5 expected pairs for default A · 群青 tokens', () => {
+    const results = evaluateWcagChecks(createDefaultTokens());
+
+    expect(
+      results.map((item) => ({
+        pairId: item.pairId,
+        formatted: formatContrastRatio(item.ratio),
+        passAA: item.passAA,
+        passAAA: item.passAAA,
+      })),
+    ).toEqual([
+      { pairId: 'textPrimaryOnBackground', formatted: '17.06:1', passAA: true, passAAA: true },
+      { pairId: 'textPrimaryOnSurface', formatted: '17.85:1', passAA: true, passAAA: true },
+      { pairId: 'textMutedOnBackground', formatted: '7.24:1', passAA: true, passAAA: true },
+      { pairId: 'textMutedOnSurface', formatted: '7.57:1', passAA: true, passAAA: true },
+      { pairId: 'onPrimaryOnPrimary', formatted: '6.70:1', passAA: true, passAAA: false },
+    ]);
+  });
+
+  it('uses #0F172A for onPrimaryOnPrimary when primaryTextMode is dark', () => {
+    const config = createDefaultTokens();
+    config.colors.primary = '#FACC15';
+    config.primaryTextMode = 'dark';
+
+    const results = evaluateWcagChecks(config);
+    const primaryPair = results.find((item) => item.pairId === 'onPrimaryOnPrimary')!;
+    expect(primaryPair.ratio).toBeCloseTo(getContrastRatio('#0F172A', '#FACC15'), 10);
+    expect(primaryPair.passAA).toBe(true);
+    expect(primaryPair.passAAA).toBe(true);
+  });
+
+  it('handles invalid hex colors and invalid ratios cleanly', () => {
+    expect(parseHexToRgb('not-hex')).toBeNull();
+    expect(() => getRelativeLuminance('not-hex')).toThrow(RangeError);
+    expect(() => getContrastRatio('#FFFFFF', 'invalid')).toThrow(RangeError);
+    expect(() => formatContrastRatio(Number.NaN)).toThrow(RangeError);
+    expect(() => formatContrastRatio(-1)).toThrow(RangeError);
+  });
+});
