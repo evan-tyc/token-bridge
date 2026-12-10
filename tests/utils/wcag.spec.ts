@@ -156,4 +156,45 @@ describe('wcag utilities', () => {
       expect(byId.onPrimaryOnPrimary).toBe(expected.onPrimaryOnPrimary);
     }
   });
+
+  it('attaches OKLCH autofix suggestions only to failing pairs and omits them when passing', () => {
+    const defaultResults = evaluateWcagChecks(createDefaultTokens());
+    for (const item of defaultResults) {
+      expect(item.passAA).toBe(true);
+      expect(item.suggestedFixHex).toBeUndefined();
+      expect(item.suggestedPrimaryTextMode).toBeUndefined();
+      expect(item.unfixableReason).toBeUndefined();
+    }
+
+    const failingConfig = createDefaultTokens();
+    failingConfig.colors.primary = '#FACC15';
+    failingConfig.colors.textMuted = '#CBD5E1';
+
+    const results = evaluateWcagChecks(failingConfig);
+    const mutedBg = results.find((item) => item.pairId === 'textMutedOnBackground')!;
+    const mutedSurface = results.find((item) => item.pairId === 'textMutedOnSurface')!;
+    const primaryBtn = results.find((item) => item.pairId === 'onPrimaryOnPrimary')!;
+
+    expect(mutedBg.passAA).toBe(false);
+    expect(mutedSurface.passAA).toBe(false);
+    expect(mutedBg.suggestedFixHex).toBeDefined();
+    expect(mutedBg.suggestedFixHex).toBe(mutedSurface.suggestedFixHex);
+
+    expect(primaryBtn.passAA).toBe(false);
+    expect(primaryBtn.suggestedPrimaryTextMode).toBe('dark');
+    expect(primaryBtn.suggestedFixHex).toBeDefined();
+  });
+
+  it('attaches unfixableReason when background and surface diverge across dark and light', () => {
+    const config = createDefaultTokens();
+    config.colors.background = '#0F172A';
+    config.colors.surface = '#FFFFFF';
+    config.colors.textMuted = '#64748B';
+
+    const results = evaluateWcagChecks(config);
+    const mutedBg = results.find((item) => item.pairId === 'textMutedOnBackground')!;
+    expect(mutedBg.passAA).toBe(false);
+    expect(mutedBg.suggestedFixHex).toBeUndefined();
+    expect(mutedBg.unfixableReason).toBeTruthy();
+  });
 });
