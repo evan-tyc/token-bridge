@@ -1,8 +1,10 @@
 <script setup lang="ts">
-import { onBeforeUnmount, ref } from 'vue';
+import { SlidersHorizontal } from 'lucide-vue-next';
+import { computed, onBeforeUnmount, onMounted, ref } from 'vue';
 import AppToast from '@/components/common/AppToast.vue';
 import TokenControlPanel from '@/components/controls/TokenControlPanel.vue';
 import ExportCodeModal from '@/components/export/ExportCodeModal.vue';
+import MobileControlDrawer from '@/components/layout/MobileControlDrawer.vue';
 import WorkbenchHeader from '@/components/layout/WorkbenchHeader.vue';
 import PreviewStage from '@/components/preview/PreviewStage.vue';
 import { useTokenStore } from '@/stores/useTokenStore';
@@ -16,8 +18,18 @@ interface ToastState {
 
 const tokenStore = useTokenStore();
 const isExportOpen = ref(false);
+const isDrawerOpen = ref(false);
+const isDrawerExpanded = ref(false);
+const mobileTriggerRef = ref<HTMLButtonElement | null>(null);
 const toastState = ref<ToastState | null>(null);
 let toastTimer: ReturnType<typeof setTimeout> | null = null;
+let desktopMediaQuery: MediaQueryList | null = null;
+
+const toastOffsetClass = computed(() =>
+  isDrawerOpen.value
+    ? 'inset-x-3 bottom-4 sm:inset-x-auto sm:right-5 lg:bottom-5'
+    : 'inset-x-3 bottom-20 sm:inset-x-auto sm:right-5 lg:bottom-5',
+);
 
 function clearToastTimer(): void {
   if (toastTimer !== null) {
@@ -67,8 +79,31 @@ function handlePresetApplied(preset: TokenPreset): void {
   });
 }
 
+function openMobileDrawer(): void {
+  isDrawerOpen.value = true;
+}
+
+function closeMobileDrawer(): void {
+  isDrawerOpen.value = false;
+  isDrawerExpanded.value = false;
+}
+
+function handleDesktopMediaChange(event: MediaQueryListEvent): void {
+  if (event.matches && isDrawerOpen.value) {
+    closeMobileDrawer();
+  }
+}
+
+onMounted(() => {
+  if (typeof window.matchMedia === 'function') {
+    desktopMediaQuery = window.matchMedia('(min-width: 1024px)');
+    desktopMediaQuery.addEventListener('change', handleDesktopMediaChange);
+  }
+});
+
 onBeforeUnmount(() => {
   clearToastTimer();
+  desktopMediaQuery?.removeEventListener('change', handleDesktopMediaChange);
 });
 </script>
 
@@ -77,13 +112,55 @@ onBeforeUnmount(() => {
     <WorkbenchHeader @open-export="isExportOpen = true" />
 
     <div class="grid flex-1 grid-cols-1 lg:grid-cols-[360px_minmax(0,1fr)]">
-      <aside class="border-b border-zinc-900 bg-white lg:border-r lg:border-b-0">
+      <aside class="hidden border-b border-zinc-900 bg-white lg:block lg:border-r lg:border-b-0">
         <TokenControlPanel @preset-applied="handlePresetApplied" />
       </aside>
-      <main class="min-w-0">
+      <main class="min-w-0" :class="isDrawerOpen ? 'pb-[58vh] lg:pb-0' : 'pb-20 lg:pb-0'">
         <PreviewStage />
       </main>
     </div>
+
+    <div
+      class="fixed inset-x-0 bottom-0 z-40 border-t border-zinc-900 bg-white px-3 py-2.5 pb-[max(0.625rem,env(safe-area-inset-bottom,0px))] lg:hidden"
+    >
+      <div class="flex gap-2">
+        <button
+          ref="mobileTriggerRef"
+          type="button"
+          data-testid="mobile-drawer-trigger"
+          :aria-expanded="isDrawerOpen"
+          aria-controls="mobile-control-drawer"
+          class="flex min-h-11 flex-1 cursor-pointer items-center justify-between gap-2 border border-zinc-900 bg-zinc-900 px-3.5 py-2 text-xs font-medium text-white transition-colors hover:bg-zinc-800 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-zinc-900"
+          @click="openMobileDrawer"
+        >
+          <span class="inline-flex items-center gap-2">
+            <SlidersHorizontal class="h-4 w-4 shrink-0" aria-hidden="true" />
+            <span>調色與檢核</span>
+          </span>
+          <span
+            data-testid="mobile-wcag-badge"
+            class="px-2 py-0.5 font-mono text-[11px] font-semibold tabular-nums"
+            :class="
+              tokenStore.wcagFailCount > 0 ? 'bg-red-600 text-white' : 'bg-emerald-700 text-white'
+            "
+          >
+            {{ tokenStore.wcagFailCount > 0 ? `${tokenStore.wcagFailCount} 項未通過` : '5/5 通過' }}
+          </span>
+        </button>
+      </div>
+    </div>
+
+    <MobileControlDrawer
+      :open="isDrawerOpen"
+      :expanded="isDrawerExpanded"
+      :fail-count="tokenStore.wcagFailCount"
+      :disable-escape="isExportOpen"
+      :return-focus-el="mobileTriggerRef"
+      @close="closeMobileDrawer"
+      @toggle-expand="isDrawerExpanded = !isDrawerExpanded"
+    >
+      <TokenControlPanel id-prefix="mobile-drawer" @preset-applied="handlePresetApplied" />
+    </MobileControlDrawer>
 
     <ExportCodeModal
       :open="isExportOpen"
@@ -95,6 +172,7 @@ onBeforeUnmount(() => {
     <AppToast
       :message="toastState?.message ?? null"
       :action-label="toastState?.actionLabel"
+      :offset-class="toastOffsetClass"
       @action="handleToastAction"
     />
   </div>
