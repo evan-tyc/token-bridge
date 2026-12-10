@@ -95,5 +95,62 @@ describe('useTokenStore', () => {
 
     store.resetToDefault();
     expect(store.wcagPassCount).toBe(5);
+    expect(store.wcagFailCount).toBe(0);
+  });
+
+  it('applies starter presets with primaryTextMode and preserves fontSizeBasePx', () => {
+    const store = useTokenStore();
+    expect(store.activePresetId).toBe('ultramarine');
+
+    store.setFontSizeBasePx(18);
+    expect(store.activePresetId).toBe('ultramarine');
+
+    const applied = store.applyPreset('terracotta');
+    expect(applied?.id).toBe('terracotta');
+    expect(store.tokens.colors.primary).toBe('#C2410C');
+    expect(store.tokens.radiusPx).toBe(12);
+    expect(store.tokens.primaryTextMode).toBe('light');
+    expect(store.tokens.fontSizeBasePx).toBe(18);
+    expect(store.activePresetId).toBe('terracotta');
+    expect(store.canUndo).toBe(true);
+
+    // Clicking the already-active preset returns null and does not overwrite previousSnapshot
+    expect(store.applyPreset('terracotta')).toBeNull();
+    expect(store.previousSnapshot?.colors.primary).toBe('#1D4ED8');
+  });
+
+  it('tracks wcagFailCount, applies custom snapshots, and restores draft via undoLastApply', () => {
+    const store = useTokenStore();
+    store.setColor('primary', '#FACC15');
+    store.setRadiusPx(14);
+    store.setFontSizeBasePx(17);
+
+    expect(store.wcagPassCount).toBe(4);
+    expect(store.wcagFailCount).toBe(1);
+    expect(store.activePresetId).toBeNull();
+
+    const preset = store.applyPreset('pine');
+    expect(preset?.label).toBe('C · 松綠');
+    expect(store.wcagFailCount).toBe(0);
+    expect(store.tokens.fontSizeBasePx).toBe(17);
+    expect(store.canUndo).toBe(true);
+
+    expect(store.undoLastApply()).toBe(true);
+    expect(store.tokens.colors.primary).toBe('#FACC15');
+    expect(store.tokens.radiusPx).toBe(14);
+    expect(store.tokens.fontSizeBasePx).toBe(17);
+    expect(store.wcagFailCount).toBe(1);
+    expect(store.canUndo).toBe(false);
+    expect(store.undoLastApply()).toBe(false);
+
+    // applyTokensSnapshot ignores identical snapshot
+    const snapshot = {
+      colors: { ...store.tokens.colors },
+      primaryTextMode: store.tokens.primaryTextMode,
+      radiusPx: store.tokens.radiusPx,
+      fontSizeBasePx: store.tokens.fontSizeBasePx,
+    };
+    expect(store.applyTokensSnapshot(snapshot)).toBe(false);
+    expect(store.canUndo).toBe(false);
   });
 });

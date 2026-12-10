@@ -1,4 +1,9 @@
-import type { DesignTokenConfig, PrimaryTextMode, TokenColorKey } from '@/types/tokens';
+import type {
+  DesignTokenConfig,
+  PrimaryTextMode,
+  TokenColorKey,
+  TokenPreset,
+} from '@/types/tokens';
 
 /** 主色按鈕文字對應色碼（白字 / 深字） */
 export const ON_PRIMARY_HEX: Record<PrimaryTextMode, string> = {
@@ -6,29 +11,81 @@ export const ON_PRIMARY_HEX: Record<PrimaryTextMode, string> = {
   dark: '#0F172A',
 };
 
+/** 內建 3 組起手色票（全項通過 WCAG AA） */
+export const TOKEN_PRESETS: readonly TokenPreset[] = [
+  {
+    id: 'ultramarine',
+    code: 'A',
+    name: '群青',
+    label: 'A · 群青',
+    colors: {
+      primary: '#1D4ED8',
+      secondary: '#0369A1',
+      background: '#F8FAFC',
+      surface: '#FFFFFF',
+      textPrimary: '#0F172A',
+      textMuted: '#475569',
+    },
+    primaryTextMode: 'light',
+    radiusPx: 6,
+  },
+  {
+    id: 'terracotta',
+    code: 'B',
+    name: '赤陶',
+    label: 'B · 赤陶',
+    colors: {
+      primary: '#C2410C',
+      secondary: '#0F766E',
+      background: '#FFFBF5',
+      surface: '#FFFFFF',
+      textPrimary: '#1C1917',
+      textMuted: '#57534E',
+    },
+    primaryTextMode: 'light',
+    radiusPx: 12,
+  },
+  {
+    id: 'pine',
+    code: 'C',
+    name: '松綠',
+    label: 'C · 松綠',
+    colors: {
+      primary: '#15803D',
+      secondary: '#0E7490',
+      background: '#F6FAF7',
+      surface: '#FFFFFF',
+      textPrimary: '#14261C',
+      textMuted: '#4B5E52',
+    },
+    primaryTextMode: 'light',
+    radiusPx: 8,
+  },
+];
+
+const FIRST_PRESET = TOKEN_PRESETS[0]!;
+
 /** 預設初始 Token（規格書 A · 群青） */
 export const DEFAULT_TOKENS: DesignTokenConfig = {
-  colors: {
-    primary: '#1D4ED8',
-    secondary: '#0369A1',
-    background: '#F8FAFC',
-    surface: '#FFFFFF',
-    textPrimary: '#0F172A',
-    textMuted: '#475569',
-  },
-  primaryTextMode: 'light',
-  radiusPx: 6,
+  colors: { ...FIRST_PRESET.colors },
+  primaryTextMode: FIRST_PRESET.primaryTextMode,
+  radiusPx: FIRST_PRESET.radiusPx,
   fontSizeBasePx: 16,
 };
 
+/** 深拷貝 DesignTokenConfig，避免快照與狀態共用參考 */
+export function cloneTokens(source: DesignTokenConfig): DesignTokenConfig {
+  return {
+    colors: { ...source.colors },
+    primaryTextMode: source.primaryTextMode,
+    radiusPx: source.radiusPx,
+    fontSizeBasePx: source.fontSizeBasePx,
+  };
+}
+
 /** 產生一份全新可變動的預設 Token 複本 */
 export function createDefaultTokens(): DesignTokenConfig {
-  return {
-    colors: { ...DEFAULT_TOKENS.colors },
-    primaryTextMode: DEFAULT_TOKENS.primaryTextMode,
-    radiusPx: DEFAULT_TOKENS.radiusPx,
-    fontSizeBasePx: DEFAULT_TOKENS.fontSizeBasePx,
-  };
+  return cloneTokens(DEFAULT_TOKENS);
 }
 
 /** 左欄 01 色彩配置 6 色欄位順序與中文標籤 */
@@ -52,3 +109,5 @@ export const FONT_SIZE_RANGE = {
   max: 18,
   step: 1,
 } as const;
+
+export const FONT_SIZE_OPTIONS = [14, 15, 16, 17, 18] as const;

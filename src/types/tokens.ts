@@ -2,6 +2,17 @@ export type ViewportPreview = 'desktop' | 'mobile';
 export type PrimaryTextMode = 'light' | 'dark';
 export type TokenColorKey = keyof DesignTokenConfig['colors'];
 export type ExportFormat = 'root' | 'tailwind';
+export type TokenPresetId = 'ultramarine' | 'terracotta' | 'pine';
+
+export interface TokenPreset {
+  id: TokenPresetId;
+  code: 'A' | 'B' | 'C';
+  name: string;
+  label: string;
+  colors: DesignTokenConfig['colors'];
+  primaryTextMode: PrimaryTextMode;
+  radiusPx: number;
+}
 
 export type WcagPairId =
   | 'textPrimaryOnBackground'

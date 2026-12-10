@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { createDefaultTokens } from '@/constants/tokens';
+import { createDefaultTokens, TOKEN_PRESETS } from '@/constants/tokens';
 import {
   evaluateWcagChecks,
   formatContrastRatio,
@@ -113,5 +113,47 @@ describe('wcag utilities', () => {
     expect(() => getContrastRatio('#FFFFFF', 'invalid')).toThrow(RangeError);
     expect(() => formatContrastRatio(Number.NaN)).toThrow(RangeError);
     expect(() => formatContrastRatio(-1)).toThrow(RangeError);
+  });
+
+  it('passes WCAG AA across all 5 pairs for all 3 built-in starter presets', () => {
+    const expectedKeyRatios = {
+      ultramarine: {
+        textPrimaryOnBackground: '17.06:1',
+        textMutedOnBackground: '7.24:1',
+        onPrimaryOnPrimary: '6.70:1',
+      },
+      terracotta: {
+        textPrimaryOnBackground: '16.96:1',
+        textMutedOnBackground: '7.40:1',
+        onPrimaryOnPrimary: '5.17:1',
+      },
+      pine: {
+        textPrimaryOnBackground: '15.06:1',
+        textMutedOnBackground: '6.59:1',
+        onPrimaryOnPrimary: '5.01:1',
+      },
+    } as const;
+
+    expect(TOKEN_PRESETS).toHaveLength(3);
+
+    for (const preset of TOKEN_PRESETS) {
+      const results = evaluateWcagChecks({
+        colors: { ...preset.colors },
+        primaryTextMode: preset.primaryTextMode,
+        radiusPx: preset.radiusPx,
+        fontSizeBasePx: 16,
+      });
+
+      expect(results).toHaveLength(5);
+      expect(results.every((item) => item.passAA)).toBe(true);
+
+      const byId = Object.fromEntries(
+        results.map((item) => [item.pairId, formatContrastRatio(item.ratio)]),
+      );
+      const expected = expectedKeyRatios[preset.id];
+      expect(byId.textPrimaryOnBackground).toBe(expected.textPrimaryOnBackground);
+      expect(byId.textMutedOnBackground).toBe(expected.textMutedOnBackground);
+      expect(byId.onPrimaryOnPrimary).toBe(expected.onPrimaryOnPrimary);
+    }
   });
 });
