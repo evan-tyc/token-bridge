@@ -8,7 +8,7 @@ describe('App', () => {
     vi.restoreAllMocks();
   });
 
-  it('renders v0.3 workbench sections, swatches, segmented font size, WCAG summary, and 4 preview components', () => {
+  it('renders v0.4 workbench sections, swatches, segmented font size, WCAG summary, and 4 preview components', () => {
     const wrapper = mount(App, {
       global: {
         plugins: [createPinia()],
@@ -17,7 +17,7 @@ describe('App', () => {
 
     const text = wrapper.text();
     expect(text).toContain('TokenBridge 設計對齊工作台');
-    expect(text).toContain('v0.3');
+    expect(text).toContain('v0.4');
     expect(text).toContain('匯出程式碼');
     expect(text).toContain('基準色卡');
     expect(text).toContain('A · 群青');
@@ -132,5 +132,58 @@ describe('App', () => {
 
     expect(wrapper.find('[role="dialog"]').exists()).toBe(false);
     wrapper.unmount();
+  });
+
+  it('fixes #FACC15 primary via primaryTextMode and fixes #CBD5E1 textMuted with Undo Toast recovery', async () => {
+    const wrapper = mount(App, {
+      global: {
+        plugins: [createPinia()],
+      },
+    });
+
+    // All passing initially -> no fix buttons rendered
+    expect(wrapper.find('[data-testid="wcag-fix-primary-mode-btn"]').exists()).toBe(false);
+    expect(wrapper.find('[data-testid="wcag-fix-color-btn"]').exists()).toBe(false);
+
+    // 1. Set primary to #FACC15 -> reveals primary text switch + secondary color adjustment
+    const primaryInput = wrapper.get('#token-color-primary-hex');
+    await primaryInput.setValue('#FACC15');
+    await wrapper.vm.$nextTick();
+
+    const modeBtn = wrapper.get('[data-testid="wcag-fix-primary-mode-btn"]');
+    expect(modeBtn.text()).toContain('改用深字（保留主色）');
+    await modeBtn.trigger('click');
+    await wrapper.vm.$nextTick();
+
+    expect(wrapper.get('[data-testid="wcag-summary"]').text()).toBe('5/5 通過');
+    expect(wrapper.get('[data-testid="preview-viewport-frame"]').attributes('style')).toContain(
+      '--preview-on-primary: #0F172A',
+    );
+    expect(wrapper.get('[role="status"]').text()).toContain('已將主色按鈕切換為深字');
+
+    // Undo restores light mode and 4/5 fail state
+    await wrapper.get('[data-testid="toast-action-button"]').trigger('click');
+    await wrapper.vm.$nextTick();
+    expect(wrapper.get('[data-testid="wcag-summary"]').text()).toBe('4/5 通過');
+    expect(wrapper.get('[data-testid="preview-viewport-frame"]').attributes('style')).toContain(
+      '--preview-on-primary: #FFFFFF',
+    );
+
+    // 2. Restore primary, then set textMuted to #CBD5E1 -> one-click dual-background fix
+    await primaryInput.setValue('#1D4ED8');
+    const mutedInput = wrapper.get('#token-color-textMuted-hex');
+    await mutedInput.setValue('#CBD5E1');
+    await wrapper.vm.$nextTick();
+
+    expect(wrapper.get('[data-testid="wcag-summary"]').text()).toBe('3/5 通過');
+    await wrapper.get('[data-testid="wcag-fix-color-btn"]').trigger('click');
+    await wrapper.vm.$nextTick();
+
+    expect(wrapper.get('[data-testid="wcag-summary"]').text()).toBe('5/5 通過');
+    expect(wrapper.get('[role="status"]').text()).toContain('已將次文字修正為');
+
+    await wrapper.get('[data-testid="toast-action-button"]').trigger('click');
+    await wrapper.vm.$nextTick();
+    expect(wrapper.get('[data-testid="wcag-summary"]').text()).toBe('3/5 通過');
   });
 });

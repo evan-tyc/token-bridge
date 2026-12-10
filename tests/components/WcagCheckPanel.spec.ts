@@ -102,4 +102,106 @@ describe('WcagCheckPanel', () => {
 
     expect(wrapper.findAll('button')).toHaveLength(0);
   });
+
+  it('reveals prioritized primaryTextMode switch and secondary color fix when mode switch passes AA', async () => {
+    const results: WcagCheckResult[] = [
+      {
+        pairId: 'onPrimaryOnPrimary',
+        pairName: '主色按鈕字 / 主色',
+        ratio: 1.49,
+        passAA: false,
+        passAAA: false,
+        suggestedPrimaryTextMode: 'dark',
+        suggestedFixHex: '#B88600',
+      },
+    ];
+
+    const wrapper = mount(WcagCheckPanel, {
+      props: {
+        results,
+        passCount: 0,
+      },
+    });
+
+    const modeBtn = wrapper.get('[data-testid="wcag-fix-primary-mode-btn"]');
+    expect(modeBtn.text()).toContain('改用深字（保留主色）');
+
+    const colorBtn = wrapper.get('[data-testid="wcag-fix-color-btn"]');
+    expect(colorBtn.text()).toContain('改調主色');
+    expect(colorBtn.text()).toContain('#B88600');
+
+    await modeBtn.trigger('click');
+    await colorBtn.trigger('click');
+
+    expect(wrapper.emitted('apply-primary-text-mode')).toHaveLength(1);
+    expect(wrapper.emitted('apply-color-fix')).toEqual([['onPrimaryOnPrimary']]);
+  });
+
+  it('hides primaryTextMode button in mid-lightness dual-fail zone and shows only OKLCH color fix', async () => {
+    const results: WcagCheckResult[] = [
+      {
+        pairId: 'onPrimaryOnPrimary',
+        pairName: '主色按鈕字 / 主色',
+        ratio: 4.29,
+        passAA: false,
+        passAAA: false,
+        suggestedFixHex: '#767676',
+      },
+    ];
+
+    const wrapper = mount(WcagCheckPanel, {
+      props: {
+        results,
+        passCount: 0,
+      },
+    });
+
+    expect(wrapper.find('[data-testid="wcag-fix-primary-mode-btn"]').exists()).toBe(false);
+    const colorBtn = wrapper.get('[data-testid="wcag-fix-color-btn"]');
+    expect(colorBtn.text()).toContain('調整主色明度');
+    expect(colorBtn.text()).toContain('#767676');
+
+    await colorBtn.trigger('click');
+    expect(wrapper.emitted('apply-color-fix')).toEqual([['onPrimaryOnPrimary']]);
+  });
+
+  it('renders text fix button or disabled unfixable state with reason', async () => {
+    const results: WcagCheckResult[] = [
+      {
+        pairId: 'textMutedOnBackground',
+        pairName: '次文字 / 頁面底色',
+        ratio: 1.41,
+        passAA: false,
+        passAAA: false,
+        suggestedFixHex: '#64748B',
+      },
+      {
+        pairId: 'textPrimaryOnSurface',
+        pairName: '主文字 / 卡片底色',
+        ratio: 3.1,
+        passAA: false,
+        passAAA: false,
+        unfixableReason: '兩底色明暗落差過大，請將頁面與卡片底色調為相近明暗基調',
+      },
+    ];
+
+    const wrapper = mount(WcagCheckPanel, {
+      props: {
+        results,
+        passCount: 0,
+      },
+    });
+
+    const fixBtn = wrapper.get('[data-testid="wcag-fix-color-btn"]');
+    expect(fixBtn.text()).toContain('一鍵修正');
+    expect(fixBtn.text()).toContain('#64748B');
+    await fixBtn.trigger('click');
+    expect(wrapper.emitted('apply-color-fix')).toEqual([['textMutedOnBackground']]);
+
+    const unfixableBtn = wrapper.get('[data-testid="wcag-unfixable-btn"]');
+    expect(unfixableBtn.attributes('disabled')).toBeDefined();
+    expect(wrapper.get('[data-testid="wcag-unfixable-reason"]').text()).toContain(
+      '兩底色明暗落差過大',
+    );
+  });
 });

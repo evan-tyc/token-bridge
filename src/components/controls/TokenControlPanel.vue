@@ -11,7 +11,7 @@ import {
   TOKEN_PRESETS,
 } from '@/constants/tokens';
 import { useTokenStore } from '@/stores/useTokenStore';
-import type { TokenPreset, TokenPresetId } from '@/types/tokens';
+import type { TokenPreset, TokenPresetId, WcagFixOutcome, WcagPairId } from '@/types/tokens';
 
 const props = withDefaults(
   defineProps<{
@@ -24,6 +24,7 @@ const props = withDefaults(
 
 const emit = defineEmits<{
   'preset-applied': [preset: TokenPreset];
+  'wcag-fixed': [outcome: WcagFixOutcome];
 }>();
 
 const tokenStore = useTokenStore();
@@ -36,6 +37,20 @@ function handleSelectPreset(presetId: TokenPresetId): void {
   const applied = tokenStore.applyPreset(presetId);
   if (applied) {
     emit('preset-applied', applied);
+  }
+}
+
+function handleApplyColorFix(pairId: WcagPairId): void {
+  const outcome = tokenStore.applyWcagColorFix(pairId);
+  if (outcome) {
+    emit('wcag-fixed', outcome);
+  }
+}
+
+function handleApplyPrimaryTextMode(): void {
+  const outcome = tokenStore.applyPrimaryTextModeFix();
+  if (outcome) {
+    emit('wcag-fixed', outcome);
   }
 }
 </script>
@@ -118,6 +133,8 @@ function handleSelectPreset(presetId: TokenPresetId): void {
       :results="tokenStore.wcagResults"
       :pass-count="tokenStore.wcagPassCount"
       :id-prefix="props.idPrefix"
+      @apply-color-fix="handleApplyColorFix"
+      @apply-primary-text-mode="handleApplyPrimaryTextMode"
     />
   </div>
 </template>

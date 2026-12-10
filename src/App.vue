@@ -8,7 +8,7 @@ import MobileControlDrawer from '@/components/layout/MobileControlDrawer.vue';
 import WorkbenchHeader from '@/components/layout/WorkbenchHeader.vue';
 import PreviewStage from '@/components/preview/PreviewStage.vue';
 import { useTokenStore } from '@/stores/useTokenStore';
-import type { ExportFormat, TokenPreset } from '@/types/tokens';
+import type { ExportFormat, TokenPreset, WcagFixOutcome } from '@/types/tokens';
 
 interface ToastState {
   message: string;
@@ -67,8 +67,8 @@ function handleExportCopied(format: ExportFormat): void {
   showToast(`已複製 ${formatLabel} 程式碼`);
 }
 
-function handlePresetApplied(preset: TokenPreset): void {
-  showToast(`已套用「${preset.label}」起手色票`, {
+function showUndoToast(message: string): void {
+  showToast(message, {
     actionLabel: '復原',
     durationMs: 5000,
     onAction: () => {
@@ -77,6 +77,14 @@ function handlePresetApplied(preset: TokenPreset): void {
       }
     },
   });
+}
+
+function handlePresetApplied(preset: TokenPreset): void {
+  showUndoToast(`已套用「${preset.label}」起手色票`);
+}
+
+function handleWcagFixed(outcome: WcagFixOutcome): void {
+  showUndoToast(outcome.message);
 }
 
 function openMobileDrawer(): void {
@@ -113,7 +121,7 @@ onBeforeUnmount(() => {
 
     <div class="grid flex-1 grid-cols-1 lg:grid-cols-[360px_minmax(0,1fr)]">
       <aside class="hidden border-b border-zinc-900 bg-white lg:block lg:border-r lg:border-b-0">
-        <TokenControlPanel @preset-applied="handlePresetApplied" />
+        <TokenControlPanel @preset-applied="handlePresetApplied" @wcag-fixed="handleWcagFixed" />
       </aside>
       <main class="min-w-0" :class="isDrawerOpen ? 'pb-[58vh] lg:pb-0' : 'pb-20 lg:pb-0'">
         <PreviewStage />
@@ -159,7 +167,11 @@ onBeforeUnmount(() => {
       @close="closeMobileDrawer"
       @toggle-expand="isDrawerExpanded = !isDrawerExpanded"
     >
-      <TokenControlPanel id-prefix="mobile-drawer" @preset-applied="handlePresetApplied" />
+      <TokenControlPanel
+        id-prefix="mobile-drawer"
+        @preset-applied="handlePresetApplied"
+        @wcag-fixed="handleWcagFixed"
+      />
     </MobileControlDrawer>
 
     <ExportCodeModal

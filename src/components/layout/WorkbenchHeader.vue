@@ -21,7 +21,7 @@ const emit = defineEmits<{
         <h1 class="text-xs font-semibold tracking-tight text-zinc-900 sm:text-sm">
           TokenBridge 設計對齊工作台
         </h1>
-        <span class="font-mono text-[11px] text-zinc-500">v0.3</span>
+        <span class="font-mono text-[11px] text-zinc-500">v0.4</span>
       </div>
     </div>
 
