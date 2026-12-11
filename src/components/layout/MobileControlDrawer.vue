@@ -35,8 +35,16 @@ const emit = defineEmits<{
 }>();
 
 const expandButtonRef = ref<HTMLButtonElement | null>(null);
+const scrollContainerRef = ref<HTMLDivElement | null>(null);
+let savedScrollTop = 0;
 let previousFocused: HTMLElement | null = null;
 let isKeydownBound = false;
+
+function handleContentScroll(): void {
+  if (scrollContainerRef.value) {
+    savedScrollTop = scrollContainerRef.value.scrollTop;
+  }
+}
 
 function handleWindowKeydown(event: KeyboardEvent): void {
   if (!props.disableEscape && event.key === 'Escape') {
@@ -71,6 +79,9 @@ watch(
       if (!props.open) {
         return;
       }
+      if (scrollContainerRef.value && savedScrollTop > 0) {
+        scrollContainerRef.value.scrollTop = savedScrollTop;
+      }
       expandButtonRef.value?.focus();
     } else if (wasOpen) {
       unbindKeydown();
@@ -98,7 +109,7 @@ onBeforeUnmount(() => {
     aria-modal="false"
     :aria-labelledby="`${props.drawerId}-title`"
     :data-testid="props.drawerId"
-    class="fixed inset-x-0 bottom-0 z-40 flex flex-col border-t-2 border-zinc-900 bg-white shadow-2xl transition-[height] duration-200 lg:hidden"
+    class="fixed inset-x-0 bottom-0 z-40 flex flex-col border-t-2 border-zinc-900 bg-white shadow-2xl transition-[height] duration-200 motion-reduce:transition-none lg:hidden"
     :class="props.expanded ? 'mobile-drawer-expanded' : 'mobile-drawer-half'"
   >
     <div
@@ -107,7 +118,7 @@ onBeforeUnmount(() => {
       <div class="flex min-w-0 items-center gap-2">
         <h2
           :id="`${props.drawerId}-title`"
-          class="text-xs font-semibold tracking-wide text-zinc-900"
+          class="text-[13px] font-semibold tracking-wide text-zinc-900"
         >
           {{ props.title }}
         </h2>
@@ -128,7 +139,7 @@ onBeforeUnmount(() => {
           data-testid="drawer-toggle-expand"
           :aria-expanded="props.expanded"
           :aria-label="props.expanded ? `收合${props.title}抽屜高度` : `展開${props.title}抽屜高度`"
-          class="inline-flex cursor-pointer items-center gap-1 border border-zinc-900 bg-white px-2.5 py-1 font-mono text-[11px] font-medium text-zinc-900 transition-colors hover:bg-zinc-100 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-zinc-900"
+          class="inline-flex min-h-9 cursor-pointer items-center gap-1 border border-zinc-900 bg-white px-3 py-1.5 font-mono text-xs font-medium text-zinc-900 transition-colors hover:bg-zinc-100 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-zinc-900"
           @click="emit('toggle-expand')"
         >
           <ChevronDown v-if="props.expanded" class="h-3.5 w-3.5" aria-hidden="true" />
@@ -140,15 +151,19 @@ onBeforeUnmount(() => {
           type="button"
           data-testid="drawer-close-button"
           :aria-label="`關閉${props.title}抽屜`"
-          class="cursor-pointer border border-zinc-900 bg-white p-1.5 text-zinc-900 transition-colors hover:bg-zinc-100 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-zinc-900"
+          class="inline-flex h-9 w-9 cursor-pointer items-center justify-center border border-zinc-900 bg-white text-zinc-900 transition-colors hover:bg-zinc-100 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-zinc-900"
           @click="emit('close')"
         >
-          <X class="h-3.5 w-3.5" aria-hidden="true" />
+          <X class="h-4 w-4" aria-hidden="true" />
         </button>
       </div>
     </div>
 
-    <div class="min-h-0 flex-1 overflow-y-auto overscroll-contain pb-16">
+    <div
+      ref="scrollContainerRef"
+      class="min-h-0 flex-1 overflow-y-auto overscroll-contain pb-[max(4rem,env(safe-area-inset-bottom,0px))]"
+      @scroll="handleContentScroll"
+    >
       <slot />
     </div>
   </section>

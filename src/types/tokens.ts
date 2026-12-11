@@ -75,6 +75,7 @@ export interface WcagPairFixOutcome {
   pairId: WcagPairId;
   kind: 'color' | 'primaryTextMode';
   message: string;
+  changedKeys?: readonly TokenColorKey[];
 }
 
 export interface DualBackgroundFixOutcome {

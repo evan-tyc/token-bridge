@@ -82,6 +82,7 @@ export const useTokenStore = defineStore('tokens', () => {
   const wcagPassCount = computed(() => wcagResults.value.filter((item) => item.passAA).length);
   const wcagFailCount = computed(() => wcagResults.value.length - wcagPassCount.value);
   const canUndo = computed(() => previousSnapshot.value !== null);
+  const isDefaultTokens = computed(() => areTokensEqual(tokens.value, createDefaultTokens()));
 
   const activePresetId = computed<TokenPresetId | null>(() => {
     const current = tokens.value;
@@ -165,6 +166,7 @@ export const useTokenStore = defineStore('tokens', () => {
       pairId,
       kind: 'color',
       message: `已將${target.label}改為 ${result.suggestedFixHex}`,
+      changedKeys: [target.key],
     };
   }
 
@@ -231,6 +233,10 @@ export const useTokenStore = defineStore('tokens', () => {
     previousSnapshot.value = null;
   }
 
+  function applyResetToDefault(): boolean {
+    return applyTokensSnapshot(createDefaultTokens());
+  }
+
   return {
     tokens,
     previousSnapshot,
@@ -242,6 +248,7 @@ export const useTokenStore = defineStore('tokens', () => {
     wcagPassCount,
     wcagFailCount,
     canUndo,
+    isDefaultTokens,
     activePresetId,
     setColor,
     setRadiusPx,
@@ -254,5 +261,6 @@ export const useTokenStore = defineStore('tokens', () => {
     undoLastApply,
     clearUndoSnapshot,
     resetToDefault,
+    applyResetToDefault,
   };
 });

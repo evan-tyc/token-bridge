@@ -164,4 +164,35 @@ describe('MobileControlDrawer', () => {
     expect(document.activeElement).toBe(trigger.element);
     wrapper.unmount();
   });
+
+  it('preserves scroll position across close and reopen', async () => {
+    const wrapper = mount(MobileControlDrawer, {
+      props: {
+        open: true,
+        expanded: false,
+      },
+      slots: {
+        default: '<div style="height: 1200px">長內容</div>',
+      },
+    });
+
+    const drawer = wrapper.get('[data-testid="mobile-control-drawer"]');
+    const scrollEl = drawer.element.querySelector('.overflow-y-auto') as HTMLDivElement;
+    expect(scrollEl).toBeTruthy();
+
+    scrollEl.scrollTop = 240;
+    scrollEl.dispatchEvent(new Event('scroll'));
+
+    await wrapper.setProps({ open: false });
+    expect(wrapper.find('[data-testid="mobile-control-drawer"]').exists()).toBe(false);
+
+    await wrapper.setProps({ open: true });
+    await wrapper.vm.$nextTick();
+    await wrapper.vm.$nextTick();
+
+    const reopenedScrollEl = wrapper
+      .get('[data-testid="mobile-control-drawer"]')
+      .element.querySelector('.overflow-y-auto') as HTMLDivElement;
+    expect(reopenedScrollEl.scrollTop).toBe(240);
+  });
 });

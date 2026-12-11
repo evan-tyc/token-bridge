@@ -440,4 +440,55 @@ describe('App', () => {
     expect(wrapper.find('[data-testid="wcag-dual-bg-conflict"]').exists()).toBe(true);
     expect(wrapper.get('[data-testid="wcag-summary"]').text()).toBe('3/5 通過');
   });
+
+  it('supports header reset, header undo, Ctrl+Z shortcut, and hides background Undo toast when export modal is open', async () => {
+    const pinia = createPinia();
+    const wrapper = mount(App, {
+      attachTo: document.body,
+      global: {
+        plugins: [pinia],
+      },
+    });
+    const tokenStore = useTokenStore(pinia);
+
+    const headerReset = wrapper.get('[data-testid="header-reset-btn"]');
+    const headerUndo = wrapper.get('[data-testid="header-undo-btn"]');
+    expect(headerReset.attributes('disabled')).toBeDefined();
+    expect(headerUndo.attributes('disabled')).toBeDefined();
+
+    await wrapper.get('[data-testid="preset-swatch-terracotta"]').trigger('click');
+    await wrapper.vm.$nextTick();
+    expect(tokenStore.tokens.colors.primary).toBe('#C2410C');
+    expect(headerReset.attributes('disabled')).toBeUndefined();
+    expect(headerUndo.attributes('disabled')).toBeUndefined();
+
+    // Opening export modal hides background Undo toast from overlaying modal
+    const openExportBtn = wrapper
+      .findAll('button')
+      .find((button) => button.text().includes('匯出程式碼'));
+    await openExportBtn!.trigger('click');
+    await wrapper.vm.$nextTick();
+    expect(wrapper.find('[role="status"]').exists()).toBe(false);
+
+    // Close modal -> Undo toast reappears, and Ctrl+Z triggers undo when focus is not in an input
+    window.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape' }));
+    await wrapper.vm.$nextTick();
+    expect(wrapper.find('[role="status"]').exists()).toBe(true);
+
+    window.dispatchEvent(new KeyboardEvent('keydown', { key: 'z', ctrlKey: true }));
+    await wrapper.vm.$nextTick();
+    expect(tokenStore.tokens.colors.primary).toBe('#1D4ED8');
+
+    // Apply terracotta again then reset via header reset button (also undoable)
+    await wrapper.get('[data-testid="preset-swatch-terracotta"]').trigger('click');
+    await headerReset.trigger('click');
+    await wrapper.vm.$nextTick();
+    expect(tokenStore.tokens.colors.primary).toBe('#1D4ED8');
+    expect(headerUndo.attributes('disabled')).toBeUndefined();
+
+    await headerUndo.trigger('click');
+    await wrapper.vm.$nextTick();
+    expect(tokenStore.tokens.colors.primary).toBe('#C2410C');
+    wrapper.unmount();
+  });
 });

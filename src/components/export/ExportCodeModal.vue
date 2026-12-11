@@ -30,6 +30,7 @@ const FOCUSABLE_SELECTOR = [
 
 const activeFormat = ref<ExportFormat>('root');
 const justCopied = ref(false);
+const copyError = ref<string | null>(null);
 const dialogRef = ref<HTMLDivElement | null>(null);
 const firstTabRef = ref<HTMLButtonElement | null>(null);
 const secondTabRef = ref<HTMLButtonElement | null>(null);
@@ -110,12 +111,22 @@ watch(
     } else if (wasOpen) {
       unbindKeydown();
       justCopied.value = false;
+      copyError.value = null;
       previousFocused?.focus();
       previousFocused = null;
     }
   },
   { immediate: true },
 );
+
+watch(activeFormat, () => {
+  if (copiedResetTimer !== null) {
+    clearTimeout(copiedResetTimer);
+    copiedResetTimer = null;
+  }
+  justCopied.value = false;
+  copyError.value = null;
+});
 
 onBeforeUnmount(() => {
   unbindKeydown();
@@ -134,11 +145,18 @@ function setTabRef(index: number, el: unknown): void {
 }
 
 function handleTabKeydown(event: KeyboardEvent): void {
-  if (event.key !== 'ArrowLeft' && event.key !== 'ArrowRight') {
+  let nextFormat: ExportFormat | null = null;
+  if (event.key === 'ArrowLeft' || event.key === 'ArrowRight') {
+    nextFormat = activeFormat.value === 'root' ? 'tailwind' : 'root';
+  } else if (event.key === 'Home') {
+    nextFormat = 'root';
+  } else if (event.key === 'End') {
+    nextFormat = 'tailwind';
+  }
+  if (!nextFormat) {
     return;
   }
   event.preventDefault();
-  const nextFormat: ExportFormat = activeFormat.value === 'root' ? 'tailwind' : 'root';
   activeFormat.value = nextFormat;
   const targetTab = nextFormat === 'root' ? firstTabRef.value : secondTabRef.value;
   targetTab?.focus();
@@ -170,9 +188,11 @@ async function copyText(text: string): Promise<boolean> {
 }
 
 async function handleCopy(): Promise<void> {
+  copyError.value = null;
   const copied = await copyText(exportedCode.value);
 
   if (!copied) {
+    copyError.value = '瀏覽器阻擋自動複製，請手動選取下方程式碼。';
     return;
   }
 
@@ -199,9 +219,11 @@ async function handleCopy(): Promise<void> {
       role="dialog"
       aria-modal="true"
       aria-labelledby="export-modal-title"
-      class="w-full max-w-xl border border-zinc-900 bg-white text-zinc-900 shadow-lg"
+      class="flex max-h-[calc(100dvh-2rem)] w-full max-w-xl flex-col overscroll-contain border border-zinc-900 bg-white text-zinc-900 shadow-lg"
     >
-      <div class="flex items-center justify-between gap-3 border-b border-zinc-900 px-5 py-3.5">
+      <div
+        class="flex shrink-0 items-center justify-between gap-3 border-b border-zinc-900 px-5 py-3.5"
+      >
         <div>
           <h2 id="export-modal-title" class="text-sm font-semibold text-zinc-900">
             匯出設計變數程式碼
@@ -219,7 +241,7 @@ async function handleCopy(): Promise<void> {
         </button>
       </div>
 
-      <div class="space-y-4 p-5">
+      <div class="min-h-0 flex-1 space-y-4 overflow-y-auto overscroll-contain p-5">
         <div
           role="tablist"
           aria-label="選擇匯出格式"
@@ -227,18 +249,20 @@ async function handleCopy(): Promise<void> {
         >
           <button
             v-for="(tab, index) in FORMAT_TABS"
+            :id="`export-tab-${tab.id}`"
             :key="tab.id"
             :ref="(el) => setTabRef(index, el)"
             type="button"
             role="tab"
             :aria-selected="activeFormat === tab.id"
+            :aria-controls="`export-panel-${tab.id}`"
             :tabindex="activeFormat === tab.id ? 0 : -1"
-            class="cursor-pointer px-3.5 py-1.5 font-mono text-xs font-medium transition-colors focus-visible:outline-2 focus-visible:outline-offset-[-2px] focus-visible:outline-zinc-900"
+            class="cursor-pointer px-3.5 py-1.5 font-mono text-xs font-medium transition-colors focus-visible:outline-2 focus-visible:outline-offset-[-2px]"
             :class="[
               index > 0 ? 'border-l border-zinc-900' : '',
               activeFormat === tab.id
-                ? 'bg-zinc-900 text-white'
-                : 'bg-white text-zinc-700 hover:bg-zinc-100',
+                ? 'bg-zinc-900 text-white focus-visible:outline-white'
+                : 'bg-white text-zinc-700 hover:bg-zinc-100 focus-visible:outline-zinc-900',
             ]"
             @click="activeFormat = tab.id"
             @keydown="handleTabKeydown"
@@ -247,13 +271,26 @@ async function handleCopy(): Promise<void> {
           </button>
         </div>
 
+        <p
+          v-if="copyError"
+          role="alert"
+          data-testid="export-copy-error"
+          class="border border-red-300 bg-red-50 px-3 py-2 text-xs font-medium text-red-700"
+        >
+          {{ copyError }}
+        </p>
+
         <pre
-          class="overflow-x-auto border border-zinc-900 bg-zinc-50 p-4 font-mono text-xs leading-relaxed text-zinc-900"
+          :id="`export-panel-${activeFormat}`"
+          role="tabpanel"
+          :aria-labelledby="`export-tab-${activeFormat}`"
+          tabindex="0"
+          class="overflow-x-auto border border-zinc-900 bg-zinc-50 p-4 font-mono text-xs leading-relaxed text-zinc-900 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-zinc-900"
         ><code>{{ exportedCode }}</code></pre>
       </div>
 
       <div
-        class="flex flex-wrap items-center justify-end gap-2.5 border-t border-zinc-900 px-5 py-3.5"
+        class="flex shrink-0 flex-wrap items-center justify-end gap-2.5 border-t border-zinc-900 px-5 py-3.5"
       >
         <button
           type="button"

@@ -8,7 +8,7 @@ import MobileControlDrawer from '@/components/layout/MobileControlDrawer.vue';
 import WorkbenchHeader from '@/components/layout/WorkbenchHeader.vue';
 import PreviewStage from '@/components/preview/PreviewStage.vue';
 import { useTokenStore } from '@/stores/useTokenStore';
-import type { ExportFormat, TokenPreset, WcagFixOutcome } from '@/types/tokens';
+import type { ExportFormat, TokenColorKey, TokenPreset, WcagFixOutcome } from '@/types/tokens';
 
 type ToastKind = 'undo' | 'notice';
 
@@ -26,13 +26,15 @@ const isDrawerOpen = ref(false);
 const isDrawerExpanded = ref(false);
 const mobileTriggerRef = ref<HTMLButtonElement | null>(null);
 const toastState = ref<ToastState | null>(null);
+const highlightedColorKeys = ref<TokenColorKey[]>([]);
 let toastTimer: ReturnType<typeof setTimeout> | null = null;
+let highlightTimer: ReturnType<typeof setTimeout> | null = null;
 let desktopMediaQuery: MediaQueryList | null = null;
 
 const toastOffsetClass = computed(() =>
   isDrawerOpen.value
-    ? 'inset-x-3 bottom-4 sm:inset-x-auto sm:right-5 lg:bottom-5'
-    : 'inset-x-3 bottom-20 sm:inset-x-auto sm:right-5 lg:bottom-5',
+    ? 'inset-x-3 top-14 lg:top-auto lg:inset-x-auto lg:right-5 lg:bottom-5'
+    : 'inset-x-3 bottom-[calc(5.25rem+env(safe-area-inset-bottom,0px))] sm:inset-x-auto sm:right-5 lg:bottom-5',
 );
 
 const wcagTotalCount = computed(() => tokenStore.wcagResults.length);
@@ -132,11 +134,79 @@ watch(
   },
 );
 
+function clearHighlightTimer(): void {
+  if (highlightTimer !== null) {
+    clearTimeout(highlightTimer);
+    highlightTimer = null;
+  }
+}
+
+function flashChangedColorKeys(keys: readonly TokenColorKey[] | undefined): void {
+  clearHighlightTimer();
+  if (!keys || keys.length === 0) {
+    highlightedColorKeys.value = [];
+    return;
+  }
+  highlightedColorKeys.value = [...keys];
+  highlightTimer = setTimeout(() => {
+    highlightedColorKeys.value = [];
+    highlightTimer = null;
+  }, 1400);
+}
+
+function handleUndo(): void {
+  if (tokenStore.undoLastApply()) {
+    showToast('已復原先前草稿');
+  }
+}
+
+function handleReset(): void {
+  if (tokenStore.applyResetToDefault()) {
+    showUndoToast('已重設為預設色票與設定');
+  }
+}
+
+function handleFocusWcag(): void {
+  document.getElementById('section-wcag-heading')?.scrollIntoView({
+    behavior: 'smooth',
+    block: 'start',
+  });
+}
+
+function isEditableElement(el: EventTarget | null): boolean {
+  if (!(el instanceof HTMLElement)) {
+    return false;
+  }
+  const tag = el.tagName;
+  return tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT' || el.isContentEditable;
+}
+
+function handleGlobalUndoKeydown(event: KeyboardEvent): void {
+  if (
+    isExportOpen.value ||
+    event.altKey ||
+    event.shiftKey ||
+    !(event.ctrlKey || event.metaKey) ||
+    event.key.toLowerCase() !== 'z' ||
+    isEditableElement(event.target) ||
+    !tokenStore.canUndo
+  ) {
+    return;
+  }
+  event.preventDefault();
+  handleUndo();
+}
+
 function handlePresetApplied(preset: TokenPreset): void {
   showUndoToast(`已套用「${preset.label}」起手色票`);
 }
 
 function handleWcagFixed(outcome: WcagFixOutcome): void {
+  if (outcome.kind === 'dualBackground') {
+    flashChangedColorKeys(outcome.changedKeys);
+  } else if (outcome.changedKeys) {
+    flashChangedColorKeys(outcome.changedKeys);
+  }
   showUndoToast(outcome.message);
 }
 
@@ -160,11 +230,14 @@ onMounted(() => {
     desktopMediaQuery = window.matchMedia('(min-width: 1024px)');
     desktopMediaQuery.addEventListener('change', handleDesktopMediaChange);
   }
+  window.addEventListener('keydown', handleGlobalUndoKeydown);
 });
 
 onBeforeUnmount(() => {
   clearToastTimer();
+  clearHighlightTimer();
   desktopMediaQuery?.removeEventListener('change', handleDesktopMediaChange);
+  window.removeEventListener('keydown', handleGlobalUndoKeydown);
 });
 
 defineExpose({ showToast });
@@ -172,7 +245,17 @@ defineExpose({ showToast });
 
 <template>
   <div class="workbench-app-shell flex min-h-screen flex-col bg-white text-zinc-900">
-    <WorkbenchHeader @open-export="isExportOpen = true" />
+    <WorkbenchHeader
+      :wcag-pass-count="tokenStore.wcagPassCount"
+      :wcag-total-count="wcagTotalCount"
+      :wcag-fail-count="tokenStore.wcagFailCount"
+      :can-undo="tokenStore.canUndo"
+      :can-reset="!tokenStore.isDefaultTokens"
+      @open-export="isExportOpen = true"
+      @undo="handleUndo"
+      @reset="handleReset"
+      @focus-wcag="handleFocusWcag"
+    />
 
     <div
       class="grid min-h-0 flex-1 grid-cols-1 lg:grid-cols-[348px_minmax(0,1fr)] xl:grid-cols-[380px_minmax(0,1fr)]"
@@ -180,7 +263,11 @@ defineExpose({ showToast });
       <aside
         class="hidden border-b border-zinc-900 bg-white lg:block lg:min-h-0 lg:overflow-y-auto lg:overscroll-contain lg:border-r lg:border-b-0"
       >
-        <TokenControlPanel @preset-applied="handlePresetApplied" @wcag-fixed="handleWcagFixed" />
+        <TokenControlPanel
+          :highlighted-keys="highlightedColorKeys"
+          @preset-applied="handlePresetApplied"
+          @wcag-fixed="handleWcagFixed"
+        />
       </aside>
       <main
         class="flex min-h-0 min-w-0 flex-col"
@@ -217,7 +304,7 @@ defineExpose({ showToast });
             data-testid="mobile-wcag-badge"
             class="px-2 py-0.5 font-mono text-[11px] font-semibold tabular-nums"
             :class="
-              tokenStore.wcagFailCount > 0 ? 'bg-red-600 text-white' : 'bg-emerald-700 text-white'
+              tokenStore.wcagFailCount > 0 ? 'bg-red-700 text-white' : 'bg-emerald-800 text-white'
             "
           >
             {{ wcagBadgeText }}
@@ -240,6 +327,7 @@ defineExpose({ showToast });
     >
       <TokenControlPanel
         id-prefix="mobile-drawer"
+        :highlighted-keys="highlightedColorKeys"
         @preset-applied="handlePresetApplied"
         @wcag-fixed="handleWcagFixed"
       />
@@ -253,7 +341,7 @@ defineExpose({ showToast });
     />
 
     <AppToast
-      :message="toastState?.message ?? null"
+      :message="isExportOpen && toastState?.kind === 'undo' ? null : (toastState?.message ?? null)"
       :action-label="toastState?.actionLabel"
       :dismissible="toastState?.dismissible ?? false"
       :offset-class="toastOffsetClass"
