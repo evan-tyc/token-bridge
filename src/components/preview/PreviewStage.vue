@@ -108,6 +108,7 @@ function handleViewportKeydown(event: KeyboardEvent, currentIndex: number): void
         "
         :style="[
           tokenStore.previewCssVars,
+          tokenStore.previewSurfaceSemanticVars,
           {
             fontSize: 'var(--preview-text-base)',
             backgroundColor: 'var(--preview-background)',
@@ -145,9 +146,39 @@ function handleViewportKeydown(event: KeyboardEvent, currentIndex: number): void
           <PreviewNavbar />
 
           <div class="space-y-4 p-4 @lg:space-y-5 @lg:p-6">
-            <PreviewEventCard />
-            <PreviewMiniForm />
+            <div data-testid="preview-bg-header">
+              <p
+                class="text-[1.125em] leading-[1.35] font-bold tracking-tight"
+                style="color: var(--preview-text-primary)"
+              >
+                創業補助與線上申辦專區
+              </p>
+              <p class="mt-1 text-[0.875em] leading-[1.5]" style="color: var(--preview-text-muted)">
+                瀏覽最新徵件公告、確認申請聯絡方式並追蹤案件審查狀態。
+              </p>
+            </div>
+
+            <div class="grid grid-cols-1 gap-4 @lg:gap-5 @2xl:grid-cols-12 @2xl:items-start">
+              <div class="@2xl:col-span-7">
+                <PreviewEventCard />
+              </div>
+              <div class="@2xl:col-span-5">
+                <PreviewMiniForm />
+              </div>
+            </div>
+
             <PreviewStatusBanners />
+
+            <footer
+              data-testid="preview-bg-footer"
+              class="border-t pt-3 text-[0.8125em] leading-[1.5]"
+              style="
+                border-color: color-mix(in srgb, var(--preview-text-muted) 20%, transparent);
+                color: var(--preview-text-muted);
+              "
+            >
+              臺中市政府青年局 · 服務時間 週一至週五 08:30–17:30
+            </footer>
           </div>
         </div>
       </div>

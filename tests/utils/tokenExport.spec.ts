@@ -6,7 +6,9 @@ import {
   formatTokenExport,
   resolveOnPrimaryHex,
   toPreviewCssVars,
+  toPreviewSurfaceSemanticVars,
 } from '@/utils/tokenExport';
+import { getContrastRatio } from '@/utils/wcagMath';
 
 describe('tokenExport utils', () => {
   it('resolves on-primary hex for light and dark modes', () => {
@@ -73,5 +75,42 @@ describe('tokenExport utils', () => {
     );
     expect(formatTokenExport(config, 'root')).toBe(formatRootCssExport(config));
     expect(formatTokenExport(config, 'tailwind')).toBe(output);
+  });
+
+  it('derives adaptive high-contrast semantic variables for light and dark surfaces', () => {
+    const lightVars = toPreviewSurfaceSemanticVars('#FFFFFF');
+    expect(getContrastRatio(lightVars['--preview-danger-text']!, '#FFFFFF')).toBeGreaterThanOrEqual(
+      4.5,
+    );
+    expect(
+      getContrastRatio(
+        lightVars['--preview-banner-success-text']!,
+        lightVars['--preview-banner-success-bg']!,
+      ),
+    ).toBeGreaterThanOrEqual(4.5);
+
+    const darkSurface = '#1E293B';
+    const darkVars = toPreviewSurfaceSemanticVars(darkSurface);
+    expect(
+      getContrastRatio(darkVars['--preview-danger-text']!, darkSurface),
+    ).toBeGreaterThanOrEqual(4.5);
+    expect(
+      getContrastRatio(
+        darkVars['--preview-banner-success-text']!,
+        darkVars['--preview-banner-success-bg']!,
+      ),
+    ).toBeGreaterThanOrEqual(4.5);
+    expect(
+      getContrastRatio(
+        darkVars['--preview-banner-warning-text']!,
+        darkVars['--preview-banner-warning-bg']!,
+      ),
+    ).toBeGreaterThanOrEqual(4.5);
+    expect(
+      getContrastRatio(
+        darkVars['--preview-banner-error-text']!,
+        darkVars['--preview-banner-error-bg']!,
+      ),
+    ).toBeGreaterThanOrEqual(4.5);
   });
 });

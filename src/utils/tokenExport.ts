@@ -1,5 +1,8 @@
 import { ON_PRIMARY_HEX } from '@/constants/tokens';
 import type { DesignTokenConfig, ExportFormat, PrimaryTextMode } from '@/types/tokens';
+import { getRelativeLuminance } from '@/utils/wcagMath';
+
+const DARK_SURFACE_LUMINANCE_THRESHOLD = 0.179;
 
 /** 依 primaryTextMode 取得主色按鈕文字色碼 */
 export function resolveOnPrimaryHex(mode: PrimaryTextMode): string {
@@ -18,6 +21,53 @@ export function toPreviewCssVars(config: DesignTokenConfig): Record<string, stri
     '--preview-on-primary': resolveOnPrimaryHex(config.primaryTextMode),
     '--preview-radius-base': `${config.radiusPx}px`,
     '--preview-text-base': `${config.fontSizeBasePx}px`,
+  };
+}
+
+function detectDarkSurface(surfaceHex: string): boolean {
+  try {
+    return getRelativeLuminance(surfaceHex) < DARK_SURFACE_LUMINANCE_THRESHOLD;
+  } catch {
+    return false;
+  }
+}
+
+/** 依卡片表面（surface）明暗衍生高對比語意與狀態橫幅變數，支援深色主題自動適應 */
+export function toPreviewSurfaceSemanticVars(surfaceHex: string): Record<string, string> {
+  if (detectDarkSurface(surfaceHex)) {
+    return {
+      '--preview-danger-border': '#F87171',
+      '--preview-danger-text': '#FEE2E2',
+      '--preview-banner-success-stripe': '#4ADE80',
+      '--preview-banner-success-bg': '#052E16',
+      '--preview-banner-success-border': '#166534',
+      '--preview-banner-success-text': '#DCFCE7',
+      '--preview-banner-warning-stripe': '#FBBF24',
+      '--preview-banner-warning-bg': '#451A03',
+      '--preview-banner-warning-border': '#92400E',
+      '--preview-banner-warning-text': '#FEF3C7',
+      '--preview-banner-error-stripe': '#F87171',
+      '--preview-banner-error-bg': '#450A0A',
+      '--preview-banner-error-border': '#991B1B',
+      '--preview-banner-error-text': '#FEE2E2',
+    };
+  }
+
+  return {
+    '--preview-danger-border': '#DC2626',
+    '--preview-danger-text': '#991B1B',
+    '--preview-banner-success-stripe': '#15803D',
+    '--preview-banner-success-bg': '#F0FDF4',
+    '--preview-banner-success-border': '#BBF7D0',
+    '--preview-banner-success-text': '#14532D',
+    '--preview-banner-warning-stripe': '#B45309',
+    '--preview-banner-warning-bg': '#FFFBEB',
+    '--preview-banner-warning-border': '#FDE68A',
+    '--preview-banner-warning-text': '#78350F',
+    '--preview-banner-error-stripe': '#B91C1C',
+    '--preview-banner-error-bg': '#FEF2F2',
+    '--preview-banner-error-border': '#FECACA',
+    '--preview-banner-error-text': '#7F1D1D',
   };
 }
 

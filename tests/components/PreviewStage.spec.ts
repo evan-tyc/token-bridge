@@ -30,6 +30,11 @@ describe('PreviewStage', () => {
     expect(wrapper.get('[data-testid="viewport-narrow-hint"]').text()).toContain(
       '於較寬螢幕開啟可切換桌機／手機雙視角',
     );
+
+    expect(wrapper.get('[data-testid="preview-bg-header"]').text()).toContain(
+      '創業補助與線上申辦專區',
+    );
+    expect(wrapper.get('[data-testid="preview-bg-footer"]').text()).toContain('臺中市政府青年局');
   });
 
   it('switches between desktop and 375px mobile container via click and arrow keys', async () => {

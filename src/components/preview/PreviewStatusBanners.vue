@@ -6,53 +6,60 @@ const banners = [
     id: 'success',
     label: '成功',
     message: '申請資料已送出，案件編號 #TC-20260412。',
-    stripeColor: '#15803D',
-    bgColor: '#F0FDF4',
-    borderColor: '#BBF7D0',
-    textColor: '#14532D',
+    stripeVar: 'var(--preview-banner-success-stripe)',
+    bgVar: 'var(--preview-banner-success-bg)',
+    borderVar: 'var(--preview-banner-success-border)',
+    textVar: 'var(--preview-banner-success-text)',
     icon: CheckCircle2,
   },
   {
     id: 'warning',
     label: '警告',
     message: '計畫書附件容量上限為 10 MB，建議先壓縮後上傳。',
-    stripeColor: '#B45309',
-    bgColor: '#FFFBEB',
-    borderColor: '#FDE68A',
-    textColor: '#78350F',
+    stripeVar: 'var(--preview-banner-warning-stripe)',
+    bgVar: 'var(--preview-banner-warning-bg)',
+    borderVar: 'var(--preview-banner-warning-border)',
+    textVar: 'var(--preview-banner-warning-text)',
     icon: AlertTriangle,
   },
   {
     id: 'error',
     label: '錯誤',
     message: '系統偵測到必填欄位尚未填寫完整，請檢查標示區塊。',
-    stripeColor: '#B91C1C',
-    bgColor: '#FEF2F2',
-    borderColor: '#FECACA',
-    textColor: '#7F1D1D',
+    stripeVar: 'var(--preview-banner-error-stripe)',
+    bgVar: 'var(--preview-banner-error-bg)',
+    borderVar: 'var(--preview-banner-error-border)',
+    textVar: 'var(--preview-banner-error-text)',
     icon: XCircle,
   },
 ] as const;
 </script>
 
 <template>
-  <section aria-label="系統狀態提示條示範" class="space-y-2.5">
+  <section
+    aria-label="系統狀態提示條示範"
+    class="grid grid-cols-1 gap-2.5 @2xl:grid-cols-3 @2xl:gap-3"
+  >
     <div
       v-for="banner in banners"
       :key="banner.id"
-      class="flex items-start gap-2.5 border border-l-4 px-3.5 py-2.5 @lg:gap-3 @lg:px-4 @lg:py-3"
+      class="relative flex items-start gap-2.5 overflow-hidden border py-2.5 pr-3.5 pl-4 @lg:gap-3 @lg:py-3 @lg:pr-4 @lg:pl-5"
       :style="{
-        backgroundColor: banner.bgColor,
-        borderColor: banner.borderColor,
-        borderLeftColor: banner.stripeColor,
-        color: banner.textColor,
+        backgroundColor: banner.bgVar,
+        borderColor: banner.borderVar,
+        color: banner.textVar,
         borderRadius: 'var(--preview-radius-base)',
       }"
     >
+      <span
+        class="pointer-events-none absolute inset-y-0 left-0 w-1"
+        :style="{ backgroundColor: banner.stripeVar }"
+        aria-hidden="true"
+      />
       <component
         :is="banner.icon"
         class="mt-[0.15em] h-[1.1em] w-[1.1em] shrink-0"
-        :style="{ color: banner.stripeColor }"
+        :style="{ color: banner.stripeVar }"
         aria-hidden="true"
       />
       <p class="text-[0.875em] leading-[1.5]">

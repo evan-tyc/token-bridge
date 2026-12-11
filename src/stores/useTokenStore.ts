@@ -22,7 +22,11 @@ import type {
   WcagPairId,
 } from '@/types/tokens';
 import { normalizeHexColor } from '@/utils/color';
-import { resolveOnPrimaryHex, toPreviewCssVars } from '@/utils/tokenExport';
+import {
+  resolveOnPrimaryHex,
+  toPreviewCssVars,
+  toPreviewSurfaceSemanticVars,
+} from '@/utils/tokenExport';
 import { clampTokenInt, sanitizeTokenConfig } from '@/utils/tokenSanitizer';
 import { evaluateDualBackgroundConflict, evaluateWcagChecks } from '@/utils/wcag';
 
@@ -68,6 +72,9 @@ export const useTokenStore = defineStore('tokens', () => {
 
   const onPrimaryHex = computed(() => resolveOnPrimaryHex(tokens.value.primaryTextMode));
   const previewCssVars = computed(() => toPreviewCssVars(tokens.value));
+  const previewSurfaceSemanticVars = computed(() =>
+    toPreviewSurfaceSemanticVars(tokens.value.colors.surface),
+  );
   const wcagResults = computed(() => evaluateWcagChecks(tokens.value));
   const dualBackgroundConflict = computed<DualBackgroundConflict | null>(() =>
     evaluateDualBackgroundConflict(tokens.value),
@@ -229,6 +236,7 @@ export const useTokenStore = defineStore('tokens', () => {
     previousSnapshot,
     onPrimaryHex,
     previewCssVars,
+    previewSurfaceSemanticVars,
     wcagResults,
     dualBackgroundConflict,
     wcagPassCount,

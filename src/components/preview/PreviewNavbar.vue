@@ -1,7 +1,10 @@
 <script setup lang="ts">
 import { Landmark, Search } from 'lucide-vue-next';
+import { ref } from 'vue';
 
-const navLinks = ['最新消息', '補助計畫', '青年創業'];
+const navLinks = ['最新消息', '補助計畫', '青年創業'] as const;
+const activeLink = ref<string>('補助計畫');
+const searchQuery = ref('');
 </script>
 
 <template>
@@ -21,7 +24,7 @@ const navLinks = ['最新消息', '補助計畫', '青年創業'];
           style="
             background-color: var(--preview-primary);
             color: var(--preview-on-primary);
-            border-radius: var(--preview-radius-base);
+            border-radius: min(var(--preview-radius-base), 12px);
           "
         >
           <Landmark class="h-[1.15em] w-[1.15em]" aria-hidden="true" />
@@ -51,31 +54,38 @@ const navLinks = ['最新消息', '補助計畫', '青年創業'];
             v-for="link in navLinks"
             :key="link"
             href="#preview-nav"
-            class="text-[0.875em] leading-[1.4] font-medium whitespace-nowrap transition-opacity hover:opacity-75"
-            style="color: var(--preview-text-primary)"
-            @click.prevent
+            :aria-current="activeLink === link ? 'page' : undefined"
+            class="border-b-2 py-0.5 text-[0.875em] leading-[1.4] whitespace-nowrap transition-opacity hover:opacity-80 focus-visible:outline-2 focus-visible:outline-offset-2"
+            :class="activeLink === link ? 'font-semibold' : 'font-medium'"
+            :style="{
+              color: 'var(--preview-text-primary)',
+              borderBottomColor: activeLink === link ? 'var(--preview-primary)' : 'transparent',
+              outlineColor: 'var(--preview-primary)',
+            }"
+            @click.prevent="activeLink = link"
           >
             {{ link }}
           </a>
         </nav>
 
-        <div class="relative w-full min-w-0 @lg:w-52 @lg:flex-initial">
+        <div class="relative w-full min-w-0 @lg:w-44 @2xl:w-52 @lg:flex-initial">
           <Search
-            class="pointer-events-none absolute top-1/2 left-2.5 h-[0.95em] w-[0.95em] -translate-y-1/2"
+            class="pointer-events-none absolute top-1/2 left-[0.7em] h-[0.95em] w-[0.95em] -translate-y-1/2"
             style="color: var(--preview-text-muted)"
             aria-hidden="true"
           />
           <input
+            v-model="searchQuery"
             type="search"
-            readonly
             aria-label="搜尋補助或活動關鍵字"
             placeholder="搜尋補助或活動關鍵字"
-            class="w-full border py-1.5 pr-3 pl-8 text-[0.8125em] leading-[1.4] outline-none"
+            class="w-full border py-1.5 pr-3 pl-[2.25em] text-[0.8125em] leading-[1.4] placeholder:[color:var(--preview-text-muted)] focus-visible:outline-2 focus-visible:outline-offset-1"
             style="
               background-color: var(--preview-background);
               color: var(--preview-text-primary);
               border-color: color-mix(in srgb, var(--preview-text-muted) 28%, transparent);
-              border-radius: var(--preview-radius-base);
+              border-radius: min(var(--preview-radius-base), 12px);
+              outline-color: var(--preview-primary);
             "
           />
         </div>
