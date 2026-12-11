@@ -14,7 +14,7 @@ const VIEWPORT_OPTIONS: ReadonlyArray<{
   icon: typeof Monitor;
 }> = [
   { id: 'desktop', label: '桌機', icon: Monitor },
-  { id: 'mobile', label: '手機 375px', icon: Smartphone },
+  { id: 'mobile', label: '手機', icon: Smartphone },
 ];
 
 const tokenStore = useTokenStore();
@@ -46,21 +46,21 @@ function handleViewportKeydown(event: KeyboardEvent, currentIndex: number): void
 </script>
 
 <template>
-  <div class="flex min-h-full flex-col">
+  <div class="flex min-h-0 flex-1 flex-col">
     <div
-      class="flex flex-wrap items-center justify-between gap-2 border-b border-zinc-900 bg-white px-4 py-2 lg:px-6"
+      class="flex shrink-0 flex-wrap items-center justify-between gap-2 border-b border-zinc-900 bg-white px-4 py-2 lg:px-6"
     >
       <div class="flex items-center gap-2">
-        <span class="hidden font-mono text-[11px] font-medium text-zinc-700 lg:inline">
-          即時預覽 · {{ viewport === 'desktop' ? '桌機 100%' : '手機 375px' }}
+        <span class="hidden font-mono text-xs font-medium text-zinc-700 lg:inline">
+          即時預覽 · {{ viewport === 'desktop' ? '桌機寬幅' : '手機 375px' }}
         </span>
-        <span class="font-mono text-[11px] font-medium text-zinc-700 lg:hidden">即時預覽</span>
+        <span class="font-mono text-xs font-medium text-zinc-700 lg:hidden">即時預覽</span>
       </div>
 
       <div
         role="radiogroup"
         aria-label="預覽視角切換"
-        class="hidden border border-zinc-900 bg-white lg:inline-flex"
+        class="hidden min-w-[168px] grid-cols-2 border border-zinc-900 bg-white lg:grid"
       >
         <button
           v-for="(option, index) in VIEWPORT_OPTIONS"
@@ -71,7 +71,7 @@ function handleViewportKeydown(event: KeyboardEvent, currentIndex: number): void
           :data-testid="`viewport-option-${option.id}`"
           :aria-checked="viewport === option.id"
           :tabindex="viewport === option.id ? 0 : -1"
-          class="inline-flex cursor-pointer items-center gap-1.5 px-3 py-1 font-mono text-[11px] font-medium transition-colors focus-visible:outline-2 focus-visible:outline-offset-[-2px] focus-visible:outline-zinc-900"
+          class="inline-flex w-full cursor-pointer items-center justify-center gap-1.5 px-3 py-1.5 font-mono text-xs font-medium transition-colors focus-visible:outline-2 focus-visible:outline-offset-[-2px] focus-visible:outline-zinc-900"
           :class="[
             index > 0 ? 'border-l border-zinc-900' : '',
             viewport === option.id
@@ -86,17 +86,26 @@ function handleViewportKeydown(event: KeyboardEvent, currentIndex: number): void
         </button>
       </div>
 
-      <p data-testid="viewport-narrow-hint" class="text-[11px] text-zinc-600 lg:hidden">
+      <p data-testid="viewport-narrow-hint" class="text-xs text-zinc-600 lg:hidden">
         於較寬螢幕開啟可切換桌機／手機雙視角
       </p>
     </div>
 
-    <div class="workbench-dot-grid flex-1 p-3 sm:p-4 lg:p-6 xl:p-8">
+    <div
+      class="workbench-dot-grid min-h-0 flex-1 p-3 sm:p-4 lg:flex lg:flex-col lg:items-center lg:overflow-y-auto lg:overscroll-contain lg:p-5 xl:p-7"
+      :class="viewport === 'mobile' ? 'lg:justify-center lg:overflow-hidden' : ''"
+    >
+      <h2 class="sr-only">即時介面預覽</h2>
+
       <div
         data-testid="preview-viewport-frame"
         :data-viewport="viewport"
-        class="@container mx-auto w-full overflow-hidden border border-zinc-900 shadow-xs transition-[max-width] duration-200"
-        :class="viewport === 'mobile' ? 'lg:max-w-[375px]' : 'max-w-4xl'"
+        class="@container mx-auto flex w-full flex-col overflow-hidden border border-zinc-900/25 shadow-md ring-1 ring-zinc-900/10 transition-[max-width] duration-200 motion-reduce:transition-none"
+        :class="
+          viewport === 'mobile'
+            ? 'preview-mobile-device-shell lg:max-w-[375px] lg:rounded-[18px] lg:border-[6px] lg:border-zinc-900 lg:shadow-xl'
+            : 'max-w-4xl'
+        "
         :style="[
           tokenStore.previewCssVars,
           {
@@ -106,12 +115,40 @@ function handleViewportKeydown(event: KeyboardEvent, currentIndex: number): void
           },
         ]"
       >
-        <PreviewNavbar />
+        <div
+          data-testid="preview-demo-chrome"
+          class="flex shrink-0 items-center justify-between gap-2 border-b border-zinc-200 bg-zinc-100 px-3 py-2 text-xs text-zinc-700"
+          style="font-size: 12px"
+        >
+          <div class="flex shrink-0 items-center gap-1.5" aria-hidden="true">
+            <span class="h-2.5 w-2.5 rounded-full bg-zinc-300" />
+            <span class="h-2.5 w-2.5 rounded-full bg-zinc-300" />
+            <span class="h-2.5 w-2.5 rounded-full bg-zinc-300" />
+          </div>
 
-        <div class="space-y-4 p-4 @lg:space-y-5 @lg:p-6">
-          <PreviewEventCard />
-          <PreviewMiniForm />
-          <PreviewStatusBanners />
+          <div
+            class="min-w-0 truncate border border-zinc-300 bg-white px-2.5 py-0.5 text-[11px] font-medium text-zinc-600"
+          >
+            <span class="hidden @lg:inline">示範預覽 · 虛構公部門介面（非官方網站）</span>
+            <span class="@lg:hidden">示範預覽 · 虛構介面（非官網）</span>
+          </div>
+
+          <span class="shrink-0 font-mono text-[11px] font-medium text-zinc-500 tabular-nums">
+            {{ viewport === 'mobile' ? '375px' : '寬幅' }}
+          </span>
+        </div>
+
+        <div
+          class="min-h-0 flex-1"
+          :class="viewport === 'mobile' ? 'lg:overflow-y-auto lg:overscroll-contain' : ''"
+        >
+          <PreviewNavbar />
+
+          <div class="space-y-4 p-4 @lg:space-y-5 @lg:p-6">
+            <PreviewEventCard />
+            <PreviewMiniForm />
+            <PreviewStatusBanners />
+          </div>
         </div>
       </div>
     </div>

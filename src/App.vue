@@ -171,14 +171,27 @@ defineExpose({ showToast });
 </script>
 
 <template>
-  <div class="flex min-h-screen flex-col bg-white text-zinc-900">
+  <div class="workbench-app-shell flex min-h-screen flex-col bg-white text-zinc-900">
     <WorkbenchHeader @open-export="isExportOpen = true" />
 
-    <div class="grid flex-1 grid-cols-1 lg:grid-cols-[360px_minmax(0,1fr)]">
-      <aside class="hidden border-b border-zinc-900 bg-white lg:block lg:border-r lg:border-b-0">
+    <div
+      class="grid min-h-0 flex-1 grid-cols-1 lg:grid-cols-[348px_minmax(0,1fr)] xl:grid-cols-[380px_minmax(0,1fr)]"
+    >
+      <aside
+        class="hidden border-b border-zinc-900 bg-white lg:block lg:min-h-0 lg:overflow-y-auto lg:overscroll-contain lg:border-r lg:border-b-0"
+      >
         <TokenControlPanel @preset-applied="handlePresetApplied" @wcag-fixed="handleWcagFixed" />
       </aside>
-      <main class="min-w-0" :class="isDrawerOpen ? 'pb-[58vh] lg:pb-0' : 'pb-20 lg:pb-0'">
+      <main
+        class="flex min-h-0 min-w-0 flex-col"
+        :class="
+          isDrawerOpen
+            ? isDrawerExpanded
+              ? 'pb-[88vh] lg:pb-0'
+              : 'pb-[58vh] lg:pb-0'
+            : 'pb-20 lg:pb-0'
+        "
+      >
         <PreviewStage />
       </main>
     </div>

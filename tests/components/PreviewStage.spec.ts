@@ -16,12 +16,17 @@ describe('PreviewStage', () => {
     expect(frame.classes()).toContain('@container');
     expect(frame.classes()).toContain('max-w-4xl');
 
-    expect(wrapper.get('[data-testid="viewport-option-desktop"]').attributes('aria-checked')).toBe(
-      'true',
-    );
-    expect(wrapper.get('[data-testid="viewport-option-mobile"]').attributes('aria-checked')).toBe(
-      'false',
-    );
+    const desktopBtn = wrapper.get('[data-testid="viewport-option-desktop"]');
+    const mobileBtn = wrapper.get('[data-testid="viewport-option-mobile"]');
+    expect(desktopBtn.text()).toBe('桌機');
+    expect(mobileBtn.text()).toBe('手機');
+
+    const demoChrome = wrapper.get('[data-testid="preview-demo-chrome"]');
+    expect(demoChrome.text()).toContain('示範預覽');
+    expect(demoChrome.text()).toContain('寬幅');
+
+    expect(desktopBtn.attributes('aria-checked')).toBe('true');
+    expect(mobileBtn.attributes('aria-checked')).toBe('false');
     expect(wrapper.get('[data-testid="viewport-narrow-hint"]').text()).toContain(
       '於較寬螢幕開啟可切換桌機／手機雙視角',
     );
@@ -42,6 +47,7 @@ describe('PreviewStage', () => {
     await mobileBtn.trigger('click');
     expect(frame.attributes('data-viewport')).toBe('mobile');
     expect(frame.classes()).toContain('lg:max-w-[375px]');
+    expect(wrapper.get('[data-testid="preview-demo-chrome"]').text()).toContain('375px');
     expect(mobileBtn.attributes('aria-checked')).toBe('true');
 
     await mobileBtn.trigger('keydown', { key: 'ArrowLeft' });

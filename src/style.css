@@ -114,3 +114,22 @@ body {
   height: 85vh;
   height: 85dvh;
 }
+
+@media (min-width: 1024px) {
+  .workbench-app-shell {
+    height: 100vh;
+    height: 100dvh;
+    overflow: hidden;
+  }
+
+  .preview-mobile-device-shell {
+    max-height: 100%;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .console-slider::-webkit-slider-thumb,
+  .console-slider::-moz-range-thumb {
+    transition: none;
+  }
+}
