@@ -10,7 +10,7 @@ describe('App', () => {
     vi.restoreAllMocks();
   });
 
-  it('renders v0.4 workbench sections, swatches, segmented font size, WCAG summary, and 4 preview components', () => {
+  it('renders v0.4 workbench sections, swatches, segmented font size, WCAG summary, and 4 preview components', async () => {
     const wrapper = mount(App, {
       global: {
         plugins: [createPinia()],
@@ -22,9 +22,20 @@ describe('App', () => {
     expect(text).toContain('v0.4');
     expect(text).toContain('匯出程式碼');
     expect(text).toContain('基準色卡');
-    expect(text).toContain('A · 群青');
-    expect(text).toContain('B · 赤陶');
-    expect(text).toContain('C · 松綠');
+    expect(text).toContain('群青');
+    expect(text).toContain('赤陶');
+    expect(text).toContain('松綠');
+    expect(wrapper.get('[data-testid="preset-swatch-ultramarine"]').text()).toContain('A');
+    expect(wrapper.get('[data-testid="preset-swatch-terracotta"]').text()).toContain('B');
+    expect(wrapper.get('[data-testid="preset-swatch-pine"]').text()).toContain('C');
+    expect(wrapper.get('[data-testid="radius-cad-arc"]').attributes('d')).toBe(
+      'M 2 26 L 2 8 A 6 6 0 0 1 8 2 L 26 2',
+    );
+    await wrapper.get('#token-radius-px').setValue('24');
+    expect(wrapper.get('[data-testid="radius-cad-arc"]').attributes('d')).toBe(
+      'M 2 26 L 2 26 A 24 24 0 0 1 26 2 L 26 2',
+    );
+    await wrapper.get('#token-radius-px').setValue('6');
     expect(text).toContain('01');
     expect(text).toContain('色彩配置');
     expect(text).toContain('02');

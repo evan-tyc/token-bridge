@@ -30,6 +30,18 @@ const progressPercent = computed(() => {
   return `${(ratio * 100).toFixed(2)}%`;
 });
 
+const clampedRadius = computed(() => Math.min(24, Math.max(0, props.modelValue)));
+
+const cadArcPath = computed(() => {
+  const r = clampedRadius.value;
+  if (r <= 0) {
+    return 'M 2 26 L 2 2 L 26 2';
+  }
+  return `M 2 26 L 2 ${2 + r} A ${r} ${r} 0 0 1 ${2 + r} 2 L 26 2`;
+});
+
+const cadFillPath = computed(() => `${cadArcPath.value} L 26 26 Z`);
+
 function handleInput(event: Event): void {
   const target = event.target as HTMLInputElement;
   const parsed = Number(target.value);
@@ -45,14 +57,34 @@ function handleInput(event: Event): void {
       <label :for="id" class="text-[13px] font-medium text-zinc-900">
         {{ props.label }}
       </label>
-      <div class="flex items-center gap-2">
-        <span
-          class="h-4 w-4 border-2 border-zinc-900 bg-zinc-100"
-          :style="{ borderRadius: `${Math.min(props.modelValue, 8)}px` }"
+      <div class="flex items-center gap-2.5">
+        <svg
+          data-testid="radius-cad-gauge"
+          width="28"
+          height="28"
+          viewBox="0 0 28 28"
+          class="shrink-0 overflow-visible"
           aria-hidden="true"
-        />
+        >
+          <path :d="cadFillPath" fill="#f4f4f5" />
+          <path
+            d="M 2 26 L 2 2 L 26 2"
+            fill="none"
+            stroke="#d4d4d8"
+            stroke-width="1"
+            stroke-dasharray="2 2"
+          />
+          <path
+            data-testid="radius-cad-arc"
+            :d="cadArcPath"
+            fill="none"
+            stroke="#18181b"
+            stroke-width="2"
+            stroke-linecap="square"
+          />
+        </svg>
         <span
-          class="w-12 text-right font-mono text-[13px] font-semibold text-zinc-900 tabular-nums"
+          class="w-11 text-right font-mono text-[13px] font-semibold text-zinc-900 tabular-nums"
         >
           {{ props.modelValue }}{{ props.unit }}
         </span>
@@ -71,6 +103,7 @@ function handleInput(event: Event): void {
     />
     <div class="flex justify-between font-mono text-xs leading-none text-zinc-500 tabular-nums">
       <span>{{ props.min }}{{ props.unit }}</span>
+      <span class="text-zinc-400">1:1 轉角弧度</span>
       <span>{{ props.max }}{{ props.unit }}</span>
     </div>
   </div>

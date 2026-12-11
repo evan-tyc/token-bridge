@@ -41,24 +41,37 @@ const emit = defineEmits<{
         type="button"
         :data-testid="`preset-swatch-${preset.id}`"
         :aria-pressed="props.activePresetId === preset.id"
-        class="inline-flex min-h-10 cursor-pointer items-center justify-center gap-2 border px-2 py-2 text-xs font-medium transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-zinc-900"
+        :aria-label="`${preset.label} 起手色票`"
+        class="group relative flex min-h-11 cursor-pointer flex-col overflow-hidden border text-left transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-zinc-900"
         :class="
           props.activePresetId === preset.id
-            ? 'border-zinc-900 bg-zinc-900 text-white'
-            : 'border-zinc-300 bg-white text-zinc-900 hover:border-zinc-900 hover:bg-zinc-50'
+            ? 'border-zinc-900 bg-zinc-50 ring-1 ring-zinc-900 ring-inset'
+            : 'border-zinc-300 bg-white hover:border-zinc-900 hover:bg-zinc-50/70'
         "
         @click="emit('select', preset.id)"
       >
+        <span class="flex flex-1 items-center gap-2 px-2.5 pt-2 pb-1.5">
+          <span
+            data-testid="preset-code-badge"
+            class="inline-flex h-5 w-5 shrink-0 items-center justify-center font-mono text-xs font-bold transition-colors"
+            :class="
+              props.activePresetId === preset.id
+                ? 'bg-zinc-900 text-white'
+                : 'bg-zinc-100 text-zinc-500'
+            "
+          >
+            {{ preset.code }}
+          </span>
+          <span class="truncate text-[13px] font-semibold text-zinc-900">{{ preset.name }}</span>
+        </span>
         <span
-          class="inline-flex h-3.5 w-6 shrink-0 overflow-hidden border"
-          :class="props.activePresetId === preset.id ? 'border-white/70' : 'border-zinc-400'"
+          class="grid w-full grid-cols-10 transition-all motion-reduce:transition-none"
+          :class="props.activePresetId === preset.id ? 'h-1.5' : 'h-1 group-hover:h-1.5'"
           aria-hidden="true"
         >
-          <span class="h-full flex-1" :style="{ backgroundColor: preset.colors.background }" />
-          <span class="h-full flex-1" :style="{ backgroundColor: preset.colors.primary }" />
-          <span class="h-full flex-1" :style="{ backgroundColor: preset.colors.secondary }" />
+          <span class="col-span-7" :style="{ backgroundColor: preset.colors.primary }" />
+          <span class="col-span-3" :style="{ backgroundColor: preset.colors.secondary }" />
         </span>
-        <span class="truncate font-mono text-xs tracking-tight">{{ preset.label }}</span>
       </button>
     </div>
   </section>
