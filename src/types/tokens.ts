@@ -87,6 +87,17 @@ export interface DualBackgroundFixOutcome {
 
 export type WcagFixOutcome = WcagPairFixOutcome | DualBackgroundFixOutcome;
 
+export interface TokenHistoryEntry {
+  snapshot: DesignTokenConfig;
+  label: string;
+  coalesceKey?: string;
+  timestamp: number;
+}
+
+export interface TokenHistoryStepOutcome {
+  label: string;
+}
+
 export interface ThemeProposal {
   id: string;
   roomId: string;

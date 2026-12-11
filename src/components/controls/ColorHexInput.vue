@@ -45,6 +45,8 @@ function showInvalidNotice(): void {
 watch(
   () => props.modelValue,
   (nextValue) => {
+    clearInvalidTimer();
+    invalidNotice.value = null;
     if (!isFocused.value) {
       draft.value = nextValue;
     }

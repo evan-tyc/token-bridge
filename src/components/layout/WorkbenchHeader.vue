@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { Code2, RotateCcw } from 'lucide-vue-next';
+import { Code2, RotateCcw, RotateCw } from 'lucide-vue-next';
 import { computed } from 'vue';
 
 const props = withDefaults(
@@ -8,6 +8,9 @@ const props = withDefaults(
     wcagTotalCount?: number;
     wcagFailCount?: number;
     canUndo?: boolean;
+    canRedo?: boolean;
+    undoLabel?: string | null;
+    redoLabel?: string | null;
     canReset?: boolean;
   }>(),
   {
@@ -15,6 +18,9 @@ const props = withDefaults(
     wcagTotalCount: 5,
     wcagFailCount: 0,
     canUndo: false,
+    canRedo: false,
+    undoLabel: null,
+    redoLabel: null,
     canReset: false,
   },
 );
@@ -22,6 +28,7 @@ const props = withDefaults(
 const emit = defineEmits<{
   'open-export': [];
   undo: [];
+  redo: [];
   reset: [];
   'focus-wcag': [];
 }>();
@@ -30,6 +37,22 @@ const wcagStatusLabel = computed(() =>
   props.wcagFailCount > 0
     ? `${props.wcagFailCount} 項未通過`
     : `${props.wcagPassCount}/${props.wcagTotalCount} 通過`,
+);
+
+const undoTitle = computed(() =>
+  props.canUndo && props.undoLabel ? `復原：${props.undoLabel} (Ctrl+Z)` : '目前無可復原步驟',
+);
+
+const undoAriaLabel = computed(() =>
+  props.canUndo && props.undoLabel ? `復原：${props.undoLabel}` : '復原',
+);
+
+const redoTitle = computed(() =>
+  props.canRedo && props.redoLabel ? `重做：${props.redoLabel} (Ctrl+Shift+Z)` : '目前無可重做步驟',
+);
+
+const redoAriaLabel = computed(() =>
+  props.canRedo && props.redoLabel ? `重做：${props.redoLabel}` : '重做',
 );
 </script>
 
@@ -48,11 +71,11 @@ const wcagStatusLabel = computed(() =>
         <h1 class="truncate text-sm font-semibold tracking-tight text-zinc-900">
           TokenBridge<span class="hidden sm:inline"> 設計對齊工作台</span>
         </h1>
-        <span class="shrink-0 font-mono text-xs text-zinc-500">v0.4</span>
+        <span class="hidden shrink-0 font-mono text-xs text-zinc-500 sm:inline">v0.4</span>
       </div>
     </div>
 
-    <div class="flex shrink-0 items-center gap-2">
+    <div class="flex shrink-0 items-center gap-1.5 sm:gap-2">
       <button
         type="button"
         data-testid="header-wcag-badge"
@@ -65,22 +88,47 @@ const wcagStatusLabel = computed(() =>
         <span>{{ wcagStatusLabel }}</span>
       </button>
 
-      <button
-        type="button"
-        data-testid="header-undo-btn"
-        :disabled="!props.canUndo"
-        title="復原上一步 (Ctrl+Z)"
-        class="hidden items-center gap-1.5 border px-2.5 py-1.5 text-xs font-medium transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-zinc-900 sm:inline-flex"
-        :class="
-          props.canUndo
-            ? 'cursor-pointer border-zinc-900 bg-white text-zinc-900 hover:bg-zinc-100'
-            : 'cursor-not-allowed border-zinc-300 bg-zinc-50 text-zinc-400'
-        "
-        @click="emit('undo')"
+      <div
+        class="inline-flex shrink-0 border bg-white"
+        :class="props.canUndo || props.canRedo ? 'border-zinc-900' : 'border-zinc-300'"
       >
-        <RotateCcw class="h-3.5 w-3.5" aria-hidden="true" />
-        <span>復原</span>
-      </button>
+        <button
+          type="button"
+          data-testid="header-undo-btn"
+          :disabled="!props.canUndo"
+          :title="undoTitle"
+          :aria-label="undoAriaLabel"
+          class="inline-flex h-8 w-8 items-center justify-center gap-1 text-xs font-medium transition-colors focus-visible:outline-2 focus-visible:outline-offset-[-2px] focus-visible:outline-zinc-900 sm:h-auto sm:w-auto sm:px-2.5 sm:py-1.5"
+          :class="
+            props.canUndo
+              ? 'cursor-pointer bg-white text-zinc-900 hover:bg-zinc-100'
+              : 'cursor-not-allowed bg-zinc-50 text-zinc-400'
+          "
+          @click="emit('undo')"
+        >
+          <RotateCcw class="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
+          <span class="hidden sm:inline">復原</span>
+        </button>
+
+        <button
+          type="button"
+          data-testid="header-redo-btn"
+          :disabled="!props.canRedo"
+          :title="redoTitle"
+          :aria-label="redoAriaLabel"
+          class="inline-flex h-8 w-8 items-center justify-center gap-1 border-l text-xs font-medium transition-colors focus-visible:outline-2 focus-visible:outline-offset-[-2px] focus-visible:outline-zinc-900 sm:h-auto sm:w-auto sm:px-2.5 sm:py-1.5"
+          :class="[
+            props.canUndo || props.canRedo ? 'border-zinc-900' : 'border-zinc-300',
+            props.canRedo
+              ? 'cursor-pointer bg-white text-zinc-900 hover:bg-zinc-100'
+              : 'cursor-not-allowed bg-zinc-50 text-zinc-400',
+          ]"
+          @click="emit('redo')"
+        >
+          <RotateCw class="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
+          <span class="hidden sm:inline">重做</span>
+        </button>
+      </div>
 
       <button
         type="button"
@@ -100,11 +148,11 @@ const wcagStatusLabel = computed(() =>
 
       <button
         type="button"
-        class="inline-flex shrink-0 cursor-pointer items-center gap-1.5 bg-zinc-900 px-3 py-1.5 text-xs font-medium text-white transition-colors hover:bg-zinc-800 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-zinc-900 sm:gap-2 sm:px-3.5 sm:py-2 sm:text-[13px]"
+        class="inline-flex shrink-0 cursor-pointer items-center gap-1.5 bg-zinc-900 px-2.5 py-1.5 text-xs font-medium text-white transition-colors hover:bg-zinc-800 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-zinc-900 sm:gap-2 sm:px-3.5 sm:py-2 sm:text-[13px]"
         @click="emit('open-export')"
       >
-        <Code2 class="h-4 w-4" aria-hidden="true" />
-        <span>匯出程式碼</span>
+        <Code2 class="h-4 w-4 shrink-0" aria-hidden="true" />
+        <span>匯出<span class="hidden min-[360px]:inline">程式碼</span></span>
       </button>
     </div>
   </header>

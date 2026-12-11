@@ -6,6 +6,7 @@ import {
   FONT_SIZE_RANGE,
   ON_PRIMARY_HEX,
   RADIUS_RANGE,
+  TOKEN_COLOR_FIELDS,
   TOKEN_PRESETS,
   WCAG_PAIR_TARGET_MAP,
 } from '@/constants/tokens';
@@ -16,6 +17,8 @@ import type {
   DualBackgroundFixOutcome,
   DualBackgroundPolarity,
   TokenColorKey,
+  TokenHistoryEntry,
+  TokenHistoryStepOutcome,
   TokenPreset,
   TokenPresetId,
   WcagPairFixOutcome,
@@ -65,10 +68,19 @@ function formatDualBackgroundToastMessage(option: DualBackgroundFixOption): stri
   return `已${polarityLabel}：更新${bgLabel}與${changedPrimary ? '主文字' : '次文字'}`;
 }
 
+const MAX_HISTORY_STEPS = 30;
+const COALESCE_WINDOW_MS = 600;
+
+const COLOR_LABEL_MAP = Object.fromEntries(
+  TOKEN_COLOR_FIELDS.map((field) => [field.key, field.label]),
+) as Record<TokenColorKey, string>;
+
 /** TokenBridge 設計 Token 核心狀態管理 */
 export const useTokenStore = defineStore('tokens', () => {
   const tokens = ref<DesignTokenConfig>(createDefaultTokens());
-  const previousSnapshot = ref<DesignTokenConfig | null>(null);
+  const undoStack = ref<TokenHistoryEntry[]>([]);
+  const redoStack = ref<TokenHistoryEntry[]>([]);
+  const historyRevision = ref(0);
 
   const onPrimaryHex = computed(() => resolveOnPrimaryHex(tokens.value.primaryTextMode));
   const previewCssVars = computed(() => toPreviewCssVars(tokens.value));
@@ -81,7 +93,13 @@ export const useTokenStore = defineStore('tokens', () => {
   );
   const wcagPassCount = computed(() => wcagResults.value.filter((item) => item.passAA).length);
   const wcagFailCount = computed(() => wcagResults.value.length - wcagPassCount.value);
-  const canUndo = computed(() => previousSnapshot.value !== null);
+  const canUndo = computed(() => undoStack.value.length > 0);
+  const canRedo = computed(() => redoStack.value.length > 0);
+  const nextUndoLabel = computed<string | null>(() => undoStack.value.at(-1)?.label ?? null);
+  const nextRedoLabel = computed<string | null>(() => redoStack.value.at(-1)?.label ?? null);
+  const previousSnapshot = computed<DesignTokenConfig | null>(
+    () => undoStack.value.at(-1)?.snapshot ?? null,
+  );
   const isDefaultTokens = computed(() => areTokensEqual(tokens.value, createDefaultTokens()));
 
   const activePresetId = computed<TokenPresetId | null>(() => {
@@ -95,6 +113,49 @@ export const useTokenStore = defineStore('tokens', () => {
     return matched ? matched.id : null;
   });
 
+  function commitTokens(
+    next: DesignTokenConfig,
+    label: string,
+    options?: { coalesceKey?: string },
+  ): boolean {
+    const sanitized = sanitizeTokenConfig(next);
+    if (!sanitized || areTokensEqual(tokens.value, sanitized)) {
+      return false;
+    }
+
+    const now = Date.now();
+    const top = undoStack.value.at(-1);
+
+    if (
+      options?.coalesceKey &&
+      top &&
+      top.coalesceKey === options.coalesceKey &&
+      now - top.timestamp <= COALESCE_WINDOW_MS
+    ) {
+      if (areTokensEqual(sanitized, top.snapshot)) {
+        undoStack.value.pop();
+      } else {
+        top.timestamp = now;
+        top.label = label;
+      }
+    } else {
+      undoStack.value.push({
+        snapshot: cloneTokens(tokens.value),
+        label,
+        coalesceKey: options?.coalesceKey,
+        timestamp: now,
+      });
+      if (undoStack.value.length > MAX_HISTORY_STEPS) {
+        undoStack.value.shift();
+      }
+    }
+
+    redoStack.value = [];
+    tokens.value = sanitized;
+    historyRevision.value += 1;
+    return true;
+  }
+
   function setColor(key: TokenColorKey, rawHex: string): boolean {
     const normalized = normalizeHexColor(rawHex);
     if (!normalized) {
@@ -103,9 +164,9 @@ export const useTokenStore = defineStore('tokens', () => {
     if (tokens.value.colors[key] === normalized) {
       return true;
     }
-    tokens.value.colors[key] = normalized;
-    previousSnapshot.value = null;
-    return true;
+    const next = cloneTokens(tokens.value);
+    next.colors[key] = normalized;
+    return commitTokens(next, `調整${COLOR_LABEL_MAP[key]}`, { coalesceKey: `color:${key}` });
   }
 
   function setRadiusPx(value: number): void {
@@ -113,8 +174,9 @@ export const useTokenStore = defineStore('tokens', () => {
     if (clamped === null || clamped === tokens.value.radiusPx) {
       return;
     }
-    tokens.value.radiusPx = clamped;
-    previousSnapshot.value = null;
+    const next = cloneTokens(tokens.value);
+    next.radiusPx = clamped;
+    commitTokens(next, '調整元件圓角', { coalesceKey: 'radius' });
   }
 
   function setFontSizeBasePx(value: number): void {
@@ -122,18 +184,13 @@ export const useTokenStore = defineStore('tokens', () => {
     if (clamped === null || clamped === tokens.value.fontSizeBasePx) {
       return;
     }
-    tokens.value.fontSizeBasePx = clamped;
-    previousSnapshot.value = null;
+    const next = cloneTokens(tokens.value);
+    next.fontSizeBasePx = clamped;
+    commitTokens(next, '調整基準字級', { coalesceKey: 'fontSize' });
   }
 
-  function applyTokensSnapshot(next: DesignTokenConfig): boolean {
-    const sanitized = sanitizeTokenConfig(next);
-    if (!sanitized || areTokensEqual(tokens.value, sanitized)) {
-      return false;
-    }
-    previousSnapshot.value = cloneTokens(tokens.value);
-    tokens.value = sanitized;
-    return true;
+  function applyTokensSnapshot(next: DesignTokenConfig, label = '套用樣式快照'): boolean {
+    return commitTokens(next, label);
   }
 
   function applyPreset(presetId: TokenPresetId): TokenPreset | null {
@@ -147,7 +204,7 @@ export const useTokenStore = defineStore('tokens', () => {
       radiusPx: preset.radiusPx,
       fontSizeBasePx: tokens.value.fontSizeBasePx,
     };
-    const applied = applyTokensSnapshot(next);
+    const applied = commitTokens(next, `套用「${preset.label}」`);
     return applied ? preset : null;
   }
 
@@ -159,7 +216,7 @@ export const useTokenStore = defineStore('tokens', () => {
     const target = WCAG_PAIR_TARGET_MAP[pairId];
     const next = cloneTokens(tokens.value);
     next.colors[target.key] = result.suggestedFixHex;
-    if (!applyTokensSnapshot(next)) {
+    if (!commitTokens(next, `WCAG 修正${target.label}`)) {
       return null;
     }
     return {
@@ -176,15 +233,16 @@ export const useTokenStore = defineStore('tokens', () => {
       return null;
     }
     const mode = result.suggestedPrimaryTextMode;
+    const actionLabel = mode === 'dark' ? '按鈕改為深字' : '按鈕改為白字';
     const next = cloneTokens(tokens.value);
     next.primaryTextMode = mode;
-    if (!applyTokensSnapshot(next)) {
+    if (!commitTokens(next, actionLabel)) {
       return null;
     }
     return {
       pairId: 'onPrimaryOnPrimary',
       kind: 'primaryTextMode',
-      message: `已將按鈕改為${mode === 'dark' ? '深字' : '白字'}（${ON_PRIMARY_HEX[mode]}）`,
+      message: `已將${actionLabel}（${ON_PRIMARY_HEX[mode]}）`,
     };
   }
 
@@ -204,7 +262,8 @@ export const useTokenStore = defineStore('tokens', () => {
       ...next.colors,
       ...option.patch,
     };
-    if (!applyTokensSnapshot(next)) {
+    const actionLabel = polarity === 'light' ? '統一淺底修正' : '統一深底修正';
+    if (!commitTokens(next, actionLabel)) {
       return null;
     }
     return {
@@ -215,31 +274,74 @@ export const useTokenStore = defineStore('tokens', () => {
     };
   }
 
-  function undoLastApply(): boolean {
-    if (previousSnapshot.value === null) {
-      return false;
+  function undo(): TokenHistoryStepOutcome | null {
+    const entry = undoStack.value.pop();
+    if (!entry) {
+      return null;
     }
-    tokens.value = cloneTokens(previousSnapshot.value);
-    previousSnapshot.value = null;
-    return true;
+    redoStack.value.push({
+      snapshot: cloneTokens(tokens.value),
+      label: entry.label,
+      timestamp: 0,
+    });
+    if (redoStack.value.length > MAX_HISTORY_STEPS) {
+      redoStack.value.shift();
+    }
+    const nextTop = undoStack.value.at(-1);
+    if (nextTop) {
+      nextTop.coalesceKey = undefined;
+    }
+    tokens.value = cloneTokens(entry.snapshot);
+    historyRevision.value += 1;
+    return { label: entry.label };
+  }
+
+  function redo(): TokenHistoryStepOutcome | null {
+    const entry = redoStack.value.pop();
+    if (!entry) {
+      return null;
+    }
+    undoStack.value.push({
+      snapshot: cloneTokens(tokens.value),
+      label: entry.label,
+      coalesceKey: undefined,
+      timestamp: 0,
+    });
+    if (undoStack.value.length > MAX_HISTORY_STEPS) {
+      undoStack.value.shift();
+    }
+    tokens.value = cloneTokens(entry.snapshot);
+    historyRevision.value += 1;
+    return { label: entry.label };
+  }
+
+  function undoLastApply(): boolean {
+    return undo() !== null;
+  }
+
+  function clearHistory(): void {
+    undoStack.value = [];
+    redoStack.value = [];
   }
 
   function clearUndoSnapshot(): void {
-    previousSnapshot.value = null;
+    clearHistory();
   }
 
   function resetToDefault(): void {
     tokens.value = createDefaultTokens();
-    previousSnapshot.value = null;
+    clearHistory();
+    historyRevision.value += 1;
   }
 
   function applyResetToDefault(): boolean {
-    return applyTokensSnapshot(createDefaultTokens());
+    return commitTokens(createDefaultTokens(), '重設預設值');
   }
 
   return {
     tokens,
     previousSnapshot,
+    historyRevision,
     onPrimaryHex,
     previewCssVars,
     previewSurfaceSemanticVars,
@@ -248,6 +350,9 @@ export const useTokenStore = defineStore('tokens', () => {
     wcagPassCount,
     wcagFailCount,
     canUndo,
+    canRedo,
+    nextUndoLabel,
+    nextRedoLabel,
     isDefaultTokens,
     activePresetId,
     setColor,
@@ -258,7 +363,10 @@ export const useTokenStore = defineStore('tokens', () => {
     applyWcagColorFix,
     applyPrimaryTextModeFix,
     applyDualBackgroundFix,
+    undo,
+    redo,
     undoLastApply,
+    clearHistory,
     clearUndoSnapshot,
     resetToDefault,
     applyResetToDefault,

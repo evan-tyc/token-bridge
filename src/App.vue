@@ -17,6 +17,7 @@ interface ToastState {
   message: string;
   actionLabel?: string;
   dismissible?: boolean;
+  boundRevision?: number;
   onAction?: () => void;
 }
 
@@ -64,21 +65,19 @@ function showToast(
     persistent?: boolean;
     dismissible?: boolean;
     durationMs?: number;
+    boundRevision?: number;
   },
 ): void {
   const nextKind: ToastKind = options?.kind ?? 'notice';
-  const wasUndoToast = toastState.value?.kind === 'undo';
   clearToastTimer();
   toastState.value = {
     kind: nextKind,
     message,
     actionLabel: options?.actionLabel,
     dismissible: options?.dismissible,
+    boundRevision: options?.boundRevision,
     onAction: options?.onAction,
   };
-  if (nextKind === 'notice' && wasUndoToast) {
-    tokenStore.clearUndoSnapshot();
-  }
   if (options?.persistent) {
     return;
   }
@@ -90,12 +89,8 @@ function showToast(
 }
 
 function dismissToast(): void {
-  const wasUndoToast = toastState.value?.kind === 'undo';
   clearToastTimer();
   toastState.value = null;
-  if (wasUndoToast) {
-    tokenStore.clearUndoSnapshot();
-  }
 }
 
 function handleToastAction(): void {
@@ -114,20 +109,19 @@ function showUndoToast(message: string): void {
   showToast(message, {
     kind: 'undo',
     actionLabel: '復原',
-    persistent: true,
     dismissible: true,
+    durationMs: 4000,
+    boundRevision: tokenStore.historyRevision,
     onAction: () => {
-      if (tokenStore.undoLastApply()) {
-        showToast('已復原先前草稿');
-      }
+      handleUndo();
     },
   });
 }
 
 watch(
-  () => tokenStore.canUndo,
-  (canUndo) => {
-    if (!canUndo && toastState.value?.kind === 'undo') {
+  () => tokenStore.historyRevision,
+  (revision) => {
+    if (toastState.value?.kind === 'undo' && toastState.value.boundRevision !== revision) {
       clearToastTimer();
       toastState.value = null;
     }
@@ -155,8 +149,16 @@ function flashChangedColorKeys(keys: readonly TokenColorKey[] | undefined): void
 }
 
 function handleUndo(): void {
-  if (tokenStore.undoLastApply()) {
-    showToast('已復原先前草稿');
+  const undone = tokenStore.undo();
+  if (undone) {
+    showToast(`已復原：${undone.label}`);
+  }
+}
+
+function handleRedo(): void {
+  const redone = tokenStore.redo();
+  if (redone) {
+    showToast(`已重做：${redone.label}`);
   }
 }
 
@@ -173,28 +175,57 @@ function handleFocusWcag(): void {
   });
 }
 
-function isEditableElement(el: EventTarget | null): boolean {
+const TEXT_INPUT_TYPES = new Set([
+  '',
+  'text',
+  'email',
+  'search',
+  'password',
+  'url',
+  'tel',
+  'number',
+]);
+
+function isTextInputElement(el: EventTarget | null): boolean {
   if (!(el instanceof HTMLElement)) {
     return false;
   }
-  const tag = el.tagName;
-  return tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT' || el.isContentEditable;
+  if (el.isContentEditable || el.tagName === 'TEXTAREA') {
+    return true;
+  }
+  if (el instanceof HTMLInputElement) {
+    return TEXT_INPUT_TYPES.has(el.type.toLowerCase());
+  }
+  return false;
 }
 
-function handleGlobalUndoKeydown(event: KeyboardEvent): void {
+function handleGlobalHistoryKeydown(event: KeyboardEvent): void {
   if (
     isExportOpen.value ||
     event.altKey ||
-    event.shiftKey ||
     !(event.ctrlKey || event.metaKey) ||
-    event.key.toLowerCase() !== 'z' ||
-    isEditableElement(event.target) ||
-    !tokenStore.canUndo
+    isTextInputElement(event.target)
   ) {
     return;
   }
-  event.preventDefault();
-  handleUndo();
+
+  const key = event.key.toLowerCase();
+  if (key === 'z' && !event.shiftKey) {
+    if (!tokenStore.canUndo) {
+      return;
+    }
+    event.preventDefault();
+    handleUndo();
+    return;
+  }
+
+  const isRedoShortcut =
+    (key === 'z' && event.shiftKey) ||
+    (key === 'y' && event.ctrlKey && !event.metaKey && !event.shiftKey);
+  if (isRedoShortcut && tokenStore.canRedo) {
+    event.preventDefault();
+    handleRedo();
+  }
 }
 
 function handlePresetApplied(preset: TokenPreset): void {
@@ -230,14 +261,14 @@ onMounted(() => {
     desktopMediaQuery = window.matchMedia('(min-width: 1024px)');
     desktopMediaQuery.addEventListener('change', handleDesktopMediaChange);
   }
-  window.addEventListener('keydown', handleGlobalUndoKeydown);
+  window.addEventListener('keydown', handleGlobalHistoryKeydown);
 });
 
 onBeforeUnmount(() => {
   clearToastTimer();
   clearHighlightTimer();
   desktopMediaQuery?.removeEventListener('change', handleDesktopMediaChange);
-  window.removeEventListener('keydown', handleGlobalUndoKeydown);
+  window.removeEventListener('keydown', handleGlobalHistoryKeydown);
 });
 
 defineExpose({ showToast });
@@ -250,9 +281,13 @@ defineExpose({ showToast });
       :wcag-total-count="wcagTotalCount"
       :wcag-fail-count="tokenStore.wcagFailCount"
       :can-undo="tokenStore.canUndo"
+      :can-redo="tokenStore.canRedo"
+      :undo-label="tokenStore.nextUndoLabel"
+      :redo-label="tokenStore.nextRedoLabel"
       :can-reset="!tokenStore.isDefaultTokens"
       @open-export="isExportOpen = true"
       @undo="handleUndo"
+      @redo="handleRedo"
       @reset="handleReset"
       @focus-wcag="handleFocusWcag"
     />

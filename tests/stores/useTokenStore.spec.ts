@@ -1,5 +1,5 @@
 import { createPinia, setActivePinia } from 'pinia';
-import { beforeEach, describe, expect, it } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { ON_PRIMARY_HEX } from '@/constants/tokens';
 import { useTokenStore } from '@/stores/useTokenStore';
 import type { DesignTokenConfig } from '@/types/tokens';
@@ -7,6 +7,10 @@ import type { DesignTokenConfig } from '@/types/tokens';
 describe('useTokenStore', () => {
   beforeEach(() => {
     setActivePinia(createPinia());
+  });
+
+  afterEach(() => {
+    vi.useRealTimers();
   });
 
   it('initializes with default A · 群青 tokens', () => {
@@ -142,10 +146,12 @@ describe('useTokenStore', () => {
     expect(store.tokens.radiusPx).toBe(14);
     expect(store.tokens.fontSizeBasePx).toBe(17);
     expect(store.wcagFailCount).toBe(1);
-    expect(store.canUndo).toBe(false);
-    expect(store.undoLastApply()).toBe(false);
+    expect(store.canUndo).toBe(true);
+    expect(store.canRedo).toBe(true);
+    expect(store.nextRedoLabel).toBe('套用「C · 松綠」');
 
-    // applyTokensSnapshot ignores identical snapshot
+    // applyTokensSnapshot ignores identical snapshot without changing undo/redo stacks
+    const revisionBeforeNoop = store.historyRevision;
     const snapshot = {
       colors: { ...store.tokens.colors },
       primaryTextMode: store.tokens.primaryTextMode,
@@ -153,7 +159,8 @@ describe('useTokenStore', () => {
       fontSizeBasePx: store.tokens.fontSizeBasePx,
     };
     expect(store.applyTokensSnapshot(snapshot)).toBe(false);
-    expect(store.canUndo).toBe(false);
+    expect(store.historyRevision).toBe(revisionBeforeNoop);
+    expect(store.canRedo).toBe(true);
   });
 
   it('applies primaryTextMode fix and color fix for #FACC15 with Undo support', () => {
@@ -187,12 +194,13 @@ describe('useTokenStore', () => {
     expect(store.wcagFailCount).toBe(1);
   });
 
-  it('rejects primaryTextMode fix in mid-lightness dual-fail zone and keeps previousSnapshot intact', () => {
+  it('rejects primaryTextMode fix in mid-lightness dual-fail zone without mutating history', () => {
     const store = useTokenStore();
     store.setColor('primary', '#7A7A7A');
+    const revBeforeReject = store.historyRevision;
     expect(store.wcagResults[4]?.suggestedPrimaryTextMode).toBeUndefined();
     expect(store.applyPrimaryTextModeFix()).toBeNull();
-    expect(store.canUndo).toBe(false);
+    expect(store.historyRevision).toBe(revBeforeReject);
 
     const outcome = store.applyWcagColorFix('onPrimaryOnPrimary');
     expect(outcome?.kind).toBe('color');
@@ -237,40 +245,73 @@ describe('useTokenStore', () => {
     expect(store.wcagFailCount).toBe(0);
     expect(store.canUndo).toBe(true);
 
-    // Manual edits clear the pending undo snapshot, while unfixable fix stays a no-op
+    // Manual edits remain undoable, while unfixable fix stays a no-op
     store.setColor('background', '#0F172A');
-    expect(store.canUndo).toBe(false);
+    expect(store.canUndo).toBe(true);
     store.setColor('surface', '#FFFFFF');
     store.setColor('textPrimary', '#64748B');
+    const revBeforeUnfixable = store.historyRevision;
 
     expect(store.applyWcagColorFix('textPrimaryOnBackground')).toBeNull();
-    expect(store.canUndo).toBe(false);
+    expect(store.historyRevision).toBe(revBeforeUnfixable);
   });
 
-  it('clears undo snapshot only on actual manual token changes and supports clearUndoSnapshot', () => {
+  it('records manual edits in 30-step undo/redo stack, coalesces rapid drags, cancels return-to-origin, and breaks chain after undo', () => {
+    vi.useFakeTimers();
+    vi.setSystemTime(new Date('2026-12-12T00:00:00Z'));
     const store = useTokenStore();
-    store.applyPreset('terracotta');
-    expect(store.canUndo).toBe(true);
 
-    // No-op writes (same value on blur/re-emit) keep undo available
-    store.setColor('primary', '#C2410C');
-    store.setRadiusPx(12);
-    store.setFontSizeBasePx(16);
-    expect(store.canUndo).toBe(true);
-
-    // Actual manual change clears undo snapshot
+    // 1. Rapid radius edits within 600ms sliding window coalesce into 1 step
+    store.setRadiusPx(10);
+    vi.advanceTimersByTime(300);
     store.setRadiusPx(14);
+    vi.advanceTimersByTime(300);
+    store.setRadiusPx(18);
+    expect(store.nextUndoLabel).toBe('調整元件圓角');
+    expect(store.undo()?.label).toBe('調整元件圓角');
+    expect(store.tokens.radiusPx).toBe(6);
+    expect(store.canUndo).toBe(false);
+    expect(store.canRedo).toBe(true);
+    expect(store.nextRedoLabel).toBe('調整元件圓角');
+
+    // Redo restores 18px, and editing radius immediately after does NOT coalesce into previous step
+    expect(store.redo()?.label).toBe('調整元件圓角');
+    expect(store.tokens.radiusPx).toBe(18);
+    store.setRadiusPx(20);
+    expect(store.undo()?.label).toBe('調整元件圓角');
+    expect(store.tokens.radiusPx).toBe(18);
+    expect(store.undo()?.label).toBe('調整元件圓角');
+    expect(store.tokens.radiusPx).toBe(6);
+
+    // 2. Dragging back to origin within coalesce window cancels the empty step
+    store.setRadiusPx(12);
+    vi.advanceTimersByTime(200);
+    store.setRadiusPx(6);
     expect(store.canUndo).toBe(false);
 
-    store.applyPreset('pine');
-    expect(store.canUndo).toBe(true);
+    // 3. New edit clears redo stack, and > 600ms creates distinct steps
+    store.setColor('primary', '#C2410C');
+    vi.advanceTimersByTime(700);
+    store.setColor('primary', '#15803D');
+    expect(store.undo()?.label).toBe('調整主色');
+    expect(store.tokens.colors.primary).toBe('#C2410C');
+    expect(store.canRedo).toBe(true);
+
+    // Branching new edit clears redo stack
     store.setFontSizeBasePx(18);
-    expect(store.canUndo).toBe(false);
+    expect(store.canRedo).toBe(false);
 
-    store.applyPreset('ultramarine');
-    expect(store.canUndo).toBe(true);
-    store.clearUndoSnapshot();
-    expect(store.canUndo).toBe(false);
+    // 4. Cap at 30 steps
+    store.clearHistory();
+    for (let i = 0; i < 35; i += 1) {
+      vi.advanceTimersByTime(700);
+      store.setRadiusPx(i % 2 === 0 ? 8 : 12);
+    }
+    let undoCount = 0;
+    while (store.undo() !== null) {
+      undoCount += 1;
+    }
+    expect(undoCount).toBe(30);
   });
 
   it('sanitizes applyTokensSnapshot inputs, skips normalized no-ops, and rejects corrupt payloads safely', () => {
@@ -353,11 +394,11 @@ describe('useTokenStore', () => {
     expect(store.wcagPassCount).toBe(5);
     expect(store.canUndo).toBe(true);
 
-    // Undo restores #0001F7 and conflict state in one step
+    // Undo restores #0001F7 and conflict state in one step while keeping earlier edit in history
     expect(store.undoLastApply()).toBe(true);
     expect(store.tokens.colors.background).toBe('#0001F7');
     expect(store.dualBackgroundConflict).not.toBeNull();
-    expect(store.canUndo).toBe(false);
+    expect(store.canUndo).toBe(true);
 
     // 2. Apply multi-color dark option -> updates surface + textPrimary + textMuted atomically
     const darkOutcome = store.applyDualBackgroundFix('dark');
@@ -378,6 +419,6 @@ describe('useTokenStore', () => {
     expect(store.tokens.colors.textMuted).toBe('#475569');
     expect(store.dualBackgroundConflict).not.toBeNull();
     expect(store.wcagFailCount).toBe(2);
-    expect(store.canUndo).toBe(false);
+    expect(store.canUndo).toBe(true);
   });
 });

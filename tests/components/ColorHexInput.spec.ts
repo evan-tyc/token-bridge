@@ -109,5 +109,13 @@ describe('ColorHexInput', () => {
     expect((textInput.element as HTMLInputElement).value).toBe('#1D4ED8');
     expect(wrapper.find('[data-testid="hex-invalid-notice"]').exists()).toBe(false);
     expect(wrapper.emitted('update:modelValue')).toBeUndefined();
+
+    // External modelValue update (e.g., header undo) clears lingering invalid notice
+    await textInput.trigger('focus');
+    await textInput.setValue('zzz');
+    await textInput.trigger('blur');
+    expect(wrapper.find('[data-testid="hex-invalid-notice"]').exists()).toBe(true);
+    await wrapper.setProps({ modelValue: '#C2410C' });
+    expect(wrapper.find('[data-testid="hex-invalid-notice"]').exists()).toBe(false);
   });
 });

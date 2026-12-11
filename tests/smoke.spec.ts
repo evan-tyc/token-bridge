@@ -71,7 +71,8 @@ describe('App', () => {
     expect(frame.attributes('style')).toContain('--preview-primary: #C2410C');
 
     await undoBtn.trigger('click');
-    expect(wrapper.get('[role="status"]').text()).toContain('已復原先前草稿');
+    expect(wrapper.get('[role="status"]').text()).toContain('已復原');
+    expect(wrapper.get('[role="status"]').text()).toContain('B · 赤陶');
     expect(frame.attributes('style')).toContain('--preview-primary: #1D4ED8');
   });
 
@@ -200,62 +201,46 @@ describe('App', () => {
     expect(wrapper.get('[data-testid="wcag-summary"]').text()).toBe('3/5 通過');
   });
 
-  it('keeps Undo toast persistent across drawer close and auto-clears only on dismiss or manual edit', async () => {
+  it('auto-dismisses undo toast after 4s without clearing history, and closes stale undo toast on subsequent edits', async () => {
     vi.useFakeTimers();
+    const pinia = createPinia();
     const wrapper = mount(App, {
       global: {
-        plugins: [createPinia()],
+        plugins: [pinia],
       },
     });
+    const tokenStore = useTokenStore(pinia);
 
-    // Open mobile drawer, trigger #FACC15 fix, and close drawer -> Undo toast persists
-    await wrapper.get('[data-testid="mobile-drawer-trigger"]').trigger('click');
-    await wrapper.vm.$nextTick();
-    await wrapper.get('#mobile-drawer-token-color-primary-hex').setValue('#FACC15');
-    await wrapper.vm.$nextTick();
-
-    await wrapper
-      .get('[data-testid="mobile-control-drawer"] [data-testid="wcag-fix-primary-mode-btn"]')
-      .trigger('click');
-    await wrapper.vm.$nextTick();
-
-    await wrapper.get('[data-testid="drawer-close-button"]').trigger('click');
-    await wrapper.vm.$nextTick();
-
-    vi.advanceTimersByTime(10_000);
+    // 1. Apply preset -> Undo toast auto-dismisses at 4s, but history stays intact
+    await wrapper.get('[data-testid="preset-swatch-terracotta"]').trigger('click');
     await wrapper.vm.$nextTick();
     expect(wrapper.find('[role="status"]').exists()).toBe(true);
     expect(wrapper.find('[data-testid="toast-dismiss-button"]').exists()).toBe(true);
 
-    // Clicking × dismisses toast and clears undo
-    await wrapper.get('[data-testid="toast-dismiss-button"]').trigger('click');
+    vi.advanceTimersByTime(4_100);
     await wrapper.vm.$nextTick();
     expect(wrapper.find('[role="status"]').exists()).toBe(false);
+    expect(tokenStore.canUndo).toBe(true);
 
-    // Apply preset -> Undo toast persists, then manual token edit auto-dismisses it
-    await wrapper.get('[data-testid="preset-swatch-terracotta"]').trigger('click');
+    // 2. Manual edit auto-dismisses stale undo toast while pushing new history entry
+    await wrapper.get('[data-testid="preset-swatch-pine"]').trigger('click');
     await wrapper.vm.$nextTick();
     expect(wrapper.find('[role="status"]').exists()).toBe(true);
 
     await wrapper.get('[role="radio"][aria-label="18 px"]').trigger('click');
     await wrapper.vm.$nextTick();
     expect(wrapper.find('[role="status"]').exists()).toBe(false);
+    expect(tokenStore.canUndo).toBe(true);
+    expect(tokenStore.nextUndoLabel).toBe('調整基準字級');
 
-    // Pure notification ("已復原先前草稿") auto-dismisses after 2.4s without close button
-    await wrapper.get('[data-testid="preset-swatch-pine"]').trigger('click');
-    await wrapper.vm.$nextTick();
-    await wrapper.get('[data-testid="toast-action-button"]').trigger('click');
-    await wrapper.vm.$nextTick();
-
-    expect(wrapper.get('[role="status"]').text()).toContain('已復原先前草稿');
-    expect(wrapper.find('[data-testid="toast-dismiss-button"]').exists()).toBe(false);
-
-    vi.advanceTimersByTime(2_500);
-    await wrapper.vm.$nextTick();
-    expect(wrapper.find('[role="status"]').exists()).toBe(false);
+    // Undo twice restores pine (16px) then terracotta
+    await wrapper.get('[data-testid="header-undo-btn"]').trigger('click');
+    expect(tokenStore.tokens.fontSizeBasePx).toBe(16);
+    await wrapper.get('[data-testid="header-undo-btn"]').trigger('click');
+    expect(tokenStore.tokens.colors.primary).toBe('#C2410C');
   });
 
-  it('clears pending undo snapshot when export copy notice overwrites undo toast', async () => {
+  it('preserves undo/redo history when export copy notice or dismissible notice toast appears', async () => {
     vi.useFakeTimers();
     const writeText = vi.fn().mockResolvedValue(undefined);
     Object.defineProperty(navigator, 'clipboard', {
@@ -288,68 +273,59 @@ describe('App', () => {
     await wrapper.vm.$nextTick();
 
     expect(wrapper.get('[role="status"]').text()).toContain('已複製 :root CSS 變數 程式碼');
-    expect(tokenStore.canUndo).toBe(false);
+    expect(tokenStore.canUndo).toBe(true);
 
     vi.advanceTimersByTime(2_500);
     await wrapper.vm.$nextTick();
     expect(wrapper.find('[role="status"]').exists()).toBe(false);
-    expect(tokenStore.canUndo).toBe(false);
+    expect(tokenStore.canUndo).toBe(true);
+    expect(wrapper.get('[data-testid="header-undo-btn"]').attributes('disabled')).toBeUndefined();
   });
 
-  it('isolates dismissible notice toast from undo snapshot and manual token edits', async () => {
+  it('supports Ctrl+Z / Ctrl+Shift+Z / Ctrl+Y on slider focus while respecting text input focus', async () => {
     const pinia = createPinia();
     const wrapper = mount(App, {
+      attachTo: document.body,
       global: {
         plugins: [pinia],
       },
     });
     const tokenStore = useTokenStore(pinia);
 
-    await wrapper.get('[data-testid="preset-swatch-terracotta"]').trigger('click');
+    const radiusSlider = wrapper.get('#token-radius-px');
+    await radiusSlider.setValue('16');
     await wrapper.vm.$nextTick();
-    expect(tokenStore.canUndo).toBe(true);
+    expect(tokenStore.tokens.radiusPx).toBe(16);
 
-    // Simulate a dismissible notice toast (kind: 'notice') while undo snapshot exists
-    const appVm = wrapper.vm as unknown as {
-      showToast: (
-        message: string,
-        options?: {
-          kind?: 'undo' | 'notice';
-          dismissible?: boolean;
-          persistent?: boolean;
-        },
-      ) => void;
-    };
-    appVm.showToast('模擬可關閉通知', {
-      kind: 'notice',
-      dismissible: true,
-      persistent: true,
-    });
+    // Focus range slider -> Ctrl+Z triggers workbench undo
+    (radiusSlider.element as HTMLInputElement).focus();
+    window.dispatchEvent(new KeyboardEvent('keydown', { key: 'z', ctrlKey: true }));
     await wrapper.vm.$nextTick();
+    expect(tokenStore.tokens.radiusPx).toBe(6);
+    expect(tokenStore.canRedo).toBe(true);
 
-    // Note: showToast('notice') above cleared the previous undo toast's snapshot; re-establish a pending snapshot directly
-    tokenStore.applyPreset('pine');
-    expect(tokenStore.canUndo).toBe(true);
-
-    // Dismissing a notice toast must NOT clear the pending undo snapshot
-    await wrapper.get('[data-testid="toast-dismiss-button"]').trigger('click');
+    // Ctrl+Shift+Z triggers workbench redo
+    window.dispatchEvent(new KeyboardEvent('keydown', { key: 'z', ctrlKey: true, shiftKey: true }));
     await wrapper.vm.$nextTick();
-    expect(wrapper.find('[role="status"]').exists()).toBe(false);
-    expect(tokenStore.canUndo).toBe(true);
+    expect(tokenStore.tokens.radiusPx).toBe(16);
 
-    // Re-show dismissible notice toast, then perform a manual edit -> notice toast must stay open
-    appVm.showToast('模擬可關閉通知', {
-      kind: 'notice',
-      dismissible: true,
-      persistent: true,
-    });
+    // Undo then redo via Ctrl+Y
+    window.dispatchEvent(new KeyboardEvent('keydown', { key: 'z', ctrlKey: true }));
     await wrapper.vm.$nextTick();
+    expect(tokenStore.tokens.radiusPx).toBe(6);
+    window.dispatchEvent(new KeyboardEvent('keydown', { key: 'y', ctrlKey: true }));
+    await wrapper.vm.$nextTick();
+    expect(tokenStore.tokens.radiusPx).toBe(16);
 
-    await wrapper.get('[role="radio"][aria-label="18 px"]').trigger('click');
+    // Focus text hex input -> Ctrl+Z must be ignored so browser native text undo works
+    const hexInput = wrapper.get('#token-color-primary-hex').element as HTMLInputElement;
+    hexInput.focus();
+    hexInput.dispatchEvent(
+      new KeyboardEvent('keydown', { key: 'z', ctrlKey: true, bubbles: true }),
+    );
     await wrapper.vm.$nextTick();
-    expect(tokenStore.canUndo).toBe(false);
-    expect(wrapper.find('[role="status"]').exists()).toBe(true);
-    expect(wrapper.get('[role="status"]').text()).toContain('模擬可關閉通知');
+    expect(tokenStore.tokens.radiusPx).toBe(16);
+    wrapper.unmount();
   });
 
   it('keeps mobile drawer open when Escape closes ExportCodeModal on top of it', async () => {
