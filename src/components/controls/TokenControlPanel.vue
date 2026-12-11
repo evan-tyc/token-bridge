@@ -33,10 +33,12 @@ const props = withDefaults(
   defineProps<{
     idPrefix?: string;
     highlightedKeys?: readonly TokenColorKey[];
+    wcagAnchored?: boolean;
   }>(),
   {
     idPrefix: '',
     highlightedKeys: () => [],
+    wcagAnchored: false,
   },
 );
 
@@ -136,6 +138,7 @@ function handleApplyDualBgFix(polarity: DualBackgroundPolarity): void {
       :pass-count="tokenStore.wcagPassCount"
       :dual-background-conflict="tokenStore.dualBackgroundConflict"
       :id-prefix="props.idPrefix"
+      :anchored="props.wcagAnchored"
       step-number="02"
       @apply-color-fix="handleApplyColorFix"
       @apply-primary-text-mode="handleApplyPrimaryTextMode"

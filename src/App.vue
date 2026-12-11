@@ -9,6 +9,7 @@ import WorkbenchHeader from '@/components/layout/WorkbenchHeader.vue';
 import PreviewStage from '@/components/preview/PreviewStage.vue';
 import { useTokenStore } from '@/stores/useTokenStore';
 import type { ExportFormat, TokenColorKey, TokenPreset, WcagFixOutcome } from '@/types/tokens';
+import { scrollElementInsideContainer } from '@/utils/scroll';
 
 type ToastKind = 'undo' | 'notice';
 
@@ -25,11 +26,18 @@ const tokenStore = useTokenStore();
 const isExportOpen = ref(false);
 const isDrawerOpen = ref(false);
 const isDrawerExpanded = ref(false);
+const desktopAsideRef = ref<HTMLElement | null>(null);
+const mobileDrawerRef = ref<InstanceType<typeof MobileControlDrawer> | null>(null);
 const mobileTriggerRef = ref<HTMLButtonElement | null>(null);
+const mobileWcagTriggerRef = ref<HTMLButtonElement | null>(null);
+const lastDrawerTriggerEl = ref<HTMLElement | null>(null);
+const pendingDrawerAnchorId = ref<string | null>(null);
+const isWcagAnchored = ref(false);
 const toastState = ref<ToastState | null>(null);
 const highlightedColorKeys = ref<TokenColorKey[]>([]);
 let toastTimer: ReturnType<typeof setTimeout> | null = null;
 let highlightTimer: ReturnType<typeof setTimeout> | null = null;
+let anchorTimer: ReturnType<typeof setTimeout> | null = null;
 let desktopMediaQuery: MediaQueryList | null = null;
 
 const toastOffsetClass = computed(() =>
@@ -168,11 +176,31 @@ function handleReset(): void {
   }
 }
 
+function clearAnchorTimer(): void {
+  if (anchorTimer !== null) {
+    clearTimeout(anchorTimer);
+    anchorTimer = null;
+  }
+}
+
+function pulseWcagAnchor(): void {
+  clearAnchorTimer();
+  isWcagAnchored.value = true;
+  anchorTimer = setTimeout(() => {
+    isWcagAnchored.value = false;
+    anchorTimer = null;
+  }, 800);
+}
+
 function handleFocusWcag(): void {
-  document.getElementById('section-wcag-heading')?.scrollIntoView({
-    behavior: 'smooth',
-    block: 'start',
-  });
+  const asideEl = desktopAsideRef.value;
+  const heading = document.getElementById('section-wcag-heading');
+  if (!asideEl || !heading) {
+    return;
+  }
+  scrollElementInsideContainer(asideEl, heading, 14);
+  heading.focus({ preventScroll: true });
+  pulseWcagAnchor();
 }
 
 const TEXT_INPUT_TYPES = new Set([
@@ -242,12 +270,28 @@ function handleWcagFixed(outcome: WcagFixOutcome): void {
 }
 
 function openMobileDrawer(): void {
+  lastDrawerTriggerEl.value = mobileTriggerRef.value;
+  pendingDrawerAnchorId.value = null;
   isDrawerOpen.value = true;
+}
+
+function openMobileDrawerAtWcag(): void {
+  lastDrawerTriggerEl.value = mobileWcagTriggerRef.value;
+  pendingDrawerAnchorId.value = 'mobile-drawer-section-wcag-heading';
+  isDrawerOpen.value = true;
+  pulseWcagAnchor();
+}
+
+function handleMobileDrawerWcagAnchor(): void {
+  if (mobileDrawerRef.value?.scrollToElementById('mobile-drawer-section-wcag-heading')) {
+    pulseWcagAnchor();
+  }
 }
 
 function closeMobileDrawer(): void {
   isDrawerOpen.value = false;
   isDrawerExpanded.value = false;
+  pendingDrawerAnchorId.value = null;
 }
 
 function handleDesktopMediaChange(event: MediaQueryListEvent): void {
@@ -267,6 +311,7 @@ onMounted(() => {
 onBeforeUnmount(() => {
   clearToastTimer();
   clearHighlightTimer();
+  clearAnchorTimer();
   desktopMediaQuery?.removeEventListener('change', handleDesktopMediaChange);
   window.removeEventListener('keydown', handleGlobalHistoryKeydown);
 });
@@ -296,10 +341,12 @@ defineExpose({ showToast });
       class="grid min-h-0 flex-1 grid-cols-1 lg:grid-cols-[348px_minmax(0,1fr)] xl:grid-cols-[380px_minmax(0,1fr)]"
     >
       <aside
+        ref="desktopAsideRef"
         class="hidden border-b border-zinc-900 bg-white lg:block lg:min-h-0 lg:overflow-y-auto lg:overscroll-contain lg:border-r lg:border-b-0"
       >
         <TokenControlPanel
           :highlighted-keys="highlightedColorKeys"
+          :wcag-anchored="isWcagAnchored"
           @preset-applied="handlePresetApplied"
           @wcag-fixed="handleWcagFixed"
         />
@@ -321,34 +368,39 @@ defineExpose({ showToast });
     <div
       class="fixed inset-x-0 bottom-0 z-30 border-t border-zinc-900 bg-white px-3 py-2.5 pb-[max(0.625rem,env(safe-area-inset-bottom,0px))] lg:hidden"
     >
-      <div class="flex gap-2">
+      <div class="flex border border-zinc-900 bg-zinc-900">
         <button
           ref="mobileTriggerRef"
           type="button"
           data-testid="mobile-drawer-trigger"
           :aria-expanded="isDrawerOpen"
           aria-controls="mobile-control-drawer"
-          class="flex min-h-11 flex-1 cursor-pointer items-center justify-between gap-2 border border-zinc-900 bg-zinc-900 px-3.5 py-2 text-xs font-medium text-white transition-colors hover:bg-zinc-800 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-zinc-900"
+          class="flex min-h-11 flex-1 cursor-pointer items-center gap-2 bg-zinc-900 px-3.5 py-2 text-xs font-medium text-white transition-colors hover:bg-zinc-800 focus-visible:outline-2 focus-visible:outline-offset-[-2px] focus-visible:outline-white"
           @click="openMobileDrawer"
         >
-          <span class="inline-flex items-center gap-2">
-            <SlidersHorizontal class="h-4 w-4 shrink-0" aria-hidden="true" />
-            <span>調色與檢核</span>
-          </span>
-          <span
-            data-testid="mobile-wcag-badge"
-            class="px-2 py-0.5 font-mono text-[11px] font-semibold tabular-nums"
-            :class="
-              tokenStore.wcagFailCount > 0 ? 'bg-red-700 text-white' : 'bg-emerald-800 text-white'
-            "
-          >
-            {{ wcagBadgeText }}
-          </span>
+          <SlidersHorizontal class="h-4 w-4 shrink-0" aria-hidden="true" />
+          <span>調色與檢核</span>
+        </button>
+
+        <button
+          ref="mobileWcagTriggerRef"
+          type="button"
+          data-testid="mobile-wcag-badge"
+          aria-label="開啟抽屜並跳至無障礙檢核"
+          title="開啟並跳至無障礙檢核"
+          class="inline-flex min-h-11 shrink-0 cursor-pointer items-center border-l border-white/25 px-3 py-2 font-mono text-xs font-semibold tabular-nums transition-opacity hover:opacity-90 focus-visible:outline-2 focus-visible:outline-offset-[-2px] focus-visible:outline-white"
+          :class="
+            tokenStore.wcagFailCount > 0 ? 'bg-red-700 text-white' : 'bg-emerald-800 text-white'
+          "
+          @click="openMobileDrawerAtWcag"
+        >
+          {{ wcagBadgeText }}
         </button>
       </div>
     </div>
 
     <MobileControlDrawer
+      ref="mobileDrawerRef"
       :open="isDrawerOpen"
       :expanded="isDrawerExpanded"
       drawer-id="mobile-control-drawer"
@@ -356,13 +408,17 @@ defineExpose({ showToast });
       :badge-text="wcagBadgeText"
       :badge-tone="wcagBadgeTone"
       :disable-escape="hasOpenModal"
-      :return-focus-el="mobileTriggerRef"
+      :return-focus-el="lastDrawerTriggerEl ?? mobileTriggerRef"
+      :pending-scroll-target-id="pendingDrawerAnchorId"
       @close="closeMobileDrawer"
       @toggle-expand="isDrawerExpanded = !isDrawerExpanded"
+      @badge-click="handleMobileDrawerWcagAnchor"
+      @scroll-target-handled="pendingDrawerAnchorId = null"
     >
       <TokenControlPanel
         id-prefix="mobile-drawer"
         :highlighted-keys="highlightedColorKeys"
+        :wcag-anchored="isWcagAnchored"
         @preset-applied="handlePresetApplied"
         @wcag-fixed="handleWcagFixed"
       />

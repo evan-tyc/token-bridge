@@ -478,4 +478,30 @@ describe('App', () => {
     expect(tokenStore.tokens.colors.primary).toBe('#C2410C');
     wrapper.unmount();
   });
+
+  it('opens mobile drawer directly at WCAG section via split bottom WCAG button and returns focus to it on Escape', async () => {
+    const wrapper = mount(App, {
+      attachTo: document.body,
+      global: {
+        plugins: [createPinia()],
+      },
+    });
+
+    const wcagTrigger = wrapper.get('[data-testid="mobile-wcag-badge"]');
+    await wcagTrigger.trigger('click');
+    await wrapper.vm.$nextTick();
+    await wrapper.vm.$nextTick();
+
+    const drawerWcagHeading = document.getElementById('mobile-drawer-section-wcag-heading');
+    expect(drawerWcagHeading).toBeTruthy();
+    expect(document.activeElement).toBe(drawerWcagHeading);
+
+    window.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape' }));
+    await wrapper.vm.$nextTick();
+    await wrapper.vm.$nextTick();
+
+    expect(wrapper.find('[data-testid="mobile-control-drawer"]').exists()).toBe(false);
+    expect(document.activeElement).toBe(wcagTrigger.element);
+    wrapper.unmount();
+  });
 });

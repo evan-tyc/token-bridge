@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { ChevronDown, ChevronUp, X } from 'lucide-vue-next';
 import { nextTick, onBeforeUnmount, ref, watch } from 'vue';
+import { scrollElementInsideContainer } from '@/utils/scroll';
 
 const BADGE_TONE_CLASS_MAP: Record<'success' | 'danger' | 'neutral', string> = {
   danger: 'bg-red-700 text-white',
@@ -18,6 +19,7 @@ const props = withDefaults(
     badgeTone?: 'success' | 'danger' | 'neutral';
     disableEscape?: boolean;
     returnFocusEl?: HTMLElement | null;
+    pendingScrollTargetId?: string | null;
   }>(),
   {
     drawerId: 'mobile-control-drawer',
@@ -26,12 +28,15 @@ const props = withDefaults(
     badgeTone: 'neutral',
     disableEscape: false,
     returnFocusEl: null,
+    pendingScrollTargetId: null,
   },
 );
 
 const emit = defineEmits<{
   close: [];
   'toggle-expand': [];
+  'badge-click': [];
+  'scroll-target-handled': [];
 }>();
 
 const expandButtonRef = ref<HTMLButtonElement | null>(null);
@@ -45,6 +50,22 @@ function handleContentScroll(): void {
     savedScrollTop = scrollContainerRef.value.scrollTop;
   }
 }
+
+function scrollToElementById(targetId: string): boolean {
+  const container = scrollContainerRef.value;
+  if (!container) {
+    return false;
+  }
+  const target = document.getElementById(targetId);
+  if (!target || !container.contains(target)) {
+    return false;
+  }
+  savedScrollTop = scrollElementInsideContainer(container, target, 14);
+  target.focus({ preventScroll: true });
+  return true;
+}
+
+defineExpose({ scrollToElementById });
 
 function handleWindowKeydown(event: KeyboardEvent): void {
   if (!props.disableEscape && event.key === 'Escape') {
@@ -68,9 +89,12 @@ function unbindKeydown(): void {
 }
 
 watch(
-  () => props.open,
-  async (isOpen, wasOpen) => {
-    if (isOpen) {
+  [() => props.open, () => props.pendingScrollTargetId],
+  async ([isOpen, pendingTargetId], prevTuple) => {
+    const wasOpen = prevTuple?.[0] ?? false;
+    const prevTargetId = prevTuple?.[1] ?? null;
+
+    if (isOpen && !wasOpen) {
       previousFocused =
         props.returnFocusEl ??
         (document.activeElement instanceof HTMLElement ? document.activeElement : null);
@@ -79,11 +103,23 @@ watch(
       if (!props.open) {
         return;
       }
+      if (props.pendingScrollTargetId) {
+        scrollToElementById(props.pendingScrollTargetId);
+        emit('scroll-target-handled');
+        return;
+      }
       if (scrollContainerRef.value && savedScrollTop > 0) {
         scrollContainerRef.value.scrollTop = savedScrollTop;
       }
       expandButtonRef.value?.focus();
-    } else if (wasOpen) {
+    } else if (isOpen && wasOpen && pendingTargetId && pendingTargetId !== prevTargetId) {
+      await nextTick();
+      if (!props.open || !props.pendingScrollTargetId) {
+        return;
+      }
+      scrollToElementById(props.pendingScrollTargetId);
+      emit('scroll-target-handled');
+    } else if (!isOpen && wasOpen) {
       unbindKeydown();
       const target = props.returnFocusEl ?? previousFocused;
       previousFocused = null;
@@ -122,14 +158,18 @@ onBeforeUnmount(() => {
         >
           {{ props.title }}
         </h2>
-        <span
+        <button
           v-if="props.badgeText"
+          type="button"
           data-testid="drawer-badge"
-          class="inline-flex items-center px-1.5 py-0.5 font-mono text-[11px] font-semibold tabular-nums"
+          aria-label="跳至無障礙檢核"
+          title="跳至無障礙檢核"
+          class="inline-flex cursor-pointer items-center px-2 py-1 font-mono text-[11px] font-semibold tabular-nums transition-opacity hover:opacity-90 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-zinc-900"
           :class="BADGE_TONE_CLASS_MAP[props.badgeTone]"
+          @click="emit('badge-click')"
         >
           {{ props.badgeText }}
-        </span>
+        </button>
       </div>
 
       <div class="flex shrink-0 items-center gap-1.5">

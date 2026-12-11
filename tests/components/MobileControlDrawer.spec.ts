@@ -195,4 +195,40 @@ describe('MobileControlDrawer', () => {
       .element.querySelector('.overflow-y-auto') as HTMLDivElement;
     expect(reopenedScrollEl.scrollTop).toBe(240);
   });
+
+  it('emits badge-click when drawer badge is clicked, and prioritizes pendingScrollTargetId over savedScrollTop on open', async () => {
+    const wrapper = mount(MobileControlDrawer, {
+      attachTo: document.body,
+      props: {
+        open: true,
+        expanded: false,
+        badgeText: '2 項未通過',
+        badgeTone: 'danger',
+        pendingScrollTargetId: null,
+      },
+      slots: {
+        default:
+          '<div style="height: 1200px"><h2 id="target-anchor" tabindex="-1">目標錨點</h2></div>',
+      },
+    });
+
+    await wrapper.get('[data-testid="drawer-badge"]').trigger('click');
+    expect(wrapper.emitted('badge-click')).toHaveLength(1);
+
+    const scrollEl = wrapper
+      .get('[data-testid="mobile-control-drawer"]')
+      .element.querySelector('.overflow-y-auto') as HTMLDivElement;
+    scrollEl.scrollTop = 240;
+    scrollEl.dispatchEvent(new Event('scroll'));
+
+    await wrapper.setProps({ open: false });
+    await wrapper.setProps({ open: true, pendingScrollTargetId: 'target-anchor' });
+    await wrapper.vm.$nextTick();
+    await wrapper.vm.$nextTick();
+
+    const targetEl = document.getElementById('target-anchor');
+    expect(document.activeElement).toBe(targetEl);
+    expect(wrapper.emitted('scroll-target-handled')).toHaveLength(1);
+    wrapper.unmount();
+  });
 });

@@ -17,11 +17,13 @@ const props = withDefaults(
     dualBackgroundConflict?: DualBackgroundConflict | null;
     idPrefix?: string;
     stepNumber?: string;
+    anchored?: boolean;
   }>(),
   {
     dualBackgroundConflict: null,
     idPrefix: '',
     stepNumber: '02',
+    anchored: false,
   },
 );
 
@@ -129,13 +131,21 @@ function getBadgeClass(item: WcagCheckResult): string {
 </script>
 
 <template>
-  <section :aria-labelledby="headingId" class="px-4 py-3.5">
+  <section
+    :aria-labelledby="headingId"
+    class="px-4 py-3.5 transition-colors"
+    :class="props.anchored ? 'bg-zinc-50 ring-2 ring-zinc-900/25 ring-inset' : ''"
+  >
     <div class="mb-3 flex items-center justify-between gap-2">
       <div class="flex items-center gap-2">
         <span class="bg-zinc-900 px-1.5 py-0.5 font-mono text-xs font-semibold text-white">
           {{ props.stepNumber }}
         </span>
-        <h2 :id="headingId" class="text-sm font-semibold tracking-wide text-zinc-900">
+        <h2
+          :id="headingId"
+          tabindex="-1"
+          class="text-sm font-semibold tracking-wide text-zinc-900 focus:outline-none"
+        >
           無障礙檢核
         </h2>
       </div>
