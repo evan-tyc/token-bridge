@@ -3,7 +3,8 @@ import { mount } from '@vue/test-utils';
 import WcagCheckPanel from '@/components/controls/WcagCheckPanel.vue';
 import { createDefaultTokens } from '@/constants/tokens';
 import type { WcagCheckResult } from '@/types/tokens';
-import { evaluateWcagChecks } from '@/utils/wcag';
+import { evaluateDualBackgroundConflict, evaluateWcagChecks } from '@/utils/wcag';
+import { UNFIXABLE_DUAL_BG_REASON } from '@/utils/wcagAutoFix';
 
 describe('WcagCheckPanel', () => {
   it('renders header 03, pass summary, 5 pairs with floored ratios, and Scheme A badges', () => {
@@ -125,10 +126,15 @@ describe('WcagCheckPanel', () => {
 
     const modeBtn = wrapper.get('[data-testid="wcag-fix-primary-mode-btn"]');
     expect(modeBtn.text()).toContain('按鈕改為深字');
+    expect(modeBtn.classes()).toContain('rounded-none');
+    expect(modeBtn.classes()).toContain('bg-zinc-900');
 
     const colorBtn = wrapper.get('[data-testid="wcag-fix-color-btn"]');
     expect(colorBtn.text()).toContain('主色改為');
     expect(colorBtn.text()).toContain('#B88600');
+    expect(colorBtn.classes()).toContain('rounded-none');
+    expect(colorBtn.classes()).toContain('bg-white');
+    expect(wrapper.findAll('svg')).toHaveLength(0);
 
     await modeBtn.trigger('click');
     await colorBtn.trigger('click');
@@ -165,7 +171,7 @@ describe('WcagCheckPanel', () => {
     expect(wrapper.emitted('apply-color-fix')).toEqual([['onPrimaryOnPrimary']]);
   });
 
-  it('renders text fix button or disabled unfixable state with reason', async () => {
+  it('renders full-width flat unindented text fix buttons or fallback unfixable state when conflict prop is omitted', async () => {
     const results: WcagCheckResult[] = [
       {
         pairId: 'textPrimaryOnBackground',
@@ -189,7 +195,7 @@ describe('WcagCheckPanel', () => {
         ratio: 3.1,
         passAA: false,
         passAAA: false,
-        unfixableReason: '兩底色明暗落差過大，請將頁面與卡片底色調為相近明暗基調',
+        unfixableReason: UNFIXABLE_DUAL_BG_REASON,
       },
     ];
 
@@ -200,8 +206,16 @@ describe('WcagCheckPanel', () => {
       },
     });
 
+    expect(wrapper.findAll('svg')).toHaveLength(0);
+    expect(wrapper.html()).not.toContain('pl-4');
+    expect(wrapper.html()).not.toContain('shadow-[');
+    expect(wrapper.html()).not.toContain('active:translate-y-px');
+
     const fixBtns = wrapper.findAll('[data-testid="wcag-fix-color-btn"]');
     expect(fixBtns).toHaveLength(2);
+    expect(fixBtns[0]!.classes()).toEqual(
+      expect.arrayContaining(['w-full', 'justify-between', 'rounded-none', 'bg-white']),
+    );
     expect(fixBtns[0]!.text()).toContain('主文字改為');
     expect(fixBtns[0]!.text()).toContain('#1E293B');
     expect(fixBtns[1]!.text()).toContain('次文字改為');
@@ -212,8 +226,69 @@ describe('WcagCheckPanel', () => {
     const unfixableBtn = wrapper.get('[data-testid="wcag-unfixable-btn"]');
     expect(unfixableBtn.text()).toContain('無法自動修正');
     expect(unfixableBtn.attributes('disabled')).toBeDefined();
-    expect(wrapper.get('[data-testid="wcag-unfixable-reason"]').text()).toContain(
-      '兩底色明暗落差過大',
+    expect(wrapper.get('[data-testid="wcag-unfixable-reason"]').text()).toContain('一深一淺');
+  });
+
+  it('renders single dual-background conflict card without duplicate disabled rows, icons, shadows, or indentation', async () => {
+    const config = createDefaultTokens();
+    config.colors.background = '#0001F7';
+    config.colors.primary = '#FACC15';
+
+    const results = evaluateWcagChecks(config);
+    const conflict = evaluateDualBackgroundConflict(config);
+    expect(conflict).not.toBeNull();
+
+    const wrapper = mount(WcagCheckPanel, {
+      props: {
+        results,
+        passCount: 2,
+        dualBackgroundConflict: conflict,
+      },
+    });
+
+    expect(wrapper.findAll('[data-testid="wcag-dual-bg-conflict"]')).toHaveLength(1);
+    expect(wrapper.findAll('[data-testid="wcag-unfixable-btn"]')).toHaveLength(0);
+    expect(wrapper.findAll('[data-testid="wcag-unfixable-reason"]')).toHaveLength(0);
+    expect(wrapper.findAll('svg')).toHaveLength(0);
+    expect(wrapper.html()).not.toContain('pl-4');
+    expect(wrapper.html()).not.toContain('shadow-[');
+    expect(wrapper.html()).not.toContain('active:translate-y-px');
+
+    expect(wrapper.get('[data-testid="wcag-dual-bg-description"]').text()).toBe(
+      '頁面底色偏深、卡片底色偏淺，單一文字無法同時兼顧',
     );
+
+    const lightBtn = wrapper.get('[data-testid="wcag-dual-bg-option-light"]');
+    const darkBtn = wrapper.get('[data-testid="wcag-dual-bg-option-dark"]');
+
+    expect(lightBtn.classes()).toEqual(
+      expect.arrayContaining(['rounded-none', 'bg-zinc-900', 'text-white']),
+    );
+    expect(darkBtn.classes()).toEqual(
+      expect.arrayContaining(['rounded-none', 'bg-white', 'text-zinc-900']),
+    );
+
+    expect(lightBtn.text()).toContain('改為淺底');
+    expect(lightBtn.text()).toContain('頁面底色');
+    expect(lightBtn.text()).toContain(conflict!.options[0].targetBgHex);
+    expect(lightBtn.attributes('aria-label')).toContain('改為淺底：將頁面底色改為');
+
+    expect(darkBtn.text()).toContain('改為深底');
+    expect(darkBtn.text()).toContain('調卡片＋主／次文字');
+    expect(darkBtn.attributes('aria-label')).toBe('改為深底：調整卡片底色、主文字與次文字');
+
+    const previews = wrapper.findAll('[data-testid="wcag-dual-bg-preview"]');
+    expect(previews).toHaveLength(2);
+    expect(previews[0]!.text()).toBe('Aa');
+    expect(previews[0]!.attributes('aria-hidden')).toBe('true');
+    expect(previews[0]!.attributes('style')).toBeTruthy();
+
+    // Independent onPrimaryOnPrimary failure still shows its 50/50 dual fix row
+    expect(wrapper.find('[data-testid="wcag-fix-primary-mode-btn"]').exists()).toBe(true);
+    expect(wrapper.find('[data-testid="wcag-fix-color-btn"]').exists()).toBe(true);
+
+    await lightBtn.trigger('click');
+    await darkBtn.trigger('click');
+    expect(wrapper.emitted('apply-dual-bg-fix')).toEqual([['light'], ['dark']]);
   });
 });

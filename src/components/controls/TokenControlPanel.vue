@@ -11,7 +11,13 @@ import {
   TOKEN_PRESETS,
 } from '@/constants/tokens';
 import { useTokenStore } from '@/stores/useTokenStore';
-import type { TokenPreset, TokenPresetId, WcagFixOutcome, WcagPairId } from '@/types/tokens';
+import type {
+  DualBackgroundPolarity,
+  TokenPreset,
+  TokenPresetId,
+  WcagFixOutcome,
+  WcagPairId,
+} from '@/types/tokens';
 
 const props = withDefaults(
   defineProps<{
@@ -49,6 +55,13 @@ function handleApplyColorFix(pairId: WcagPairId): void {
 
 function handleApplyPrimaryTextMode(): void {
   const outcome = tokenStore.applyPrimaryTextModeFix();
+  if (outcome) {
+    emit('wcag-fixed', outcome);
+  }
+}
+
+function handleApplyDualBgFix(polarity: DualBackgroundPolarity): void {
+  const outcome = tokenStore.applyDualBackgroundFix(polarity);
   if (outcome) {
     emit('wcag-fixed', outcome);
   }
@@ -132,9 +145,11 @@ function handleApplyPrimaryTextMode(): void {
     <WcagCheckPanel
       :results="tokenStore.wcagResults"
       :pass-count="tokenStore.wcagPassCount"
+      :dual-background-conflict="tokenStore.dualBackgroundConflict"
       :id-prefix="props.idPrefix"
       @apply-color-fix="handleApplyColorFix"
       @apply-primary-text-mode="handleApplyPrimaryTextMode"
+      @apply-dual-bg-fix="handleApplyDualBgFix"
     />
   </div>
 </template>

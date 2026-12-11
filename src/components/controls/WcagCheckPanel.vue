@@ -1,17 +1,24 @@
 <script setup lang="ts">
-import { ArrowLeftRight, Wand2 } from 'lucide-vue-next';
 import { computed } from 'vue';
 import { WCAG_PAIR_TARGET_MAP } from '@/constants/tokens';
-import type { WcagCheckResult, WcagPairId } from '@/types/tokens';
+import type {
+  DualBackgroundConflict,
+  DualBackgroundFixOption,
+  DualBackgroundPolarity,
+  WcagCheckResult,
+  WcagPairId,
+} from '@/types/tokens';
 import { formatContrastRatio } from '@/utils/wcag';
 
 const props = withDefaults(
   defineProps<{
     results: readonly WcagCheckResult[];
     passCount: number;
+    dualBackgroundConflict?: DualBackgroundConflict | null;
     idPrefix?: string;
   }>(),
   {
+    dualBackgroundConflict: null,
     idPrefix: '',
   },
 );
@@ -19,6 +26,7 @@ const props = withDefaults(
 const emit = defineEmits<{
   'apply-color-fix': [pairId: WcagPairId];
   'apply-primary-text-mode': [];
+  'apply-dual-bg-fix': [polarity: DualBackgroundPolarity];
 }>();
 
 const headingId = computed(() =>
@@ -30,11 +38,50 @@ const allPassed = computed(
 );
 
 function hasFixBlock(item: WcagCheckResult): boolean {
-  return Boolean(item.suggestedPrimaryTextMode || item.suggestedFixHex || item.unfixableReason);
+  if (item.suggestedPrimaryTextMode || item.suggestedFixHex) {
+    return true;
+  }
+  return Boolean(!props.dualBackgroundConflict && item.unfixableReason);
 }
 
 function getColorTargetLabel(pairId: WcagPairId): string {
   return WCAG_PAIR_TARGET_MAP[pairId].label;
+}
+
+function getDualBgLabel(option: DualBackgroundFixOption): string {
+  return option.polarity === 'light' ? '改為淺底' : '改為深底';
+}
+
+function getDualBgTargetLabel(option: DualBackgroundFixOption): string {
+  return option.adjustedBgKey === 'background' ? '頁面底色' : '卡片底色';
+}
+
+function getDualBgAffectedSummary(option: DualBackgroundFixOption): string | null {
+  const changedPrimary = option.changedKeys.includes('textPrimary');
+  const changedMuted = option.changedKeys.includes('textMuted');
+  if (!changedPrimary && !changedMuted) {
+    return null;
+  }
+  const shortBg = option.adjustedBgKey === 'background' ? '頁底' : '卡片';
+  if (changedPrimary && changedMuted) {
+    return `調${shortBg}＋主／次文字`;
+  }
+  return `調${shortBg}＋${changedPrimary ? '主文字' : '次文字'}`;
+}
+
+function getDualBgAriaLabel(option: DualBackgroundFixOption): string {
+  const actionTitle = getDualBgLabel(option);
+  const bgLabel = getDualBgTargetLabel(option);
+  const changedPrimary = option.changedKeys.includes('textPrimary');
+  const changedMuted = option.changedKeys.includes('textMuted');
+
+  if (!changedPrimary && !changedMuted) {
+    return `${actionTitle}：將${bgLabel}改為 ${option.targetBgHex}`;
+  }
+  if (changedPrimary && changedMuted) {
+    return `${actionTitle}：調整${bgLabel}、主文字與次文字`;
+  }
+  return `${actionTitle}：調整${bgLabel}與${changedPrimary ? '主文字' : '次文字'}`;
 }
 
 function getDotClass(item: WcagCheckResult): string {
@@ -82,8 +129,75 @@ function getBadgeClass(item: WcagCheckResult): string {
       </span>
     </div>
 
+    <div
+      v-if="props.dualBackgroundConflict"
+      data-testid="wcag-dual-bg-conflict"
+      class="mb-2.5 rounded-none border border-zinc-900 bg-zinc-50 p-2"
+    >
+      <p
+        data-testid="wcag-dual-bg-description"
+        class="mb-2 text-[11px] leading-snug font-medium text-red-700"
+      >
+        {{ props.dualBackgroundConflict.description }}
+      </p>
+
+      <div class="grid grid-cols-1 gap-1.5 min-[340px]:grid-cols-2">
+        <button
+          v-for="(option, index) in props.dualBackgroundConflict.options"
+          :key="option.polarity"
+          type="button"
+          :data-testid="`wcag-dual-bg-option-${option.polarity}`"
+          :aria-label="getDualBgAriaLabel(option)"
+          class="flex w-full cursor-pointer flex-col items-stretch gap-1 rounded-none border border-zinc-900 px-2 py-1.5 text-left transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-zinc-900"
+          :class="
+            index === 0
+              ? 'bg-zinc-900 text-white hover:bg-zinc-800'
+              : 'bg-white text-zinc-900 hover:bg-zinc-100'
+          "
+          @click="emit('apply-dual-bg-fix', option.polarity)"
+        >
+          <span class="flex items-center justify-between gap-1.5">
+            <span class="text-[11px] leading-none font-semibold">
+              {{ getDualBgLabel(option) }}
+            </span>
+            <span
+              data-testid="wcag-dual-bg-preview"
+              class="inline-flex h-4 w-6 shrink-0 items-center justify-center rounded-none border font-sans text-[10px] leading-none font-semibold"
+              :class="index === 0 ? 'border-white/50' : 'border-zinc-900/40'"
+              :style="{
+                backgroundColor: option.targetBgHex,
+                color: option.previewTextHex,
+              }"
+              aria-hidden="true"
+            >
+              Aa
+            </span>
+          </span>
+
+          <span
+            data-testid="wcag-dual-bg-meta"
+            class="truncate text-[10px] leading-tight"
+            :class="index === 0 ? 'text-zinc-300' : 'text-zinc-600'"
+          >
+            <template v-if="getDualBgAffectedSummary(option)">
+              {{ getDualBgAffectedSummary(option) }}
+            </template>
+            <template v-else>
+              {{ getDualBgTargetLabel(option) }}
+              <span class="font-mono font-semibold tabular-nums">{{ option.targetBgHex }}</span>
+            </template>
+          </span>
+        </button>
+      </div>
+    </div>
+
     <ul class="space-y-1">
-      <li v-for="item in props.results" :key="item.pairId" class="space-y-1 py-0.5">
+      <li
+        v-for="item in props.results"
+        :key="item.pairId"
+        class="py-0.5"
+        :class="!item.passAA && hasFixBlock(item) ? 'pb-1.5 last:pb-0.5' : ''"
+      >
         <div
           data-testid="wcag-row"
           class="grid grid-cols-[minmax(0,1fr)_4.5rem_3.75rem] items-center gap-x-2"
@@ -113,19 +227,18 @@ function getBadgeClass(item: WcagCheckResult): string {
           </span>
         </div>
 
-        <div
-          v-if="!item.passAA && hasFixBlock(item)"
-          data-testid="wcag-fix-actions"
-          class="flex flex-wrap items-center gap-1.5 pt-0.5 pl-4"
-        >
-          <template v-if="item.pairId === 'onPrimaryOnPrimary' && item.suggestedPrimaryTextMode">
+        <div v-if="!item.passAA && hasFixBlock(item)" data-testid="wcag-fix-actions" class="mt-1">
+          <div
+            v-if="item.pairId === 'onPrimaryOnPrimary' && item.suggestedPrimaryTextMode"
+            class="grid gap-1.5"
+            :class="item.suggestedFixHex ? 'grid-cols-2' : 'grid-cols-1'"
+          >
             <button
               type="button"
               data-testid="wcag-fix-primary-mode-btn"
-              class="inline-flex cursor-pointer items-center gap-1.5 rounded-[3px] border border-zinc-900 bg-zinc-900 px-2.5 py-1.5 text-[11px] leading-none font-medium text-white shadow-[0_1px_0_0_#09090b] transition-all hover:bg-zinc-700 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-zinc-900 active:translate-y-px active:shadow-none"
+              class="inline-flex min-h-7 w-full cursor-pointer items-center justify-center rounded-none border border-zinc-900 bg-zinc-900 px-2 py-1.5 text-[11px] leading-none font-medium text-white transition-colors hover:bg-zinc-800 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-zinc-900"
               @click="emit('apply-primary-text-mode')"
             >
-              <ArrowLeftRight class="h-3 w-3 shrink-0" aria-hidden="true" />
               <span>
                 {{ item.suggestedPrimaryTextMode === 'dark' ? '按鈕改為深字' : '按鈕改為白字' }}
               </span>
@@ -136,59 +249,59 @@ function getBadgeClass(item: WcagCheckResult): string {
               type="button"
               data-testid="wcag-fix-color-btn"
               :aria-label="`${getColorTargetLabel(item.pairId)}改為 ${item.suggestedFixHex}`"
-              class="inline-flex cursor-pointer items-center gap-1.5 rounded-[3px] border border-zinc-900 bg-zinc-50 px-2.5 py-1.5 text-[11px] leading-none font-medium text-zinc-900 shadow-[0_1px_0_0_#18181b] transition-all hover:bg-zinc-200/70 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-zinc-900 active:translate-y-px active:shadow-none"
+              class="inline-flex min-h-7 w-full cursor-pointer items-center justify-center gap-1.5 rounded-none border border-zinc-900 bg-white px-2 py-1.5 text-[11px] leading-none font-medium text-zinc-900 transition-colors hover:bg-zinc-100 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-zinc-900"
               @click="emit('apply-color-fix', item.pairId)"
             >
-              <Wand2 class="h-3 w-3 shrink-0" aria-hidden="true" />
               <span>{{ getColorTargetLabel(item.pairId) }}改為</span>
               <span
-                class="h-2.5 w-2.5 shrink-0 rounded-[1px] border border-zinc-900/40"
+                class="h-2.5 w-2.5 shrink-0 rounded-none border border-zinc-900/40"
                 :style="{ backgroundColor: item.suggestedFixHex }"
                 aria-hidden="true"
               />
-              <span class="font-mono font-semibold">{{ item.suggestedFixHex }}</span>
+              <span class="font-mono font-semibold tabular-nums">{{ item.suggestedFixHex }}</span>
             </button>
-          </template>
+          </div>
 
           <button
             v-else-if="item.suggestedFixHex"
             type="button"
             data-testid="wcag-fix-color-btn"
             :aria-label="`${getColorTargetLabel(item.pairId)}改為 ${item.suggestedFixHex}`"
-            class="inline-flex cursor-pointer items-center gap-1.5 rounded-[3px] border border-zinc-900 px-2.5 py-1.5 text-[11px] leading-none font-medium transition-all focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-zinc-900 active:translate-y-px active:shadow-none"
+            class="flex min-h-7 w-full cursor-pointer items-center justify-between gap-2 rounded-none border border-zinc-900 px-2.5 py-1.5 text-[11px] leading-none font-medium transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-zinc-900"
             :class="
               item.pairId === 'onPrimaryOnPrimary'
-                ? 'bg-zinc-900 text-white shadow-[0_1px_0_0_#09090b] hover:bg-zinc-700'
-                : 'bg-zinc-50 text-zinc-900 shadow-[0_1px_0_0_#18181b] hover:bg-zinc-200/70'
+                ? 'bg-zinc-900 text-white hover:bg-zinc-800'
+                : 'bg-white text-zinc-900 hover:bg-zinc-100'
             "
             @click="emit('apply-color-fix', item.pairId)"
           >
-            <Wand2 class="h-3 w-3 shrink-0" aria-hidden="true" />
             <span>{{ getColorTargetLabel(item.pairId) }}改為</span>
-            <span
-              class="h-2.5 w-2.5 shrink-0 rounded-[1px] border"
-              :class="
-                item.pairId === 'onPrimaryOnPrimary' ? 'border-white/70' : 'border-zinc-900/40'
-              "
-              :style="{ backgroundColor: item.suggestedFixHex }"
-              aria-hidden="true"
-            />
-            <span class="font-mono font-semibold">{{ item.suggestedFixHex }}</span>
+            <span class="inline-flex shrink-0 items-center gap-1.5">
+              <span
+                class="h-2.5 w-2.5 shrink-0 rounded-none border"
+                :class="
+                  item.pairId === 'onPrimaryOnPrimary' ? 'border-white/70' : 'border-zinc-900/40'
+                "
+                :style="{ backgroundColor: item.suggestedFixHex }"
+                aria-hidden="true"
+              />
+              <span class="font-mono font-semibold tabular-nums">{{ item.suggestedFixHex }}</span>
+            </span>
           </button>
 
-          <template v-else-if="item.unfixableReason">
+          <div v-else-if="!props.dualBackgroundConflict && item.unfixableReason" class="space-y-1">
             <button
               type="button"
               disabled
               data-testid="wcag-unfixable-btn"
-              class="inline-flex cursor-not-allowed items-center rounded-[3px] border border-zinc-300 bg-zinc-100 px-2.5 py-1.5 text-[11px] leading-none font-medium text-zinc-400"
+              class="flex min-h-7 w-full cursor-not-allowed items-center justify-center rounded-none border border-zinc-300 bg-zinc-100 px-2.5 py-1.5 text-[11px] leading-none font-medium text-zinc-400"
             >
               無法自動修正
             </button>
-            <span data-testid="wcag-unfixable-reason" class="text-[11px] leading-snug text-red-700">
+            <p data-testid="wcag-unfixable-reason" class="text-[11px] leading-snug text-red-700">
               {{ item.unfixableReason }}
-            </span>
-          </template>
+            </p>
+          </div>
         </div>
       </li>
     </ul>

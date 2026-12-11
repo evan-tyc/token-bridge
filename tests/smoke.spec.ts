@@ -406,4 +406,38 @@ describe('App', () => {
     expect(tokenStore.tokens.colors.textMuted).toBe('#CBD5E1');
     expect(wrapper.get('[data-testid="wcag-summary"]').text()).toBe('3/5 通過');
   });
+
+  it('resolves dual-background conflict via UI card and restores full pre-fix state on Undo', async () => {
+    const pinia = createPinia();
+    const wrapper = mount(App, {
+      global: {
+        plugins: [pinia],
+      },
+    });
+    const tokenStore = useTokenStore(pinia);
+
+    await wrapper.get('#token-color-background-hex').setValue('#0001F7');
+    await wrapper.vm.$nextTick();
+
+    expect(wrapper.find('[data-testid="wcag-dual-bg-conflict"]').exists()).toBe(true);
+    expect(wrapper.find('[data-testid="wcag-unfixable-btn"]').exists()).toBe(false);
+    expect(wrapper.get('[data-testid="wcag-summary"]').text()).toBe('3/5 通過');
+
+    await wrapper.get('[data-testid="wcag-dual-bg-option-dark"]').trigger('click');
+    await wrapper.vm.$nextTick();
+
+    expect(wrapper.find('[data-testid="wcag-dual-bg-conflict"]').exists()).toBe(false);
+    expect(wrapper.get('[data-testid="wcag-summary"]').text()).toBe('5/5 通過');
+    expect(wrapper.get('[role="status"]').text()).toContain('已統一深底：更新卡片底色與主／次文字');
+
+    await wrapper.get('[data-testid="toast-action-button"]').trigger('click');
+    await wrapper.vm.$nextTick();
+
+    expect(tokenStore.tokens.colors.background).toBe('#0001F7');
+    expect(tokenStore.tokens.colors.surface).toBe('#FFFFFF');
+    expect(tokenStore.tokens.colors.textPrimary).toBe('#0F172A');
+    expect(tokenStore.tokens.colors.textMuted).toBe('#475569');
+    expect(wrapper.find('[data-testid="wcag-dual-bg-conflict"]').exists()).toBe(true);
+    expect(wrapper.get('[data-testid="wcag-summary"]').text()).toBe('3/5 通過');
+  });
 });
