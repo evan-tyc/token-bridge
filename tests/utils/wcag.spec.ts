@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { createDefaultTokens, TOKEN_PRESETS } from '@/constants/tokens';
 import {
+  evaluateDualBackgroundConflict,
   evaluateWcagChecks,
   formatContrastRatio,
   getContrastRatio,
@@ -196,5 +197,38 @@ describe('wcag utilities', () => {
     expect(mutedBg.passAA).toBe(false);
     expect(mutedBg.suggestedFixHex).toBeUndefined();
     expect(mutedBg.unfixableReason).toBeTruthy();
+  });
+
+  it('evaluates dual-background conflict via wrapper and guarantees all 4 text pairs pass AA after applying either option', () => {
+    expect(evaluateDualBackgroundConflict(createDefaultTokens())).toBeNull();
+
+    const conflictPairs: ReadonlyArray<[string, string]> = [
+      ['#0001F7', '#FFFFFF'],
+      ['#FFFFFF', '#0001F7'],
+      ['#727272', '#787878'],
+      ['#000000', '#FFFFFF'],
+    ];
+
+    for (const [background, surface] of conflictPairs) {
+      const config = createDefaultTokens();
+      config.colors.background = background;
+      config.colors.surface = surface;
+
+      const conflict = evaluateDualBackgroundConflict(config);
+      expect(conflict).not.toBeNull();
+
+      for (const option of conflict!.options) {
+        const nextConfig = {
+          ...config,
+          colors: {
+            ...config.colors,
+            ...option.patch,
+          },
+        };
+        expect(evaluateDualBackgroundConflict(nextConfig)).toBeNull();
+        const textChecks = evaluateWcagChecks(nextConfig).slice(0, 4);
+        expect(textChecks.every((item) => item.passAA)).toBe(true);
+      }
+    }
   });
 });

@@ -1,8 +1,10 @@
 import { describe, expect, it } from 'vitest';
 import { ON_PRIMARY_HEX } from '@/constants/tokens';
+import type { DualBackgroundConflict, DualBackgroundFixOption } from '@/types/tokens';
 import { hexToOklch } from '@/utils/oklch';
 import {
   UNFIXABLE_DUAL_BG_REASON,
+  resolveDualBackgroundConflict,
   resolvePrimaryButtonFix,
   solveColorForContrast,
 } from '@/utils/wcagAutoFix';
@@ -109,10 +111,234 @@ describe('wcagAutoFix utilities', () => {
     const unfixable = solveColorForContrast('#64748B', ['#0F172A', '#FFFFFF']);
     expect(unfixable.suggestedFixHex).toBeUndefined();
     expect(unfixable.unfixableReason).toBe(UNFIXABLE_DUAL_BG_REASON);
+    expect(unfixable.unfixableReason).toContain('一深一淺');
   });
 
   it('returns empty suggestion when color already meets AA threshold', () => {
     expect(solveColorForContrast('#0F172A', ['#F8FAFC', '#FFFFFF'])).toEqual({});
     expect(resolvePrimaryButtonFix('#1D4ED8', 'light')).toEqual({});
+  });
+});
+
+function applyOptionToColors(
+  base: { background: string; surface: string; textPrimary: string; textMuted: string },
+  option: DualBackgroundFixOption,
+) {
+  return {
+    ...base,
+    ...option.patch,
+  };
+}
+
+function expectAllFourTextPairsPass(colors: {
+  background: string;
+  surface: string;
+  textPrimary: string;
+  textMuted: string;
+}): void {
+  expect(getContrastRatio(colors.textPrimary, colors.background)).toBeGreaterThanOrEqual(
+    WCAG_AA_THRESHOLD,
+  );
+  expect(getContrastRatio(colors.textPrimary, colors.surface)).toBeGreaterThanOrEqual(
+    WCAG_AA_THRESHOLD,
+  );
+  expect(getContrastRatio(colors.textMuted, colors.background)).toBeGreaterThanOrEqual(
+    WCAG_AA_THRESHOLD,
+  );
+  expect(getContrastRatio(colors.textMuted, colors.surface)).toBeGreaterThanOrEqual(
+    WCAG_AA_THRESHOLD,
+  );
+  expect(resolveDualBackgroundConflict(colors)).toBeNull();
+}
+
+function expectSortedByChangeCount(conflict: DualBackgroundConflict): void {
+  const [first, second] = conflict.options;
+  expect(first.changeCount).toBeLessThanOrEqual(second.changeCount);
+  if (first.changeCount === second.changeCount) {
+    expect(first.polarity).toBe('light');
+  }
+}
+
+describe('resolveDualBackgroundConflict', () => {
+  it('returns null when backgrounds do not straddle the AA luminance watershed and throws on invalid hex', () => {
+    expect(
+      resolveDualBackgroundConflict({
+        background: '#F8FAFC',
+        surface: '#FFFFFF',
+        textPrimary: '#0F172A',
+        textMuted: '#475569',
+      }),
+    ).toBeNull();
+
+    expect(
+      resolveDualBackgroundConflict({
+        background: '#0F172A',
+        surface: '#1E293B',
+        textPrimary: '#F8FAFC',
+        textMuted: '#CBD5E1',
+      }),
+    ).toBeNull();
+
+    // #757575 has luminance ~0.1778 (> 0.175) -> no conflict with #FFFFFF
+    expect(
+      resolveDualBackgroundConflict({
+        background: '#757575',
+        surface: '#FFFFFF',
+        textPrimary: '#0F172A',
+        textMuted: '#475569',
+      }),
+    ).toBeNull();
+
+    // #757575 has luminance ~0.1778 (< 11/60 ≈ 0.1833) -> no conflict with #000000
+    expect(
+      resolveDualBackgroundConflict({
+        background: '#000000',
+        surface: '#757575',
+        textPrimary: '#FFFFFF',
+        textMuted: '#CBD5E1',
+      }),
+    ).toBeNull();
+
+    expect(() =>
+      resolveDualBackgroundConflict({
+        background: 'invalid',
+        surface: '#FFFFFF',
+        textPrimary: '#0F172A',
+        textMuted: '#475569',
+      }),
+    ).toThrow(RangeError);
+  });
+
+  it('solves normal conflict (#0001F7 + #FFFFFF) with light option prioritized (1 change vs 3)', () => {
+    const base = {
+      background: '#0001F7',
+      surface: '#FFFFFF',
+      textPrimary: '#0F172A',
+      textMuted: '#475569',
+    };
+    const conflict = resolveDualBackgroundConflict(base);
+    expect(conflict).not.toBeNull();
+    expect(conflict!.darkBgKey).toBe('background');
+    expect(conflict!.lightBgKey).toBe('surface');
+    expect(conflict!.description).toContain('頁面底色偏深、卡片底色偏淺');
+    expectSortedByChangeCount(conflict!);
+
+    const [primary, secondary] = conflict!.options;
+    expect(primary.polarity).toBe('light');
+    expect(primary.adjustedBgKey).toBe('background');
+    expect(primary.changedKeys).toEqual(['background']);
+    expect(primary.changeCount).toBe(1);
+
+    expect(secondary.polarity).toBe('dark');
+    expect(secondary.adjustedBgKey).toBe('surface');
+    expect(secondary.changedKeys).toEqual(['surface', 'textPrimary', 'textMuted']);
+    expect(secondary.changeCount).toBe(3);
+
+    expectAllFourTextPairsPass(applyOptionToColors(base, primary));
+    expectAllFourTextPairsPass(applyOptionToColors(base, secondary));
+  });
+
+  it('solves reverse conflict (#FFFFFF + #0001F7) identifying surface as dark and prioritizing light', () => {
+    const base = {
+      background: '#FFFFFF',
+      surface: '#0001F7',
+      textPrimary: '#0F172A',
+      textMuted: '#475569',
+    };
+    const conflict = resolveDualBackgroundConflict(base);
+    expect(conflict).not.toBeNull();
+    expect(conflict!.darkBgKey).toBe('surface');
+    expect(conflict!.lightBgKey).toBe('background');
+    expect(conflict!.description).toContain('卡片底色偏深、頁面底色偏淺');
+    expectSortedByChangeCount(conflict!);
+
+    const [primary, secondary] = conflict!.options;
+    expect(primary.polarity).toBe('light');
+    expect(primary.adjustedBgKey).toBe('surface');
+    expect(primary.changeCount).toBe(1);
+    expect(secondary.polarity).toBe('dark');
+    expect(secondary.adjustedBgKey).toBe('background');
+    expect(secondary.changeCount).toBe(3);
+
+    expectAllFourTextPairsPass(applyOptionToColors(base, primary));
+    expectAllFourTextPairsPass(applyOptionToColors(base, secondary));
+  });
+
+  it('prioritizes dark polarity when light-text dark theme has one light surface', () => {
+    const base = {
+      background: '#0F172A',
+      surface: '#FFFFFF',
+      textPrimary: '#F8FAFC',
+      textMuted: '#CBD5E1',
+    };
+    const conflict = resolveDualBackgroundConflict(base);
+    expect(conflict).not.toBeNull();
+    expectSortedByChangeCount(conflict!);
+
+    const [primary, secondary] = conflict!.options;
+    expect(primary.polarity).toBe('dark');
+    expect(primary.adjustedBgKey).toBe('surface');
+    expect(primary.changeCount).toBe(1);
+    expect(secondary.polarity).toBe('light');
+    expect(secondary.changeCount).toBe(3);
+
+    expectAllFourTextPairsPass(applyOptionToColors(base, primary));
+    expectAllFourTextPairsPass(applyOptionToColors(base, secondary));
+  });
+
+  it('solves tight mid-gray watershed boundary (#727272 + #787878) using >= 10:1 fallback anchors', () => {
+    const base = {
+      background: '#727272',
+      surface: '#787878',
+      textPrimary: '#0F172A',
+      textMuted: '#475569',
+    };
+    const conflict = resolveDualBackgroundConflict(base);
+    expect(conflict).not.toBeNull();
+    expectSortedByChangeCount(conflict!);
+
+    const [primary, secondary] = conflict!.options;
+    // Neither text passes on #787878 nor #727272 -> both options use >= 10:1 anchor and tie at 3 changes (light first)
+    expect(primary.polarity).toBe('light');
+    expect(primary.changeCount).toBe(3);
+    expect(secondary.polarity).toBe('dark');
+    expect(secondary.changeCount).toBe(3);
+
+    expect(getContrastRatio('#0F172A', primary.targetBgHex)).toBeGreaterThanOrEqual(10);
+    expect(getContrastRatio('#FFFFFF', secondary.targetBgHex)).toBeGreaterThanOrEqual(10);
+    expectAllFourTextPairsPass(applyOptionToColors(base, primary));
+    expectAllFourTextPairsPass(applyOptionToColors(base, secondary));
+  });
+
+  it('solves extreme black-and-white conflict (#000000 + #FFFFFF) across text polarity combinations', () => {
+    const cases = [
+      {
+        background: '#000000',
+        surface: '#FFFFFF',
+        textPrimary: '#0F172A',
+        textMuted: '#475569',
+      },
+      {
+        background: '#000000',
+        surface: '#FFFFFF',
+        textPrimary: '#0F172A',
+        textMuted: '#FFFFFF',
+      },
+      {
+        background: '#000000',
+        surface: '#FFFFFF',
+        textPrimary: '#757575',
+        textMuted: '#757575',
+      },
+    ];
+
+    for (const base of cases) {
+      const conflict = resolveDualBackgroundConflict(base);
+      expect(conflict).not.toBeNull();
+      expectSortedByChangeCount(conflict!);
+      for (const option of conflict!.options) {
+        expectAllFourTextPairsPass(applyOptionToColors(base, option));
+      }
+    }
   });
 });

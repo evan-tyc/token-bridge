@@ -46,6 +46,31 @@ export interface WcagCheckResult {
   unfixableReason?: string;
 }
 
+export type DualBackgroundPolarity = 'light' | 'dark';
+export type DualBackgroundTargetKey = 'background' | 'surface';
+export type DualBackgroundFixColorKey = 'background' | 'surface' | 'textPrimary' | 'textMuted';
+
+export type DualBackgroundColorPatch = Partial<
+  Pick<DesignTokenConfig['colors'], DualBackgroundFixColorKey>
+>;
+
+export interface DualBackgroundFixOption {
+  polarity: DualBackgroundPolarity;
+  adjustedBgKey: DualBackgroundTargetKey;
+  targetBgHex: string;
+  previewTextHex: string;
+  patch: DualBackgroundColorPatch;
+  changedKeys: readonly DualBackgroundFixColorKey[];
+  changeCount: number;
+}
+
+export interface DualBackgroundConflict {
+  darkBgKey: DualBackgroundTargetKey;
+  lightBgKey: DualBackgroundTargetKey;
+  description: string;
+  options: readonly [DualBackgroundFixOption, DualBackgroundFixOption];
+}
+
 export interface WcagFixOutcome {
   pairId: WcagPairId;
   kind: 'color' | 'primaryTextMode';

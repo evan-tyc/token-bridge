@@ -1,7 +1,13 @@
-import type { DesignTokenConfig, WcagCheckResult, WcagPairId } from '@/types/tokens';
+import type {
+  DesignTokenConfig,
+  DualBackgroundConflict,
+  WcagCheckResult,
+  WcagPairId,
+} from '@/types/tokens';
 import { resolveOnPrimaryHex } from '@/utils/tokenExport';
 import {
   type ColorAutoFixResult,
+  resolveDualBackgroundConflict,
   resolvePrimaryButtonFix,
   solveColorForContrast,
 } from '@/utils/wcagAutoFix';
@@ -21,6 +27,14 @@ export {
   getContrastRatio,
   getRelativeLuminance,
 };
+export { resolveDualBackgroundConflict };
+
+/** 評估 Token 設定是否存在頁面與卡片底色明暗基調衝突，並回傳雙方案修正建議 */
+export function evaluateDualBackgroundConflict(
+  config: DesignTokenConfig,
+): DualBackgroundConflict | null {
+  return resolveDualBackgroundConflict(config.colors);
+}
 
 interface WcagPairDefinition {
   pairId: WcagPairId;
