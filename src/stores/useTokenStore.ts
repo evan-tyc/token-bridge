@@ -11,16 +11,20 @@ import {
 } from '@/constants/tokens';
 import type {
   DesignTokenConfig,
+  DualBackgroundConflict,
+  DualBackgroundFixOption,
+  DualBackgroundFixOutcome,
+  DualBackgroundPolarity,
   TokenColorKey,
   TokenPreset,
   TokenPresetId,
-  WcagFixOutcome,
+  WcagPairFixOutcome,
   WcagPairId,
 } from '@/types/tokens';
 import { normalizeHexColor } from '@/utils/color';
 import { resolveOnPrimaryHex, toPreviewCssVars } from '@/utils/tokenExport';
 import { clampTokenInt, sanitizeTokenConfig } from '@/utils/tokenSanitizer';
-import { evaluateWcagChecks } from '@/utils/wcag';
+import { evaluateDualBackgroundConflict, evaluateWcagChecks } from '@/utils/wcag';
 
 function areColorsEqual(a: DesignTokenConfig['colors'], b: DesignTokenConfig['colors']): boolean {
   return (
@@ -42,6 +46,21 @@ function areTokensEqual(a: DesignTokenConfig, b: DesignTokenConfig): boolean {
   );
 }
 
+function formatDualBackgroundToastMessage(option: DualBackgroundFixOption): string {
+  const polarityLabel = option.polarity === 'light' ? '統一淺底' : '統一深底';
+  const bgLabel = option.adjustedBgKey === 'background' ? '頁面底色' : '卡片底色';
+  const changedPrimary = option.changedKeys.includes('textPrimary');
+  const changedMuted = option.changedKeys.includes('textMuted');
+
+  if (!changedPrimary && !changedMuted) {
+    return `已${polarityLabel}：${bgLabel}改為 ${option.targetBgHex}`;
+  }
+  if (changedPrimary && changedMuted) {
+    return `已${polarityLabel}：更新${bgLabel}與主／次文字`;
+  }
+  return `已${polarityLabel}：更新${bgLabel}與${changedPrimary ? '主文字' : '次文字'}`;
+}
+
 /** TokenBridge 設計 Token 核心狀態管理 */
 export const useTokenStore = defineStore('tokens', () => {
   const tokens = ref<DesignTokenConfig>(createDefaultTokens());
@@ -50,6 +69,9 @@ export const useTokenStore = defineStore('tokens', () => {
   const onPrimaryHex = computed(() => resolveOnPrimaryHex(tokens.value.primaryTextMode));
   const previewCssVars = computed(() => toPreviewCssVars(tokens.value));
   const wcagResults = computed(() => evaluateWcagChecks(tokens.value));
+  const dualBackgroundConflict = computed<DualBackgroundConflict | null>(() =>
+    evaluateDualBackgroundConflict(tokens.value),
+  );
   const wcagPassCount = computed(() => wcagResults.value.filter((item) => item.passAA).length);
   const wcagFailCount = computed(() => wcagResults.value.length - wcagPassCount.value);
   const canUndo = computed(() => previousSnapshot.value !== null);
@@ -121,7 +143,7 @@ export const useTokenStore = defineStore('tokens', () => {
     return applied ? preset : null;
   }
 
-  function applyWcagColorFix(pairId: WcagPairId): WcagFixOutcome | null {
+  function applyWcagColorFix(pairId: WcagPairId): WcagPairFixOutcome | null {
     const result = wcagResults.value.find((item) => item.pairId === pairId);
     if (!result || result.passAA || !result.suggestedFixHex) {
       return null;
@@ -139,7 +161,7 @@ export const useTokenStore = defineStore('tokens', () => {
     };
   }
 
-  function applyPrimaryTextModeFix(): WcagFixOutcome | null {
+  function applyPrimaryTextModeFix(): WcagPairFixOutcome | null {
     const result = wcagResults.value.find((item) => item.pairId === 'onPrimaryOnPrimary');
     if (!result || result.passAA || !result.suggestedPrimaryTextMode) {
       return null;
@@ -154,6 +176,33 @@ export const useTokenStore = defineStore('tokens', () => {
       pairId: 'onPrimaryOnPrimary',
       kind: 'primaryTextMode',
       message: `已將按鈕改為${mode === 'dark' ? '深字' : '白字'}（${ON_PRIMARY_HEX[mode]}）`,
+    };
+  }
+
+  function applyDualBackgroundFix(
+    polarity: DualBackgroundPolarity,
+  ): DualBackgroundFixOutcome | null {
+    const conflict = dualBackgroundConflict.value;
+    if (!conflict) {
+      return null;
+    }
+    const option = conflict.options.find((item) => item.polarity === polarity);
+    if (!option) {
+      return null;
+    }
+    const next = cloneTokens(tokens.value);
+    next.colors = {
+      ...next.colors,
+      ...option.patch,
+    };
+    if (!applyTokensSnapshot(next)) {
+      return null;
+    }
+    return {
+      kind: 'dualBackground',
+      polarity,
+      changedKeys: option.changedKeys,
+      message: formatDualBackgroundToastMessage(option),
     };
   }
 
@@ -181,6 +230,7 @@ export const useTokenStore = defineStore('tokens', () => {
     onPrimaryHex,
     previewCssVars,
     wcagResults,
+    dualBackgroundConflict,
     wcagPassCount,
     wcagFailCount,
     canUndo,
@@ -192,6 +242,7 @@ export const useTokenStore = defineStore('tokens', () => {
     applyPreset,
     applyWcagColorFix,
     applyPrimaryTextModeFix,
+    applyDualBackgroundFix,
     undoLastApply,
     clearUndoSnapshot,
     resetToDefault,

@@ -330,4 +330,54 @@ describe('useTokenStore', () => {
     expect(() => store.wcagResults).not.toThrow();
     expect(store.wcagPassCount).toBe(5);
   });
+
+  it('exposes dualBackgroundConflict reactively and restores all linked color edits in a single undoLastApply step', () => {
+    const store = useTokenStore();
+    expect(store.dualBackgroundConflict).toBeNull();
+    expect(store.applyDualBackgroundFix('light')).toBeNull();
+
+    store.setColor('background', '#0001F7');
+    expect(store.dualBackgroundConflict).not.toBeNull();
+    expect(store.dualBackgroundConflict?.options[0].polarity).toBe('light');
+    expect(store.wcagFailCount).toBe(2);
+
+    // 1. Apply single-color light option -> clears conflict & passes 5/5 with target hex toast
+    const lightOutcome = store.applyDualBackgroundFix('light');
+    expect(lightOutcome).not.toBeNull();
+    expect(lightOutcome?.kind).toBe('dualBackground');
+    expect(lightOutcome?.polarity).toBe('light');
+    expect(lightOutcome?.changedKeys).toEqual(['background']);
+    expect(lightOutcome?.message).toContain('已統一淺底：頁面底色改為');
+    expect(lightOutcome?.message).toContain(store.tokens.colors.background);
+    expect(store.dualBackgroundConflict).toBeNull();
+    expect(store.wcagPassCount).toBe(5);
+    expect(store.canUndo).toBe(true);
+
+    // Undo restores #0001F7 and conflict state in one step
+    expect(store.undoLastApply()).toBe(true);
+    expect(store.tokens.colors.background).toBe('#0001F7');
+    expect(store.dualBackgroundConflict).not.toBeNull();
+    expect(store.canUndo).toBe(false);
+
+    // 2. Apply multi-color dark option -> updates surface + textPrimary + textMuted atomically
+    const darkOutcome = store.applyDualBackgroundFix('dark');
+    expect(darkOutcome).not.toBeNull();
+    expect(darkOutcome?.kind).toBe('dualBackground');
+    expect(darkOutcome?.polarity).toBe('dark');
+    expect(darkOutcome?.changedKeys).toEqual(['surface', 'textPrimary', 'textMuted']);
+    expect(darkOutcome?.message).toBe('已統一深底：更新卡片底色與主／次文字');
+    expect(store.dualBackgroundConflict).toBeNull();
+    expect(store.wcagPassCount).toBe(5);
+    expect(store.canUndo).toBe(true);
+
+    // Single undo step restores all 3 modified tokens back to pre-fix draft
+    expect(store.undoLastApply()).toBe(true);
+    expect(store.tokens.colors.background).toBe('#0001F7');
+    expect(store.tokens.colors.surface).toBe('#FFFFFF');
+    expect(store.tokens.colors.textPrimary).toBe('#0F172A');
+    expect(store.tokens.colors.textMuted).toBe('#475569');
+    expect(store.dualBackgroundConflict).not.toBeNull();
+    expect(store.wcagFailCount).toBe(2);
+    expect(store.canUndo).toBe(false);
+  });
 });

@@ -71,11 +71,20 @@ export interface DualBackgroundConflict {
   options: readonly [DualBackgroundFixOption, DualBackgroundFixOption];
 }
 
-export interface WcagFixOutcome {
+export interface WcagPairFixOutcome {
   pairId: WcagPairId;
   kind: 'color' | 'primaryTextMode';
   message: string;
 }
+
+export interface DualBackgroundFixOutcome {
+  kind: 'dualBackground';
+  polarity: DualBackgroundPolarity;
+  changedKeys: readonly DualBackgroundFixColorKey[];
+  message: string;
+}
+
+export type WcagFixOutcome = WcagPairFixOutcome | DualBackgroundFixOutcome;
 
 export interface ThemeProposal {
   id: string;
