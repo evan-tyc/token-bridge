@@ -52,7 +52,7 @@ function handleInput(event: Event): void {
 </script>
 
 <template>
-  <div class="space-y-1.5 border border-zinc-300 bg-white px-3 py-2.5">
+  <div class="space-y-1.5 border border-zinc-300 bg-white px-3 py-2.5 select-none">
     <div class="flex items-center justify-between gap-2">
       <label :for="id" class="text-[13px] font-medium text-zinc-900">
         {{ props.label }}

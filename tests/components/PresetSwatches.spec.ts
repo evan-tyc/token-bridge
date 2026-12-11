@@ -22,8 +22,11 @@ describe('PresetSwatches', () => {
     const bBtn = wrapper.get('[data-testid="preset-swatch-terracotta"]');
     const cBtn = wrapper.get('[data-testid="preset-swatch-pine"]');
 
+    expect(wrapper.get('section > div').classes()).toContain('h-6');
+
     expect(aBtn.attributes('aria-pressed')).toBe('true');
-    expect(aBtn.classes()).toContain('ring-zinc-900');
+    expect(aBtn.classes()).toContain('border-zinc-300');
+    expect(aBtn.classes()).not.toContain('ring-zinc-900');
     expect(aBtn.get('[data-testid="preset-code-badge"]').text()).toBe('A');
     expect(aBtn.get('[data-testid="preset-code-badge"]').classes()).toEqual(
       expect.arrayContaining(['bg-zinc-900', 'text-white']),
