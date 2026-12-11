@@ -16,7 +16,7 @@ describe('WcagCheckPanel', () => {
       },
     });
 
-    expect(wrapper.text()).toContain('03');
+    expect(wrapper.text()).toContain('02');
     expect(wrapper.text()).toContain('無障礙檢核');
     expect(wrapper.get('[data-testid="wcag-summary"]').text()).toBe('5/5 通過');
 
@@ -33,7 +33,7 @@ describe('WcagCheckPanel', () => {
 
     rows.forEach((row, index) => {
       const target = expected[index]!;
-      expect(row.classes()).toContain('grid-cols-[minmax(0,1fr)_4.5rem_3.75rem]');
+      expect(row.classes()).toContain('grid-cols-[minmax(0,1fr)_4.75rem_4rem]');
       expect(row.text()).toContain(target.name);
 
       const ratioEl = row.get('[data-testid="wcag-ratio"]');
@@ -44,7 +44,7 @@ describe('WcagCheckPanel', () => {
 
       const badgeEl = row.get('[data-testid="wcag-badge"]');
       expect(badgeEl.text()).toBe(target.badge);
-      expect(badgeEl.classes()).toEqual(expect.arrayContaining(['w-[3.75rem]', 'justify-center']));
+      expect(badgeEl.classes()).toEqual(expect.arrayContaining(['w-16', 'justify-center']));
     });
   });
 
@@ -290,5 +290,26 @@ describe('WcagCheckPanel', () => {
     await lightBtn.trigger('click');
     await darkBtn.trigger('click');
     expect(wrapper.emitted('apply-dual-bg-fix')).toEqual([['light'], ['dark']]);
+  });
+
+  it('deduplicates identical color fix buttons when the same text color fails on both backgrounds', async () => {
+    const config = createDefaultTokens();
+    config.colors.textMuted = '#CBD5E1';
+    const results = evaluateWcagChecks(config);
+
+    const wrapper = mount(WcagCheckPanel, {
+      props: {
+        results,
+        passCount: 3,
+      },
+    });
+
+    const fixBtns = wrapper.findAll('[data-testid="wcag-fix-color-btn"]');
+    expect(fixBtns).toHaveLength(1);
+    expect(wrapper.findAll('[data-testid="wcag-dedup-hint"]')).toHaveLength(1);
+    expect(wrapper.get('[data-testid="wcag-dedup-hint"]').text()).toContain('次文字');
+
+    await fixBtns[0]!.trigger('click');
+    expect(wrapper.emitted('apply-color-fix')).toEqual([['textMutedOnBackground']]);
   });
 });

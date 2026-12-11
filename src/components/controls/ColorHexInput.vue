@@ -1,12 +1,20 @@
 <script setup lang="ts">
-import { ref, watch } from 'vue';
+import { onBeforeUnmount, ref, watch } from 'vue';
 import { normalizeFullHexColor, normalizeHexColor } from '@/utils/color';
 
-const props = defineProps<{
-  id: string;
-  label: string;
-  modelValue: string;
-}>();
+const props = withDefaults(
+  defineProps<{
+    id: string;
+    label: string;
+    modelValue: string;
+    highlighted?: boolean;
+    hasWcagWarning?: boolean;
+  }>(),
+  {
+    highlighted: false,
+    hasWcagWarning: false,
+  },
+);
 
 const emit = defineEmits<{
   'update:modelValue': [value: string];
@@ -14,7 +22,25 @@ const emit = defineEmits<{
 
 const draft = ref(props.modelValue);
 const isFocused = ref(false);
+const invalidNotice = ref<string | null>(null);
 const textInputRef = ref<HTMLInputElement | null>(null);
+let invalidTimer: ReturnType<typeof setTimeout> | null = null;
+
+function clearInvalidTimer(): void {
+  if (invalidTimer !== null) {
+    clearTimeout(invalidTimer);
+    invalidTimer = null;
+  }
+}
+
+function showInvalidNotice(): void {
+  clearInvalidTimer();
+  invalidNotice.value = '已還原：請輸入 3 或 6 碼色碼';
+  invalidTimer = setTimeout(() => {
+    invalidNotice.value = null;
+    invalidTimer = null;
+  }, 2000);
+}
 
 watch(
   () => props.modelValue,
@@ -25,12 +51,18 @@ watch(
   },
 );
 
+onBeforeUnmount(() => {
+  clearInvalidTimer();
+});
+
 function handlePickerInput(event: Event): void {
   const target = event.target as HTMLInputElement;
   const normalized = normalizeHexColor(target.value);
   if (!normalized) {
     return;
   }
+  clearInvalidTimer();
+  invalidNotice.value = null;
   draft.value = normalized;
   emit('update:modelValue', normalized);
 }
@@ -45,6 +77,8 @@ function handleTextInput(event: Event): void {
   draft.value = target.value;
   const normalized = normalizeFullHexColor(target.value);
   if (normalized) {
+    clearInvalidTimer();
+    invalidNotice.value = null;
     emit('update:modelValue', normalized);
   }
 }
@@ -52,11 +86,14 @@ function handleTextInput(event: Event): void {
 function commitDraft(): void {
   const normalized = normalizeHexColor(draft.value);
   if (normalized) {
+    clearInvalidTimer();
+    invalidNotice.value = null;
     draft.value = normalized;
     emit('update:modelValue', normalized);
     return;
   }
   draft.value = props.modelValue;
+  showInvalidNotice();
 }
 
 function handleTextBlur(): void {
@@ -67,22 +104,43 @@ function handleTextBlur(): void {
 function handleEnter(): void {
   commitDraft();
 }
+
+function handleEscape(): void {
+  clearInvalidTimer();
+  invalidNotice.value = null;
+  draft.value = props.modelValue;
+  textInputRef.value?.blur();
+}
 </script>
 
 <template>
-  <div class="border border-zinc-900 bg-white">
+  <div
+    class="border bg-white transition-colors"
+    :class="
+      props.highlighted
+        ? 'border-zinc-900 bg-amber-50/40 ring-2 ring-zinc-900/25'
+        : 'border-zinc-300 focus-within:border-zinc-900 hover:border-zinc-500'
+    "
+  >
     <label
       :for="`${id}-hex`"
-      class="block border-b border-zinc-200 px-2.5 py-1 text-[11px] font-medium text-zinc-700"
+      class="flex items-center justify-between gap-1 border-b border-zinc-200 px-2.5 py-1.5 text-xs font-medium text-zinc-700"
     >
-      {{ label }}
+      <span class="truncate">{{ label }}</span>
+      <span
+        v-if="props.hasWcagWarning"
+        class="h-2 w-2 shrink-0 rounded-full bg-red-600"
+        title="目前涉及對比度未通過項目"
+      >
+        <span class="sr-only">對比度未通過</span>
+      </span>
     </label>
     <div
-      class="flex items-center gap-2 px-2 py-1 focus-within:ring-2 focus-within:ring-zinc-900 focus-within:ring-offset-1"
+      class="flex items-center gap-2 px-2.5 py-1.5 focus-within:ring-2 focus-within:ring-zinc-900 focus-within:ring-offset-1"
     >
       <label
         :for="`${id}-picker`"
-        class="relative block h-6 w-6 shrink-0 cursor-pointer border border-zinc-900"
+        class="relative block h-7 w-7 shrink-0 cursor-pointer border border-zinc-400 has-[:focus-visible]:ring-2 has-[:focus-visible]:ring-zinc-900 has-[:focus-visible]:ring-offset-1"
         :style="{ backgroundColor: modelValue }"
         :title="`選擇${label}`"
       >
@@ -104,12 +162,21 @@ function handleEnter(): void {
         spellcheck="false"
         autocomplete="off"
         autocapitalize="characters"
-        class="w-full min-w-0 bg-transparent font-mono text-xs text-zinc-900 uppercase tabular-nums outline-none"
+        class="w-full min-w-0 bg-transparent font-mono text-[13px] text-zinc-900 uppercase tabular-nums outline-none"
         @focus="handleTextFocus"
         @input="handleTextInput"
         @blur="handleTextBlur"
         @keydown.enter="handleEnter"
+        @keydown.escape.stop="handleEscape"
       />
     </div>
+    <p
+      v-if="invalidNotice"
+      data-testid="hex-invalid-notice"
+      role="status"
+      class="border-t border-red-200 bg-red-50 px-2.5 py-1 text-[11px] leading-snug text-red-700"
+    >
+      {{ invalidNotice }}
+    </p>
   </div>
 </template>

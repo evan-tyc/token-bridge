@@ -84,4 +84,30 @@ describe('ColorHexInput', () => {
     expect((textInput.element as HTMLInputElement).value).toBe('#1D4ED8');
     expect(wrapper.emitted('update:modelValue')).toEqual([['#1D4ED8'], ['#1D4ED8']]);
   });
+
+  it('shows inline invalid notice on blur restore and cancels cleanly on Escape without bubbling', async () => {
+    const wrapper = mount(ColorHexInput, {
+      props: {
+        id: 'primary',
+        label: '主色',
+        modelValue: '#1D4ED8',
+      },
+    });
+
+    const textInput = wrapper.get('input[type="text"]');
+    await textInput.trigger('focus');
+    await textInput.setValue('invalid-hex');
+    await textInput.trigger('blur');
+
+    expect((textInput.element as HTMLInputElement).value).toBe('#1D4ED8');
+    expect(wrapper.get('[data-testid="hex-invalid-notice"]').text()).toContain('3 或 6 碼色碼');
+
+    await textInput.trigger('focus');
+    await textInput.setValue('#ABC');
+    await textInput.trigger('keydown.escape');
+
+    expect((textInput.element as HTMLInputElement).value).toBe('#1D4ED8');
+    expect(wrapper.find('[data-testid="hex-invalid-notice"]').exists()).toBe(false);
+    expect(wrapper.emitted('update:modelValue')).toBeUndefined();
+  });
 });

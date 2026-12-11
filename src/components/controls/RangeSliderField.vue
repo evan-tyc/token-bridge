@@ -40,14 +40,23 @@ function handleInput(event: Event): void {
 </script>
 
 <template>
-  <div class="space-y-1">
+  <div class="space-y-1.5 border border-zinc-300 bg-white px-3 py-2.5">
     <div class="flex items-center justify-between gap-2">
-      <label :for="id" class="text-xs font-medium text-zinc-900">
+      <label :for="id" class="text-[13px] font-medium text-zinc-900">
         {{ props.label }}
       </label>
-      <span class="w-14 text-right font-mono text-xs font-semibold text-zinc-900 tabular-nums">
-        {{ props.modelValue }}{{ props.unit }}
-      </span>
+      <div class="flex items-center gap-2">
+        <span
+          class="h-4 w-4 border-2 border-zinc-900 bg-zinc-100"
+          :style="{ borderRadius: `${Math.min(props.modelValue, 8)}px` }"
+          aria-hidden="true"
+        />
+        <span
+          class="w-12 text-right font-mono text-[13px] font-semibold text-zinc-900 tabular-nums"
+        >
+          {{ props.modelValue }}{{ props.unit }}
+        </span>
+      </div>
     </div>
     <input
       :id="id"
@@ -60,7 +69,7 @@ function handleInput(event: Event): void {
       :style="{ '--slider-progress': progressPercent }"
       @input="handleInput"
     />
-    <div class="flex justify-between font-mono text-[10px] leading-none text-zinc-500 tabular-nums">
+    <div class="flex justify-between font-mono text-xs leading-none text-zinc-500 tabular-nums">
       <span>{{ props.min }}{{ props.unit }}</span>
       <span>{{ props.max }}{{ props.unit }}</span>
     </div>

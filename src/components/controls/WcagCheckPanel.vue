@@ -16,10 +16,12 @@ const props = withDefaults(
     passCount: number;
     dualBackgroundConflict?: DualBackgroundConflict | null;
     idPrefix?: string;
+    stepNumber?: string;
   }>(),
   {
     dualBackgroundConflict: null,
     idPrefix: '',
+    stepNumber: '02',
   },
 );
 
@@ -29,6 +31,11 @@ const emit = defineEmits<{
   'apply-dual-bg-fix': [polarity: DualBackgroundPolarity];
 }>();
 
+const DUPLICATE_SURFACE_SOURCE_MAP: Partial<Record<WcagPairId, WcagPairId>> = {
+  textPrimaryOnSurface: 'textPrimaryOnBackground',
+  textMutedOnSurface: 'textMutedOnBackground',
+};
+
 const headingId = computed(() =>
   props.idPrefix ? `${props.idPrefix}-section-wcag-heading` : 'section-wcag-heading',
 );
@@ -36,6 +43,18 @@ const headingId = computed(() =>
 const allPassed = computed(
   () => props.results.length > 0 && props.passCount === props.results.length,
 );
+
+function getDuplicateSourcePair(item: WcagCheckResult): WcagCheckResult | null {
+  const sourceId = DUPLICATE_SURFACE_SOURCE_MAP[item.pairId];
+  if (!sourceId || !item.suggestedFixHex) {
+    return null;
+  }
+  const sourceItem = props.results.find((entry) => entry.pairId === sourceId);
+  if (sourceItem && !sourceItem.passAA && sourceItem.suggestedFixHex === item.suggestedFixHex) {
+    return sourceItem;
+  }
+  return null;
+}
 
 function hasFixBlock(item: WcagCheckResult): boolean {
   if (item.suggestedPrimaryTextMode || item.suggestedFixHex) {
@@ -103,26 +122,26 @@ function getBadgeClass(item: WcagCheckResult): string {
     return 'border-red-700 bg-red-700 text-white';
   }
   if (item.passAAA) {
-    return 'border-emerald-800 bg-emerald-800 text-white';
+    return 'border-emerald-700 bg-emerald-50 text-emerald-900';
   }
-  return 'border-emerald-300 bg-emerald-50 text-emerald-800';
+  return 'border-emerald-300 bg-emerald-50/60 text-emerald-800';
 }
 </script>
 
 <template>
-  <section :aria-labelledby="headingId" class="px-4 py-2.5">
-    <div class="mb-2 flex items-center justify-between gap-2">
+  <section :aria-labelledby="headingId" class="px-4 py-3.5">
+    <div class="mb-3 flex items-center justify-between gap-2">
       <div class="flex items-center gap-2">
-        <span class="bg-zinc-900 px-1.5 py-0.5 font-mono text-[11px] font-medium text-white">
-          03
+        <span class="bg-zinc-900 px-1.5 py-0.5 font-mono text-xs font-semibold text-white">
+          {{ props.stepNumber }}
         </span>
-        <h2 :id="headingId" class="text-xs font-semibold tracking-wide text-zinc-900">
+        <h2 :id="headingId" class="text-sm font-semibold tracking-wide text-zinc-900">
           無障礙檢核
         </h2>
       </div>
       <span
         data-testid="wcag-summary"
-        class="font-mono text-[11px] font-semibold tabular-nums"
+        class="font-mono text-xs font-semibold tabular-nums"
         :class="allPassed ? 'text-emerald-800' : 'text-red-700'"
       >
         {{ props.passCount }}/{{ props.results.length }} 通過
@@ -132,23 +151,23 @@ function getBadgeClass(item: WcagCheckResult): string {
     <div
       v-if="props.dualBackgroundConflict"
       data-testid="wcag-dual-bg-conflict"
-      class="mb-2.5 rounded-none border border-zinc-900 bg-zinc-50 p-2"
+      class="mb-3 rounded-none border border-zinc-900 bg-zinc-50 p-3"
     >
       <p
         data-testid="wcag-dual-bg-description"
-        class="mb-2 text-[11px] leading-snug font-medium text-red-700"
+        class="mb-2.5 text-xs leading-relaxed font-medium text-red-700"
       >
         {{ props.dualBackgroundConflict.description }}
       </p>
 
-      <div class="grid grid-cols-1 gap-1.5 min-[340px]:grid-cols-2">
+      <div class="grid grid-cols-1 gap-2 min-[340px]:grid-cols-2">
         <button
           v-for="(option, index) in props.dualBackgroundConflict.options"
           :key="option.polarity"
           type="button"
           :data-testid="`wcag-dual-bg-option-${option.polarity}`"
           :aria-label="getDualBgAriaLabel(option)"
-          class="flex w-full cursor-pointer flex-col items-stretch gap-1 rounded-none border border-zinc-900 px-2 py-1.5 text-left transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-zinc-900"
+          class="flex w-full cursor-pointer flex-col items-stretch gap-1.5 rounded-none border border-zinc-900 px-2.5 py-2 text-left transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-zinc-900"
           :class="
             index === 0
               ? 'bg-zinc-900 text-white hover:bg-zinc-800'
@@ -157,12 +176,20 @@ function getBadgeClass(item: WcagCheckResult): string {
           @click="emit('apply-dual-bg-fix', option.polarity)"
         >
           <span class="flex items-center justify-between gap-1.5">
-            <span class="text-[11px] leading-none font-semibold">
-              {{ getDualBgLabel(option) }}
+            <span class="inline-flex items-center gap-1.5">
+              <span class="text-xs leading-none font-semibold">
+                {{ getDualBgLabel(option) }}
+              </span>
+              <span
+                v-if="index === 0"
+                class="border border-white/40 px-1 py-0.5 text-[10px] leading-none font-medium text-white"
+              >
+                推薦
+              </span>
             </span>
             <span
               data-testid="wcag-dual-bg-preview"
-              class="inline-flex h-4 w-6 shrink-0 items-center justify-center rounded-none border font-sans text-[10px] leading-none font-semibold"
+              class="inline-flex h-5 w-7 shrink-0 items-center justify-center rounded-none border font-sans text-[11px] leading-none font-semibold"
               :class="index === 0 ? 'border-white/50' : 'border-zinc-900/40'"
               :style="{
                 backgroundColor: option.targetBgHex,
@@ -176,7 +203,7 @@ function getBadgeClass(item: WcagCheckResult): string {
 
           <span
             data-testid="wcag-dual-bg-meta"
-            class="truncate text-[10px] leading-tight"
+            class="truncate text-[11px] leading-tight"
             :class="index === 0 ? 'text-zinc-300' : 'text-zinc-600'"
           >
             <template v-if="getDualBgAffectedSummary(option)">
@@ -191,52 +218,61 @@ function getBadgeClass(item: WcagCheckResult): string {
       </div>
     </div>
 
-    <ul class="space-y-1">
+    <ul class="space-y-2">
       <li
         v-for="item in props.results"
         :key="item.pairId"
-        class="py-0.5"
-        :class="!item.passAA && hasFixBlock(item) ? 'pb-1.5 last:pb-0.5' : ''"
+        class="border px-3 py-2 transition-colors"
+        :class="item.passAA ? 'border-zinc-200 bg-white' : 'border-red-300 bg-red-50/70'"
       >
         <div
           data-testid="wcag-row"
-          class="grid grid-cols-[minmax(0,1fr)_4.5rem_3.75rem] items-center gap-x-2"
+          class="grid grid-cols-[minmax(0,1fr)_4.75rem_4rem] items-center gap-x-2"
         >
           <div class="flex min-w-0 items-center gap-2">
             <span
-              class="h-2 w-2 shrink-0 rounded-full"
+              class="h-2.5 w-2.5 shrink-0 rounded-full"
               :class="getDotClass(item)"
               aria-hidden="true"
             />
-            <span class="truncate text-xs text-zinc-800">{{ item.pairName }}</span>
+            <span class="truncate text-[13px] text-zinc-800">{{ item.pairName }}</span>
           </div>
 
           <span
             data-testid="wcag-ratio"
-            class="text-right font-mono text-xs text-zinc-700 tabular-nums"
+            class="text-right font-mono text-[13px] text-zinc-700 tabular-nums"
           >
             {{ formatContrastRatio(item.ratio) }}
           </span>
 
           <span
             data-testid="wcag-badge"
-            class="inline-flex h-5 w-[3.75rem] items-center justify-center border font-mono text-[11px] leading-none font-semibold"
+            class="inline-flex h-6 w-16 items-center justify-center border font-mono text-xs leading-none font-semibold"
             :class="getBadgeClass(item)"
           >
             {{ getBadgeLabel(item) }}
           </span>
         </div>
 
-        <div v-if="!item.passAA && hasFixBlock(item)" data-testid="wcag-fix-actions" class="mt-1">
+        <div v-if="!item.passAA && hasFixBlock(item)" data-testid="wcag-fix-actions" class="mt-2">
+          <p
+            v-if="getDuplicateSourcePair(item)"
+            data-testid="wcag-dedup-hint"
+            class="text-xs leading-snug text-zinc-600"
+          >
+            將隨上方「{{ getColorTargetLabel(item.pairId) }}」修正一併調整為
+            <span class="font-mono font-semibold tabular-nums">{{ item.suggestedFixHex }}</span>
+          </p>
+
           <div
-            v-if="item.pairId === 'onPrimaryOnPrimary' && item.suggestedPrimaryTextMode"
-            class="grid gap-1.5"
-            :class="item.suggestedFixHex ? 'grid-cols-2' : 'grid-cols-1'"
+            v-else-if="item.pairId === 'onPrimaryOnPrimary' && item.suggestedPrimaryTextMode"
+            class="grid gap-2"
+            :class="item.suggestedFixHex ? 'grid-cols-1 min-[340px]:grid-cols-2' : 'grid-cols-1'"
           >
             <button
               type="button"
               data-testid="wcag-fix-primary-mode-btn"
-              class="inline-flex min-h-7 w-full cursor-pointer items-center justify-center rounded-none border border-zinc-900 bg-zinc-900 px-2 py-1.5 text-[11px] leading-none font-medium text-white transition-colors hover:bg-zinc-800 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-zinc-900"
+              class="inline-flex min-h-9 w-full cursor-pointer items-center justify-center rounded-none border border-zinc-900 bg-zinc-900 px-2.5 py-2 text-xs leading-none font-medium text-white transition-colors hover:bg-zinc-800 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-zinc-900"
               @click="emit('apply-primary-text-mode')"
             >
               <span>
@@ -249,12 +285,12 @@ function getBadgeClass(item: WcagCheckResult): string {
               type="button"
               data-testid="wcag-fix-color-btn"
               :aria-label="`${getColorTargetLabel(item.pairId)}改為 ${item.suggestedFixHex}`"
-              class="inline-flex min-h-7 w-full cursor-pointer items-center justify-center gap-1.5 rounded-none border border-zinc-900 bg-white px-2 py-1.5 text-[11px] leading-none font-medium text-zinc-900 transition-colors hover:bg-zinc-100 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-zinc-900"
+              class="inline-flex min-h-9 w-full cursor-pointer items-center justify-center gap-1.5 rounded-none border border-zinc-900 bg-white px-2.5 py-2 text-xs leading-none font-medium text-zinc-900 transition-colors hover:bg-zinc-100 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-zinc-900"
               @click="emit('apply-color-fix', item.pairId)"
             >
               <span>{{ getColorTargetLabel(item.pairId) }}改為</span>
               <span
-                class="h-2.5 w-2.5 shrink-0 rounded-none border border-zinc-900/40"
+                class="h-3 w-3 shrink-0 rounded-none border border-zinc-900/40"
                 :style="{ backgroundColor: item.suggestedFixHex }"
                 aria-hidden="true"
               />
@@ -267,7 +303,7 @@ function getBadgeClass(item: WcagCheckResult): string {
             type="button"
             data-testid="wcag-fix-color-btn"
             :aria-label="`${getColorTargetLabel(item.pairId)}改為 ${item.suggestedFixHex}`"
-            class="flex min-h-7 w-full cursor-pointer items-center justify-between gap-2 rounded-none border border-zinc-900 px-2.5 py-1.5 text-[11px] leading-none font-medium transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-zinc-900"
+            class="flex min-h-9 w-full cursor-pointer items-center justify-between gap-2 rounded-none border border-zinc-900 px-3 py-2 text-xs leading-none font-medium transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-zinc-900"
             :class="
               item.pairId === 'onPrimaryOnPrimary'
                 ? 'bg-zinc-900 text-white hover:bg-zinc-800'
@@ -278,7 +314,7 @@ function getBadgeClass(item: WcagCheckResult): string {
             <span>{{ getColorTargetLabel(item.pairId) }}改為</span>
             <span class="inline-flex shrink-0 items-center gap-1.5">
               <span
-                class="h-2.5 w-2.5 shrink-0 rounded-none border"
+                class="h-3 w-3 shrink-0 rounded-none border"
                 :class="
                   item.pairId === 'onPrimaryOnPrimary' ? 'border-white/70' : 'border-zinc-900/40'
                 "
@@ -289,16 +325,19 @@ function getBadgeClass(item: WcagCheckResult): string {
             </span>
           </button>
 
-          <div v-else-if="!props.dualBackgroundConflict && item.unfixableReason" class="space-y-1">
+          <div
+            v-else-if="!props.dualBackgroundConflict && item.unfixableReason"
+            class="space-y-1.5"
+          >
             <button
               type="button"
               disabled
               data-testid="wcag-unfixable-btn"
-              class="flex min-h-7 w-full cursor-not-allowed items-center justify-center rounded-none border border-zinc-300 bg-zinc-100 px-2.5 py-1.5 text-[11px] leading-none font-medium text-zinc-400"
+              class="flex min-h-9 w-full cursor-not-allowed items-center justify-center rounded-none border border-zinc-300 bg-zinc-100 px-3 py-2 text-xs leading-none font-medium text-zinc-400"
             >
               無法自動修正
             </button>
-            <p data-testid="wcag-unfixable-reason" class="text-[11px] leading-snug text-red-700">
+            <p data-testid="wcag-unfixable-reason" class="text-xs leading-snug text-red-700">
               {{ item.unfixableReason }}
             </p>
           </div>

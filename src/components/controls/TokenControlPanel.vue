@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { computed } from 'vue';
 import ColorHexInput from '@/components/controls/ColorHexInput.vue';
 import FontSizeSegmentedControl from '@/components/controls/FontSizeSegmentedControl.vue';
 import PresetSwatches from '@/components/controls/PresetSwatches.vue';
@@ -13,18 +14,29 @@ import {
 import { useTokenStore } from '@/stores/useTokenStore';
 import type {
   DualBackgroundPolarity,
+  TokenColorKey,
   TokenPreset,
   TokenPresetId,
   WcagFixOutcome,
   WcagPairId,
 } from '@/types/tokens';
 
+const PAIR_INVOLVED_KEYS: Record<WcagPairId, readonly TokenColorKey[]> = {
+  textPrimaryOnBackground: ['textPrimary', 'background'],
+  textPrimaryOnSurface: ['textPrimary', 'surface'],
+  textMutedOnBackground: ['textMuted', 'background'],
+  textMutedOnSurface: ['textMuted', 'surface'],
+  onPrimaryOnPrimary: ['primary'],
+};
+
 const props = withDefaults(
   defineProps<{
     idPrefix?: string;
+    highlightedKeys?: readonly TokenColorKey[];
   }>(),
   {
     idPrefix: '',
+    highlightedKeys: () => [],
   },
 );
 
@@ -34,6 +46,18 @@ const emit = defineEmits<{
 }>();
 
 const tokenStore = useTokenStore();
+
+const failedColorKeys = computed<Set<TokenColorKey>>(() => {
+  const keys = new Set<TokenColorKey>();
+  for (const result of tokenStore.wcagResults) {
+    if (!result.passAA) {
+      for (const key of PAIR_INVOLVED_KEYS[result.pairId]) {
+        keys.add(key);
+      }
+    }
+  }
+  return keys;
+});
 
 function scopedId(base: string): string {
   return props.idPrefix ? `${props.idPrefix}-${base}` : base;
@@ -69,7 +93,7 @@ function handleApplyDualBgFix(polarity: DualBackgroundPolarity): void {
 </script>
 
 <template>
-  <div class="divide-y divide-zinc-900 bg-white text-zinc-900">
+  <div class="divide-y divide-zinc-200 bg-white text-zinc-900">
     <PresetSwatches
       :presets="TOKEN_PRESETS"
       :active-preset-id="tokenStore.activePresetId"
@@ -77,51 +101,64 @@ function handleApplyDualBgFix(polarity: DualBackgroundPolarity): void {
       @select="handleSelectPreset"
     />
 
-    <section :aria-labelledby="scopedId('section-colors-heading')" class="px-4 py-2.5">
-      <div class="mb-2 flex items-center justify-between gap-2">
+    <section :aria-labelledby="scopedId('section-colors-heading')" class="px-4 py-3.5">
+      <div class="mb-2.5 flex items-center justify-between gap-2">
         <div class="flex items-center gap-2">
-          <span class="bg-zinc-900 px-1.5 py-0.5 font-mono text-[11px] font-medium text-white">
+          <span class="bg-zinc-900 px-1.5 py-0.5 font-mono text-xs font-semibold text-white">
             01
           </span>
           <h2
             :id="scopedId('section-colors-heading')"
-            class="text-xs font-semibold tracking-wide text-zinc-900"
+            class="text-sm font-semibold tracking-wide text-zinc-900"
           >
             色彩配置
           </h2>
         </div>
-        <span class="font-mono text-[11px] text-zinc-500">6 TOKENS</span>
+        <span class="font-mono text-xs text-zinc-500">6 TOKENS</span>
       </div>
 
-      <div class="grid grid-cols-2 gap-2">
+      <div class="grid grid-cols-2 gap-2.5">
         <ColorHexInput
           v-for="field in TOKEN_COLOR_FIELDS"
           :id="scopedId(`token-color-${field.key}`)"
           :key="field.key"
           :label="field.label"
           :model-value="tokenStore.tokens.colors[field.key]"
+          :highlighted="props.highlightedKeys.includes(field.key)"
+          :has-wcag-warning="failedColorKeys.has(field.key)"
           @update:model-value="(hex) => tokenStore.setColor(field.key, hex)"
         />
       </div>
     </section>
 
-    <section :aria-labelledby="scopedId('section-scale-heading')" class="px-4 py-2.5">
-      <div class="mb-2 flex items-center justify-between gap-2">
+    <WcagCheckPanel
+      :results="tokenStore.wcagResults"
+      :pass-count="tokenStore.wcagPassCount"
+      :dual-background-conflict="tokenStore.dualBackgroundConflict"
+      :id-prefix="props.idPrefix"
+      step-number="02"
+      @apply-color-fix="handleApplyColorFix"
+      @apply-primary-text-mode="handleApplyPrimaryTextMode"
+      @apply-dual-bg-fix="handleApplyDualBgFix"
+    />
+
+    <section :aria-labelledby="scopedId('section-scale-heading')" class="px-4 py-3.5">
+      <div class="mb-2.5 flex items-center justify-between gap-2">
         <div class="flex items-center gap-2">
-          <span class="bg-zinc-900 px-1.5 py-0.5 font-mono text-[11px] font-medium text-white">
-            02
+          <span class="bg-zinc-900 px-1.5 py-0.5 font-mono text-xs font-semibold text-white">
+            03
           </span>
           <h2
             :id="scopedId('section-scale-heading')"
-            class="text-xs font-semibold tracking-wide text-zinc-900"
+            class="text-sm font-semibold tracking-wide text-zinc-900"
           >
             圓角與字級
           </h2>
         </div>
-        <span class="font-mono text-[11px] text-zinc-500">SCALE</span>
+        <span class="font-mono text-xs text-zinc-500">SCALE</span>
       </div>
 
-      <div class="space-y-2.5">
+      <div class="space-y-3">
         <RangeSliderField
           :id="scopedId('token-radius-px')"
           label="元件圓角"
@@ -141,15 +178,5 @@ function handleApplyDualBgFix(polarity: DualBackgroundPolarity): void {
         />
       </div>
     </section>
-
-    <WcagCheckPanel
-      :results="tokenStore.wcagResults"
-      :pass-count="tokenStore.wcagPassCount"
-      :dual-background-conflict="tokenStore.dualBackgroundConflict"
-      :id-prefix="props.idPrefix"
-      @apply-color-fix="handleApplyColorFix"
-      @apply-primary-text-mode="handleApplyPrimaryTextMode"
-      @apply-dual-bg-fix="handleApplyDualBgFix"
-    />
   </div>
 </template>
