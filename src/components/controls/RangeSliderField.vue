@@ -103,7 +103,6 @@ function handleInput(event: Event): void {
     />
     <div class="flex justify-between font-mono text-xs leading-none text-zinc-500 tabular-nums">
       <span>{{ props.min }}{{ props.unit }}</span>
-      <span class="text-zinc-400">1:1 轉角弧度</span>
       <span>{{ props.max }}{{ props.unit }}</span>
     </div>
   </div>
