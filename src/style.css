@@ -13,6 +13,18 @@
   background-size: 16px 16px;
 }
 
+/* WCAG 1.4.12 文字間距壓力測試（僅作用於預覽受控內容層） */
+.preview-text-spacing-stress,
+.preview-text-spacing-stress * {
+  line-height: 1.5 !important;
+  letter-spacing: 0.12em !important;
+  word-spacing: 0.16em !important;
+}
+
+.preview-text-spacing-stress p {
+  margin-bottom: 2em !important;
+}
+
 body {
   background-color: #ffffff;
   color: #18181b;

@@ -1,4 +1,19 @@
 export type ViewportPreview = 'desktop' | 'mobile';
+export type VisionSimulationFilter = 'none' | 'deuteranopia' | 'grayscale' | 'blur';
+export type TextZoomPercent = 100 | 150 | 200;
+
+export interface PreviewA11ySimulationState {
+  visionFilter: VisionSimulationFilter;
+  textZoom: TextZoomPercent;
+  textSpacingStress: boolean;
+}
+
+export interface SegmentedOption<T extends string | number> {
+  value: T;
+  label: string;
+  title?: string;
+}
+
 export type PrimaryTextMode = 'light' | 'dark';
 export type TokenColorKey = keyof DesignTokenConfig['colors'];
 export type ExportFormat = 'root' | 'tailwind';

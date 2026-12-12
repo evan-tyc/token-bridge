@@ -68,7 +68,9 @@ const searchQuery = ref('');
           </a>
         </nav>
 
-        <div class="relative w-full min-w-0 @lg:w-44 @2xl:w-52 @lg:flex-initial">
+        <div
+          class="relative w-full min-w-0 @lg:w-[11em] @lg:max-w-full @lg:flex-initial @2xl:w-[13em]"
+        >
           <Search
             class="pointer-events-none absolute top-1/2 left-[0.7em] h-[0.95em] w-[0.95em] -translate-y-1/2"
             style="color: var(--preview-text-muted)"

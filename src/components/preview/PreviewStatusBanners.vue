@@ -62,7 +62,7 @@ const banners = [
         :style="{ color: banner.stripeVar }"
         aria-hidden="true"
       />
-      <p class="text-[0.875em] leading-[1.5]">
+      <p class="min-w-0 text-[0.875em] leading-[1.5] wrap-anywhere">
         <strong class="font-semibold">{{ banner.label }}：</strong>
         <span>{{ banner.message }}</span>
       </p>
