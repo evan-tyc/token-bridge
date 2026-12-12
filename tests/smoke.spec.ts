@@ -25,9 +25,11 @@ describe('App', () => {
     expect(text).toContain('群青');
     expect(text).toContain('赤陶');
     expect(text).toContain('松綠');
+    expect(text).toContain('墨夜');
     expect(wrapper.get('[data-testid="preset-swatch-ultramarine"]').text()).toContain('A');
     expect(wrapper.get('[data-testid="preset-swatch-terracotta"]').text()).toContain('B');
     expect(wrapper.get('[data-testid="preset-swatch-pine"]').text()).toContain('C');
+    expect(wrapper.get('[data-testid="preset-swatch-midnight"]').text()).toContain('D');
     expect(wrapper.get('[data-testid="radius-cad-arc"]').attributes('d')).toBe(
       'M 2 26 L 2 8 A 6 6 0 0 1 8 2 L 26 2',
     );
@@ -503,5 +505,21 @@ describe('App', () => {
     expect(wrapper.find('[data-testid="mobile-control-drawer"]').exists()).toBe(false);
     expect(document.activeElement).toBe(wcagTrigger.element);
     wrapper.unmount();
+  });
+
+  it('applies dark starter swatch D · 墨夜 with dark preview semantic vars and toast feedback', async () => {
+    const wrapper = mount(App, {
+      global: {
+        plugins: [createPinia()],
+      },
+    });
+
+    await wrapper.get('[data-testid="preset-swatch-midnight"]').trigger('click');
+
+    expect(wrapper.get('[role="status"]').text()).toContain('已套用「D · 墨夜」起手色票');
+    const style = wrapper.get('[data-testid="preview-viewport-frame"]').attributes('style');
+    expect(style).toContain('--preview-background: #0F172A');
+    expect(style).toContain('--preview-on-primary: #0F172A');
+    expect(style).toContain('--preview-banner-success-bg: #052E16');
   });
 });

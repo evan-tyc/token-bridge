@@ -421,4 +421,27 @@ describe('useTokenStore', () => {
     expect(store.wcagFailCount).toBe(2);
     expect(store.canUndo).toBe(true);
   });
+
+  it('applies dark starter preset D · 墨夜 with dark primaryTextMode, adaptive semantic vars, and single-step undo', () => {
+    const store = useTokenStore();
+    store.setFontSizeBasePx(17);
+
+    const applied = store.applyPreset('midnight');
+    expect(applied?.id).toBe('midnight');
+    expect(applied?.label).toBe('D · 墨夜');
+    expect(store.activePresetId).toBe('midnight');
+    expect(store.tokens.primaryTextMode).toBe('dark');
+    expect(store.onPrimaryHex).toBe('#0F172A');
+    expect(store.tokens.radiusPx).toBe(10);
+    expect(store.tokens.fontSizeBasePx).toBe(17);
+    expect(store.wcagPassCount).toBe(5);
+    expect(store.wcagFailCount).toBe(0);
+    expect(store.dualBackgroundConflict).toBeNull();
+    expect(store.previewSurfaceSemanticVars['--preview-banner-success-bg']).toBe('#052E16');
+
+    expect(store.undo()?.label).toBe('套用「D · 墨夜」');
+    expect(store.tokens.primaryTextMode).toBe('light');
+    expect(store.previewSurfaceSemanticVars['--preview-banner-success-bg']).toBe('#F0FDF4');
+    expect(store.activePresetId).toBe('ultramarine');
+  });
 });

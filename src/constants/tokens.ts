@@ -21,7 +21,7 @@ export const WCAG_PAIR_TARGET_MAP: Record<WcagPairId, { key: TokenColorKey; labe
   onPrimaryOnPrimary: { key: 'primary', label: '主色' },
 };
 
-/** 內建 3 組起手色票（全項通過 WCAG AA） */
+/** 內建 4 組起手色票（全項通過 WCAG AA，含 1 組深色系） */
 export const TOKEN_PRESETS: readonly TokenPreset[] = [
   {
     id: 'ultramarine',
@@ -70,6 +70,22 @@ export const TOKEN_PRESETS: readonly TokenPreset[] = [
     },
     primaryTextMode: 'light',
     radiusPx: 8,
+  },
+  {
+    id: 'midnight',
+    code: 'D',
+    name: '墨夜',
+    label: 'D · 墨夜',
+    colors: {
+      primary: '#38BDF8',
+      secondary: '#818CF8',
+      background: '#0F172A',
+      surface: '#1E293B',
+      textPrimary: '#F8FAFC',
+      textMuted: '#94A3B8',
+    },
+    primaryTextMode: 'dark',
+    radiusPx: 10,
   },
 ];
 
