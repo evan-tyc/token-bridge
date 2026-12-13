@@ -635,4 +635,126 @@ describe('App', () => {
     expect(wrapper.get('[role="status"]').text()).toContain('已下載 DESIGN.md');
     expect(tokenStore.canUndo).toBe(true);
   });
+
+  it('does not auto-open HelpModal on initial mount, opens via header button and ? key, and respects input & modal guards', async () => {
+    const pinia = createPinia();
+    const wrapper = mount(App, {
+      attachTo: document.body,
+      global: {
+        plugins: [pinia],
+      },
+    });
+    const tokenStore = useTokenStore(pinia);
+
+    // 1. First load must never auto-open HelpModal
+    expect(wrapper.find('[data-testid="help-modal"]').exists()).toBe(false);
+
+    // 2. Open via header ? button and close with Escape -> returns focus to header button
+    const helpBtn = wrapper.get('[data-testid="header-help-btn"]');
+    (helpBtn.element as HTMLButtonElement).focus();
+    await helpBtn.trigger('click');
+    await wrapper.vm.$nextTick();
+    expect(wrapper.find('[data-testid="help-modal"]').exists()).toBe(true);
+    expect(document.body.style.overflow).toBe('hidden');
+
+    window.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape' }));
+    await wrapper.vm.$nextTick();
+    expect(wrapper.find('[data-testid="help-modal"]').exists()).toBe(false);
+    expect(document.body.style.overflow).toBe('');
+    expect(document.activeElement).toBe(helpBtn.element);
+
+    // 3. Pressing ? in hex input or preview form input must NOT open HelpModal
+    const hexInput = wrapper.get('#token-color-primary-hex').element as HTMLInputElement;
+    hexInput.focus();
+    hexInput.dispatchEvent(new KeyboardEvent('keydown', { key: '?', bubbles: true }));
+    await wrapper.vm.$nextTick();
+    expect(wrapper.find('[data-testid="help-modal"]').exists()).toBe(false);
+
+    const previewEmailInput = wrapper.get('#preview-contact-email').element as HTMLInputElement;
+    previewEmailInput.focus();
+    previewEmailInput.dispatchEvent(new KeyboardEvent('keydown', { key: '?', bubbles: true }));
+    await wrapper.vm.$nextTick();
+    expect(wrapper.find('[data-testid="help-modal"]').exists()).toBe(false);
+
+    // 4. Modifier / composing ? keydown must NOT open HelpModal
+    previewEmailInput.blur();
+    window.dispatchEvent(new KeyboardEvent('keydown', { key: '?', ctrlKey: true }));
+    window.dispatchEvent(new KeyboardEvent('keydown', { key: '?', altKey: true }));
+    window.dispatchEvent(new KeyboardEvent('keydown', { key: '?', isComposing: true }));
+    await wrapper.vm.$nextTick();
+    expect(wrapper.find('[data-testid="help-modal"]').exists()).toBe(false);
+
+    // 5. Pressing ? on non-text focus (slider) opens HelpModal
+    const radiusSlider = wrapper.get('#token-radius-px').element as HTMLInputElement;
+    radiusSlider.focus();
+    radiusSlider.dispatchEvent(new KeyboardEvent('keydown', { key: '?', bubbles: true }));
+    await wrapper.vm.$nextTick();
+    expect(wrapper.find('[data-testid="help-modal"]').exists()).toBe(true);
+
+    // Closing via Escape
+    window.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape' }));
+    await wrapper.vm.$nextTick();
+    expect(wrapper.find('[data-testid="help-modal"]').exists()).toBe(false);
+
+    // 6. ExportCodeModal open blocks ? shortcut
+    await wrapper.get('[data-testid="header-export-btn"]').trigger('click');
+    await wrapper.vm.$nextTick();
+    expect(wrapper.find('#export-modal-title').exists()).toBe(true);
+    window.dispatchEvent(new KeyboardEvent('keydown', { key: '?' }));
+    await wrapper.vm.$nextTick();
+    expect(wrapper.find('[data-testid="help-modal"]').exists()).toBe(false);
+    window.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape' }));
+    await wrapper.vm.$nextTick();
+
+    // 7. HelpModal hides background Undo Toast, blocks Ctrl+Z, and restores Undo Toast when closed
+    await wrapper.get('[data-testid="preset-swatch-terracotta"]').trigger('click');
+    await wrapper.vm.$nextTick();
+    expect(wrapper.find('[role="status"]').exists()).toBe(true);
+
+    window.dispatchEvent(new KeyboardEvent('keydown', { key: '?' }));
+    await wrapper.vm.$nextTick();
+    expect(wrapper.find('[data-testid="help-modal"]').exists()).toBe(true);
+    expect(wrapper.find('[role="status"]').exists()).toBe(false);
+
+    window.dispatchEvent(new KeyboardEvent('keydown', { key: 'z', ctrlKey: true }));
+    await wrapper.vm.$nextTick();
+    expect(tokenStore.tokens.colors.primary).toBe('#C2410C');
+
+    window.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape' }));
+    await wrapper.vm.$nextTick();
+    expect(wrapper.find('[data-testid="help-modal"]').exists()).toBe(false);
+    expect(wrapper.find('[role="status"]').exists()).toBe(true);
+
+    wrapper.unmount();
+  });
+
+  it('keeps MobileControlDrawer open when Escape closes HelpModal on top of it', async () => {
+    const wrapper = mount(App, {
+      attachTo: document.body,
+      global: {
+        plugins: [createPinia()],
+      },
+    });
+
+    await wrapper.get('[data-testid="mobile-drawer-trigger"]').trigger('click');
+    await wrapper.vm.$nextTick();
+    expect(wrapper.find('[data-testid="mobile-control-drawer"]').exists()).toBe(true);
+
+    await wrapper.get('[data-testid="header-help-btn"]').trigger('click');
+    await wrapper.vm.$nextTick();
+    expect(wrapper.find('[data-testid="help-modal"]').exists()).toBe(true);
+
+    // First Escape closes HelpModal only
+    window.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape' }));
+    await wrapper.vm.$nextTick();
+    expect(wrapper.find('[data-testid="help-modal"]').exists()).toBe(false);
+    expect(wrapper.find('[data-testid="mobile-control-drawer"]').exists()).toBe(true);
+
+    // Second Escape closes MobileControlDrawer
+    window.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape' }));
+    await wrapper.vm.$nextTick();
+    await wrapper.vm.$nextTick();
+    expect(wrapper.find('[data-testid="mobile-control-drawer"]').exists()).toBe(false);
+    wrapper.unmount();
+  });
 });

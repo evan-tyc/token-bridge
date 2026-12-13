@@ -2,6 +2,7 @@
 import { SlidersHorizontal } from 'lucide-vue-next';
 import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue';
 import AppToast from '@/components/common/AppToast.vue';
+import HelpModal from '@/components/common/HelpModal.vue';
 import TokenControlPanel from '@/components/controls/TokenControlPanel.vue';
 import ExportCodeModal from '@/components/export/ExportCodeModal.vue';
 import MobileControlDrawer from '@/components/layout/MobileControlDrawer.vue';
@@ -26,6 +27,7 @@ interface ToastState {
 
 const tokenStore = useTokenStore();
 const isExportOpen = ref(false);
+const isHelpOpen = ref(false);
 const isDrawerOpen = ref(false);
 const isDrawerExpanded = ref(false);
 const desktopAsideRef = ref<HTMLElement | null>(null);
@@ -58,7 +60,17 @@ const wcagBadgeText = computed(() =>
 const wcagBadgeTone = computed<'danger' | 'success'>(() =>
   tokenStore.wcagFailCount > 0 ? 'danger' : 'success',
 );
-const hasOpenModal = computed(() => isExportOpen.value);
+const hasOpenModal = computed(() => isExportOpen.value || isHelpOpen.value);
+
+function openExportModal(): void {
+  isHelpOpen.value = false;
+  isExportOpen.value = true;
+}
+
+function openHelpModal(): void {
+  isExportOpen.value = false;
+  isHelpOpen.value = true;
+}
 
 function clearToastTimer(): void {
   if (toastTimer !== null) {
@@ -234,7 +246,7 @@ function isTextInputElement(el: EventTarget | null): boolean {
   if (!(el instanceof HTMLElement)) {
     return false;
   }
-  if (el.isContentEditable || el.tagName === 'TEXTAREA') {
+  if (el.isContentEditable || el.tagName === 'TEXTAREA' || el.tagName === 'SELECT') {
     return true;
   }
   if (el instanceof HTMLInputElement) {
@@ -243,13 +255,23 @@ function isTextInputElement(el: EventTarget | null): boolean {
   return false;
 }
 
-function handleGlobalHistoryKeydown(event: KeyboardEvent): void {
+function handleGlobalKeydown(event: KeyboardEvent): void {
   if (
-    isExportOpen.value ||
-    event.altKey ||
-    !(event.ctrlKey || event.metaKey) ||
-    isTextInputElement(event.target)
+    hasOpenModal.value ||
+    event.isComposing ||
+    isTextInputElement(event.target) ||
+    isTextInputElement(document.activeElement)
   ) {
+    return;
+  }
+
+  if (event.key === '?' && !event.ctrlKey && !event.metaKey && !event.altKey && !event.repeat) {
+    event.preventDefault();
+    openHelpModal();
+    return;
+  }
+
+  if (event.altKey || !(event.ctrlKey || event.metaKey)) {
     return;
   }
 
@@ -332,7 +354,7 @@ onMounted(() => {
     desktopMediaQuery = window.matchMedia('(min-width: 1024px)');
     desktopMediaQuery.addEventListener('change', handleDesktopMediaChange);
   }
-  window.addEventListener('keydown', handleGlobalHistoryKeydown);
+  window.addEventListener('keydown', handleGlobalKeydown);
 });
 
 onBeforeUnmount(() => {
@@ -340,7 +362,7 @@ onBeforeUnmount(() => {
   clearHighlightTimer();
   clearAnchorTimer();
   desktopMediaQuery?.removeEventListener('change', handleDesktopMediaChange);
-  window.removeEventListener('keydown', handleGlobalHistoryKeydown);
+  window.removeEventListener('keydown', handleGlobalKeydown);
 });
 
 defineExpose({ showToast });
@@ -357,7 +379,8 @@ defineExpose({ showToast });
       :undo-label="tokenStore.nextUndoLabel"
       :redo-label="tokenStore.nextRedoLabel"
       :can-reset="!tokenStore.isDefaultTokens"
-      @open-export="isExportOpen = true"
+      @open-help="openHelpModal"
+      @open-export="openExportModal"
       @undo="handleUndo"
       @redo="handleRedo"
       @reset="handleReset"
@@ -460,8 +483,10 @@ defineExpose({ showToast });
       @share-copied="handleShareUrlCopied"
     />
 
+    <HelpModal :open="isHelpOpen" @close="isHelpOpen = false" />
+
     <AppToast
-      :message="isExportOpen && toastState?.kind === 'undo' ? null : (toastState?.message ?? null)"
+      :message="hasOpenModal && toastState?.kind === 'undo' ? null : (toastState?.message ?? null)"
       :action-label="toastState?.actionLabel"
       :dismissible="toastState?.dismissible ?? false"
       :offset-class="toastOffsetClass"

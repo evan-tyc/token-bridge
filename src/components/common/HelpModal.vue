@@ -1,0 +1,425 @@
+<script setup lang="ts">
+import { X } from 'lucide-vue-next';
+import { nextTick, onBeforeUnmount, ref, watch } from 'vue';
+import { acquireBodyScrollLock } from '@/utils/scroll';
+
+const props = defineProps<{
+  open: boolean;
+}>();
+
+const emit = defineEmits<{
+  close: [];
+}>();
+
+const FOCUSABLE_SELECTOR = [
+  'button:not([disabled]):not([tabindex="-1"])',
+  '[href]:not([tabindex="-1"])',
+  'input:not([disabled]):not([tabindex="-1"])',
+  'select:not([disabled]):not([tabindex="-1"])',
+  'textarea:not([disabled]):not([tabindex="-1"])',
+  '[tabindex]:not([tabindex="-1"])',
+].join(', ');
+
+const QUICK_START_STEPS: ReadonlyArray<{
+  step: string;
+  title: string;
+  description: string;
+}> = [
+  {
+    step: 'STEP 1',
+    title: '套用色票或微調參數',
+    description:
+      '於左欄或手機版「調色與檢核」切換 4 組內建起手色票，或微調 6 色、元件圓角與基準字級，右側畫布即時預覽。',
+  },
+  {
+    step: 'STEP 2',
+    title: '確認無障礙與模擬檢視',
+    description:
+      '依 5 組 WCAG 紅綠燈驗證對比度並一鍵修正，可展開「無障礙模擬」檢視紅綠色弱、灰階、模糊、文字縮放與間距壓力。',
+  },
+  {
+    step: 'STEP 3',
+    title: '複製連結或匯出檔案',
+    description:
+      '點擊「匯出／分享」複製免登入配色連結，或複製／下載 :root、Tailwind v4 @theme、Figma W3C JSON 與 Stitch DESIGN.md。',
+  },
+];
+
+const WCAG_LEGEND_ITEMS: ReadonlyArray<{
+  badge: string;
+  threshold: string;
+  description: string;
+  dotClass: string;
+  badgeClass: string;
+}> = [
+  {
+    badge: 'AAA',
+    threshold: '>= 7.0:1',
+    description: '高對比標準，適合長文與小字閱讀。',
+    dotClass: 'bg-emerald-700',
+    badgeClass: 'border-emerald-700 bg-emerald-50 text-emerald-900',
+  },
+  {
+    badge: 'AA',
+    threshold: '>= 4.5:1',
+    description: '通過台灣無障礙網頁 2.1 AA 最低對比門檻。',
+    dotClass: 'bg-emerald-500',
+    badgeClass: 'border-emerald-300 bg-emerald-50/60 text-emerald-800',
+  },
+  {
+    badge: '未通過',
+    threshold: '< 4.5:1',
+    description: '對比度不足，相關色塊會亮紅點並提供修正選項。',
+    dotClass: 'bg-red-600',
+    badgeClass: 'border-red-700 bg-red-700 text-white',
+  },
+];
+
+const AUTO_FIX_RULES: ReadonlyArray<{
+  title: string;
+  detail: string;
+}> = [
+  {
+    title: 'OKLCH 智慧調色',
+    detail: '鎖定色相與彩度僅調整明度並收斂至 sRGB 色域，同時滿足頁面底色與卡片底色皆達 >= 4.5:1。',
+  },
+  {
+    title: '主色按鈕深／淺字',
+    detail: '主色按鈕未達標時優先試算切換白字／深字以保留品牌主色；若皆不足才建議調整主色明度。',
+  },
+  {
+    title: '雙底色衝突雙方案',
+    detail:
+      '當頁底與卡片底色明暗相反導致單一文字色無法兼顧時，提供「改為淺底／改為深底」同步收斂，且所有修正皆可單步復原。',
+  },
+];
+
+const KEYBOARD_SHORTCUTS: ReadonlyArray<{
+  keys: readonly string[];
+  description: string;
+}> = [
+  {
+    keys: ['?'],
+    description: '開啟使用說明與快捷鍵面板（非文字輸入框狀態）',
+  },
+  {
+    keys: ['Ctrl + Z', '⌘ + Z'],
+    description: '復原上一步（最多 30 步，非文字輸入框狀態）',
+  },
+  {
+    keys: ['Ctrl + Shift + Z', '⌘ + Shift + Z', 'Ctrl + Y'],
+    description: '重做已復原步驟',
+  },
+  {
+    keys: ['Esc'],
+    description: '關閉目前彈窗、手機抽屜、無障礙模擬列，或還原色碼輸入框',
+  },
+  {
+    keys: ['Tab', 'Shift + Tab'],
+    description: '在控制項與彈窗焦點間循環移動',
+  },
+  {
+    keys: ['←', '→', 'Home', 'End'],
+    description: '切換基準字級、無障礙模擬、預覽視角與匯出格式分頁',
+  },
+  {
+    keys: ['Enter'],
+    description: '於 Hex 色碼輸入框確認並套用色碼（支援 3 碼或 6 碼）',
+  },
+];
+
+const dialogRef = ref<HTMLDivElement | null>(null);
+const closeButtonRef = ref<HTMLButtonElement | null>(null);
+const bodyRef = ref<HTMLDivElement | null>(null);
+
+let previousFocused: HTMLElement | null = null;
+let releaseScrollLock: (() => void) | null = null;
+let isKeydownBound = false;
+
+function getFocusableElements(): HTMLElement[] {
+  if (!dialogRef.value) {
+    return [];
+  }
+  return Array.from(dialogRef.value.querySelectorAll(FOCUSABLE_SELECTOR)).filter(
+    (el): el is HTMLElement => el instanceof HTMLElement && el.tabIndex >= 0,
+  );
+}
+
+function handleWindowKeydown(event: KeyboardEvent): void {
+  if (event.key === 'Escape') {
+    event.preventDefault();
+    emit('close');
+    return;
+  }
+
+  if (event.key !== 'Tab') {
+    return;
+  }
+
+  const focusables = getFocusableElements();
+  if (focusables.length === 0) {
+    return;
+  }
+
+  const first = focusables[0]!;
+  const last = focusables[focusables.length - 1]!;
+  const active = document.activeElement instanceof HTMLElement ? document.activeElement : null;
+  const isInside = active !== null && (dialogRef.value?.contains(active) ?? false);
+
+  if (event.shiftKey) {
+    if (!isInside || active === first) {
+      event.preventDefault();
+      last.focus();
+    }
+  } else if (!isInside || active === last) {
+    event.preventDefault();
+    first.focus();
+  }
+}
+
+function bindKeydown(): void {
+  if (!isKeydownBound) {
+    window.addEventListener('keydown', handleWindowKeydown);
+    isKeydownBound = true;
+  }
+}
+
+function unbindKeydown(): void {
+  if (isKeydownBound) {
+    window.removeEventListener('keydown', handleWindowKeydown);
+    isKeydownBound = false;
+  }
+}
+
+function releaseBodyLock(): void {
+  if (releaseScrollLock) {
+    releaseScrollLock();
+    releaseScrollLock = null;
+  }
+}
+
+watch(
+  () => props.open,
+  async (isOpen, wasOpen) => {
+    if (isOpen) {
+      previousFocused =
+        document.activeElement instanceof HTMLElement ? document.activeElement : null;
+      bindKeydown();
+      if (!releaseScrollLock) {
+        releaseScrollLock = acquireBodyScrollLock();
+      }
+      await nextTick();
+      if (!props.open) {
+        return;
+      }
+      if (bodyRef.value) {
+        bodyRef.value.scrollTop = 0;
+      }
+      closeButtonRef.value?.focus({ preventScroll: true });
+    } else if (wasOpen) {
+      unbindKeydown();
+      releaseBodyLock();
+      const target = previousFocused;
+      previousFocused = null;
+      if (target?.isConnected) {
+        target.focus({ preventScroll: true });
+      }
+    }
+  },
+  { immediate: true },
+);
+
+onBeforeUnmount(() => {
+  unbindKeydown();
+  releaseBodyLock();
+  previousFocused = null;
+});
+</script>
+
+<template>
+  <div
+    v-if="props.open"
+    data-testid="help-modal-backdrop"
+    class="fixed inset-0 z-50 flex items-center justify-center overscroll-contain bg-zinc-900/50 p-3 sm:p-4"
+    @click.self="emit('close')"
+  >
+    <div
+      ref="dialogRef"
+      role="dialog"
+      aria-modal="true"
+      aria-labelledby="help-modal-title"
+      aria-describedby="help-modal-description"
+      data-testid="help-modal"
+      class="flex max-h-[calc(100dvh-1.5rem)] w-full max-w-2xl flex-col overflow-hidden overscroll-contain border border-zinc-900 bg-white text-zinc-900 shadow-lg sm:max-h-[calc(100dvh-2rem)]"
+    >
+      <div
+        class="flex shrink-0 items-center justify-between gap-3 border-b border-zinc-900 px-4 py-3.5 sm:px-5"
+      >
+        <div class="min-w-0">
+          <h2 id="help-modal-title" class="text-sm font-semibold text-zinc-900">
+            使用說明與快捷鍵
+          </h2>
+          <p id="help-modal-description" class="mt-0.5 text-xs text-zinc-600">
+            TokenBridge 快速上手步驟、WCAG 檢核機制與鍵盤操作速查。
+          </p>
+        </div>
+
+        <button
+          ref="closeButtonRef"
+          type="button"
+          data-testid="help-modal-close-icon"
+          aria-label="關閉使用說明視窗"
+          class="inline-flex h-9 w-9 shrink-0 cursor-pointer items-center justify-center border border-transparent text-zinc-600 transition-colors hover:border-zinc-900 hover:text-zinc-900 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-zinc-900"
+          @click="emit('close')"
+        >
+          <X class="h-4 w-4" aria-hidden="true" />
+        </button>
+      </div>
+
+      <div
+        ref="bodyRef"
+        data-testid="help-modal-body"
+        role="region"
+        aria-label="使用說明內容"
+        tabindex="0"
+        class="min-h-0 flex-1 space-y-5 overflow-y-auto overscroll-contain p-4 focus-visible:outline-2 focus-visible:outline-offset-[-2px] focus-visible:outline-zinc-900 sm:p-5"
+      >
+        <section aria-labelledby="help-quickstart-heading" class="space-y-3">
+          <div class="flex items-center justify-between gap-2">
+            <div class="flex items-center gap-2">
+              <span class="bg-zinc-900 px-1.5 py-0.5 font-mono text-xs font-semibold text-white">
+                01
+              </span>
+              <h3
+                id="help-quickstart-heading"
+                class="text-sm font-semibold tracking-wide text-zinc-900"
+              >
+                3 步快速上手
+              </h3>
+            </div>
+            <span class="font-mono text-xs text-zinc-500">QUICK START</span>
+          </div>
+
+          <ol class="grid grid-cols-1 gap-2.5 sm:grid-cols-3">
+            <li
+              v-for="item in QUICK_START_STEPS"
+              :key="item.step"
+              class="border border-zinc-900 bg-zinc-50 p-3"
+            >
+              <p class="font-mono text-[11px] font-semibold tracking-wide text-zinc-500">
+                {{ item.step }}
+              </p>
+              <h4 class="mt-1 text-xs font-semibold text-zinc-900">{{ item.title }}</h4>
+              <p class="mt-1.5 text-xs leading-relaxed text-zinc-700">{{ item.description }}</p>
+            </li>
+          </ol>
+        </section>
+
+        <section
+          aria-labelledby="help-wcag-heading"
+          class="space-y-3 border-t border-zinc-200 pt-4"
+        >
+          <div class="flex items-center justify-between gap-2">
+            <div class="flex items-center gap-2">
+              <span class="bg-zinc-900 px-1.5 py-0.5 font-mono text-xs font-semibold text-white">
+                02
+              </span>
+              <h3 id="help-wcag-heading" class="text-sm font-semibold tracking-wide text-zinc-900">
+                WCAG 紅綠燈與一鍵修正
+              </h3>
+            </div>
+            <span class="font-mono text-xs text-zinc-500">WCAG 2.1 AA</span>
+          </div>
+
+          <ul class="space-y-2">
+            <li
+              v-for="item in WCAG_LEGEND_ITEMS"
+              :key="item.badge"
+              class="flex flex-wrap items-center gap-x-2.5 gap-y-1.5 border border-zinc-200 bg-white px-3 py-2"
+            >
+              <span
+                class="h-2.5 w-2.5 shrink-0 rounded-full"
+                :class="item.dotClass"
+                aria-hidden="true"
+              />
+              <span
+                class="inline-flex h-6 w-16 shrink-0 items-center justify-center border font-mono text-xs leading-none font-semibold"
+                :class="item.badgeClass"
+              >
+                {{ item.badge }}
+              </span>
+              <span class="font-mono text-xs font-semibold text-zinc-900 tabular-nums">
+                {{ item.threshold }}
+              </span>
+              <span class="text-xs leading-relaxed text-zinc-700">{{ item.description }}</span>
+            </li>
+          </ul>
+
+          <ul class="space-y-2 border border-zinc-900 bg-zinc-50 p-3">
+            <li
+              v-for="rule in AUTO_FIX_RULES"
+              :key="rule.title"
+              class="text-xs leading-relaxed text-zinc-700"
+            >
+              <span class="font-semibold text-zinc-900">{{ rule.title }}：</span>
+              <span>{{ rule.detail }}</span>
+            </li>
+          </ul>
+        </section>
+
+        <section
+          aria-labelledby="help-shortcuts-heading"
+          class="space-y-3 border-t border-zinc-200 pt-4"
+        >
+          <div class="flex items-center justify-between gap-2">
+            <div class="flex items-center gap-2">
+              <span class="bg-zinc-900 px-1.5 py-0.5 font-mono text-xs font-semibold text-white">
+                03
+              </span>
+              <h3
+                id="help-shortcuts-heading"
+                class="text-sm font-semibold tracking-wide text-zinc-900"
+              >
+                鍵盤快捷鍵速查
+              </h3>
+            </div>
+            <span class="font-mono text-xs text-zinc-500">SHORTCUTS</span>
+          </div>
+
+          <ul class="divide-y divide-zinc-200 border border-zinc-900 bg-white">
+            <li
+              v-for="shortcut in KEYBOARD_SHORTCUTS"
+              :key="shortcut.description"
+              class="flex flex-col gap-1.5 px-3 py-2.5 sm:flex-row sm:items-center sm:justify-between sm:gap-4"
+            >
+              <span class="text-xs leading-relaxed text-zinc-800">{{ shortcut.description }}</span>
+              <span class="flex shrink-0 flex-wrap items-center gap-1.5">
+                <kbd
+                  v-for="keyLabel in shortcut.keys"
+                  :key="keyLabel"
+                  class="inline-flex min-h-6 items-center border border-zinc-900 bg-zinc-50 px-1.5 py-0.5 font-mono text-[11px] font-semibold text-zinc-900"
+                >
+                  {{ keyLabel }}
+                </kbd>
+              </span>
+            </li>
+          </ul>
+        </section>
+      </div>
+
+      <div
+        class="flex shrink-0 flex-wrap items-center justify-between gap-2.5 border-t border-zinc-900 px-4 py-3 sm:px-5"
+      >
+        <p class="text-xs text-zinc-600">按 Esc 或點擊遮罩即可關閉</p>
+        <button
+          type="button"
+          data-testid="help-modal-close-btn"
+          class="cursor-pointer bg-zinc-900 px-4 py-2 text-xs font-medium text-white transition-colors hover:bg-zinc-800 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-zinc-900"
+          @click="emit('close')"
+        >
+          關閉
+        </button>
+      </div>
+    </div>
+  </div>
+</template>

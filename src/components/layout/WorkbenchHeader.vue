@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { Code2, RotateCcw, RotateCw } from 'lucide-vue-next';
+import { CircleHelp, Code2, RotateCcw, RotateCw } from 'lucide-vue-next';
 import { computed } from 'vue';
 
 const props = withDefaults(
@@ -26,6 +26,7 @@ const props = withDefaults(
 );
 
 const emit = defineEmits<{
+  'open-help': [];
   'open-export': [];
   undo: [];
   redo: [];
@@ -144,6 +145,18 @@ const redoAriaLabel = computed(() =>
         @click="emit('reset')"
       >
         重設
+      </button>
+
+      <button
+        type="button"
+        data-testid="header-help-btn"
+        aria-label="使用說明與快捷鍵"
+        title="使用說明與快捷鍵 (?)"
+        aria-haspopup="dialog"
+        class="inline-flex h-8 w-8 shrink-0 cursor-pointer items-center justify-center border border-zinc-900 bg-white text-zinc-900 transition-colors hover:bg-zinc-100 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-zinc-900 sm:h-9 sm:w-9"
+        @click="emit('open-help')"
+      >
+        <CircleHelp class="h-4 w-4 shrink-0" aria-hidden="true" />
       </button>
 
       <button
