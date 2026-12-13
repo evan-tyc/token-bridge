@@ -16,7 +16,16 @@ export interface SegmentedOption<T extends string | number> {
 
 export type PrimaryTextMode = 'light' | 'dark';
 export type TokenColorKey = keyof DesignTokenConfig['colors'];
-export type ExportFormat = 'root' | 'tailwind';
+export type ExportFormat = 'root' | 'tailwind' | 'dtcg' | 'stitch';
+
+export interface ExportFormatMeta {
+  id: ExportFormat;
+  label: string;
+  shortLabel: string;
+  filename: string;
+  mimeType: string;
+}
+
 export type TokenPresetId = 'ultramarine' | 'terracotta' | 'pine' | 'midnight';
 
 export interface TokenPreset {

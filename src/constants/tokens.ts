@@ -12,6 +12,11 @@ export const ON_PRIMARY_HEX: Record<PrimaryTextMode, string> = {
   dark: '#0F172A',
 };
 
+/** 依 primaryTextMode 取得主色按鈕文字色碼 */
+export function resolveOnPrimaryHex(mode: PrimaryTextMode): string {
+  return ON_PRIMARY_HEX[mode];
+}
+
 /** WCAG 檢核配對對應的可調色目標欄位與中文標籤（單一來源） */
 export const WCAG_PAIR_TARGET_MAP: Record<WcagPairId, { key: TokenColorKey; label: string }> = {
   textPrimaryOnBackground: { key: 'textPrimary', label: '主文字' },

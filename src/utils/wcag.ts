@@ -4,7 +4,7 @@ import type {
   WcagCheckResult,
   WcagPairId,
 } from '@/types/tokens';
-import { resolveOnPrimaryHex } from '@/utils/tokenExport';
+import { resolveOnPrimaryHex } from '@/constants/tokens';
 import {
   type ColorAutoFixResult,
   resolveDualBackgroundConflict,
