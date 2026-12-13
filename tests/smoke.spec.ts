@@ -32,7 +32,7 @@ describe('App', () => {
     window.history.replaceState(null, '', '/');
   });
 
-  it('renders v0.4 workbench sections, swatches, segmented font size, WCAG summary, and 4 preview components', async () => {
+  it('renders v1.0 workbench sections, swatches, segmented font size, WCAG summary, and 4 preview components', async () => {
     const wrapper = mount(App, {
       global: {
         plugins: [createPinia()],
@@ -41,7 +41,7 @@ describe('App', () => {
 
     const text = wrapper.text();
     expect(text).toContain('TokenBridge 設計對齊工作台');
-    expect(text).toContain('v0.4');
+    expect(text).toContain('v1.0');
     expect(text).toContain('匯出／分享');
     expect(text).toContain('基準色卡');
     expect(text).toContain('群青');
