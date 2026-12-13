@@ -37,7 +37,7 @@
    * **進場與分房（無公共 `demo` 房）**：未帶 `?room=` 開啟首頁即進入本機試玩模式；啟動卡提供「一鍵建房」（呼叫 `create_room` 建立極簡 `rooms` 紀錄，產生高熵代碼 `tb-<8碼英數>` 或強制附帶隨機碼的 `<自訂英文代稱>-<6碼英數>`，不重整更新網址並保留手上草稿）與「輸入代碼加入」（支援智慧解析純房號、大小寫、前後空白或整串含 `?room=` 的分享網址，擷取房號後透過 `get_room_proposals` 單次驗證房間是否存在並取得提案與投票狀態；若查無房間則明確提示代碼不存在，若為已建置空房則維持當前畫布等待第一筆提案，若有已定案版本則優先載入）。
    * **房內協作**：支援前端關鍵字即時篩選、一鍵套用提案、雙向愛心投票（點一下 `+1`、再點一下收回 `-1`）、刪除自己的提案（旁註提示僅限原瀏覽器刪除自己提案）、複製房間分享連結，以及房內全員可操作的「標記／取消唯一定案」（二次確認視窗同步提示該提案的 WCAG 檢核結果，定案自動置頂並顯示標籤）。另提供無痛局部同步：提案庫標頭附「重新整理提案」按鈕，並於視窗切回前景（`visibilitychange`）或手機展開提案抽屜時搭配 15 秒節流靜默重拉 `get_room_proposals`，且絕不覆蓋左欄草稿。
 4. **免後端 URL 配色分享與 `?` 使用說明面板（`v1.0` 純前端工作台）**：
-   * **匯出／分享整合彈窗**：頂部 Header 原主按鈕改名為「匯出／分享」；彈窗最上方整合免後端 URL 配色分享（一鍵複製 `?t=v1.<6組6碼Hex>.<L|D>.<radius>.<fontSize>`，與未來 `v2.0` 的 `?room=` 不衝突）。採靜態乾淨網址策略：平時網址列保持乾淨，點開合法 `?t=` 進場載入配色且不寫入 Undo 歷史（保留「重設」鈕可一鍵回到內建預設），使用者一旦開始修改即透過 `history.replaceState` 清掉網址列上的舊 `?t=`；若網址參數非法或殘缺，安全回落預設值並提示。
+   * **匯出／分享整合彈窗**：頂部 Header 原主按鈕改名為「匯出／分享」（窄螢幕維持「匯出」）；彈窗最上方整合免後端 URL 配色分享區（唯讀網址輸入框點選自動全選＋「複製連結」鈕，共用 `clipboard` 工具與 `execCommand` fallback），採用 10 段點號分隔格式 `?t=v1.<primary>.<secondary>.<background>.<surface>.<textPrimary>.<textMuted>.<L|D>.<radius>.<fontSize>`（6 色去 `#` 固定 6 碼大寫輸出、解碼容錯大小寫，`L`/`D` 容錯大小寫，`radius` 嚴格檢查 `0–24` 整數、`fontSize` 嚴格檢查 `14–18` 整數，超界或殘缺不靜默 clamp 直接判非法，與未來 `v2.0` 的 `?room=` 不衝突）。採靜態乾淨網址策略：平時網址列保持乾淨；開頁遇合法 `?t=` 時以非歷史寫入載入（不寫入 Undo 堆疊、保留「重設」鈕可一鍵回到內建預設）並顯示 2.4 秒輕量 Toast「已載入分享配色連結」，使用者一旦首次修改即透過 `history.replaceState` 僅移除 `t` 參數（保留 `?room=` 或 `#hash` 等其餘參數）；若網址參數非法或殘缺，安全回落預設值、以 `history.replaceState` 清掉無效參數並顯示 Toast「分享連結格式無效或已損毀，已還原預設配色。」。下方 4 格式分頁採 roving `tabindex` 支援 `ArrowLeft` / `ArrowRight` / `Home` / `End`（手機採 `2×2` 避免水平溢出），底部下載按鈕固定顯示「下載檔案」。
    * **`?` 使用說明與快捷鍵面板**：Header 附 `?` 圖示按鈕（並支援於非輸入框狀態按 `?` 鍵開啟），全裝置採單一說明彈窗（3 步快速上手流程、WCAG 紅綠燈與一鍵修正說明、鍵盤快捷鍵速查表），首次開頁不主動蓋板彈出。
 
 ### 2.2 WCAG 對比度檢核與一鍵修正
@@ -56,12 +56,12 @@
 
 ### 2.3 匯出格式（`v1.0` 4 種標準格式，支援複製與下載檔案）
 
-匯出時統一輸出對齊 Tailwind CSS v4 `@theme` 命名慣例的標準變數清單（與預覽舞台的局部前綴變數分離）：`--color-primary`、`--color-secondary`、`--color-background`、`--color-surface`、`--color-text-primary`、`--color-text-muted`、`--color-on-primary`、`--radius-base`、`--text-base`。下列 4 種格式均支援**一鍵複製**與**純前端 Blob 下載檔案**：
+匯出時統一輸出對齊 Tailwind CSS v4 `@theme` 命名慣例的標準變數清單（與預覽舞台的局部前綴變數分離）：`--color-primary`、`--color-secondary`、`--color-background`、`--color-surface`、`--color-text-primary`、`--color-text-muted`、`--color-on-primary`、`--radius-base`、`--text-base`。下列 4 種格式均支援**一鍵複製**與**純前端 Blob 下載檔案**（底部下載按鈕固定文案「下載檔案」）：
 
-1. **`:root` CSS 變數區塊**（完整輸出上述 9 個標準變數）。
-2. **Tailwind CSS v4 `@theme` 設定區塊**（完整輸出上述 9 個標準變數）。
-3. **Figma（W3C DTCG JSON）**：符合 W3C Design Tokens Community Group（`$value` / `$type` / `$description`）標準結構，可直接匯入 Figma Variables、Tokens Studio 或 Style Dictionary。
-4. **Google Stitch（`DESIGN.md`）**：上方 YAML front matter 定義 Token 數值、下方 Markdown 定義色彩用途、WCAG 檢核結果與 Do's / Don'ts 約束，可直接匯入 Google Stitch 或交給 AI 寫碼工具使用。
+1. **`:root` CSS 變數區塊**（完整輸出上述 9 個標準變數，下載檔名 `tokens.css`）。
+2. **Tailwind CSS v4 `@theme` 設定區塊**（完整輸出上述 9 個標準變數，下載檔名 `theme.css`）。
+3. **Figma（W3C DTCG JSON）**（下載檔名 `tokens.json`）：採 `color.*`（7 色：`primary`、`secondary`、`background`、`surface`、`text-primary`、`text-muted`、`on-primary`）、`radius.base`、`text.base` 巢狀結構與 9 個標準 CSS 變數 1:1 對應；每個葉節點顯式帶 `$type`、字串型 `$value`（如 `"#1D4ED8"`、`"6px"`）與 `$description`，兼顧 Figma Variables、Tokens Studio 與 Style Dictionary 匯入相容性。
+4. **Google Stitch（`DESIGN.md`）**（下載檔名 `DESIGN.md`）：上方 YAML front matter 定義 9 個 Token 數值與 `wcagAA` 通過摘要，下方 Markdown 依序輸出 9 變數角色對照表、動態 5 組 WCAG 2.1 AA 對比度實測結果（含未通過或雙底色衝突警示）與 Do's / Don'ts 工程約束，可直接匯入 Google Stitch 或交給 AI 寫碼工具使用。
 
 ### 2.4 內建 4 組起手色票（純前端，全項通過 WCAG AA）
 
@@ -187,7 +187,7 @@ export interface RoomProposalsResponse {
   * **M0｜規格與規則對齊**：更新規格書與 `AGENTS.md` 範圍守門。
   * **M1｜第 4 組深色起手色票**：新增全項通過 WCAG AA 的 `D · 墨夜` 深色起手色票，基準色卡改為 2×2 排列（`SWATCHES · 04`）。
   * **M2｜台灣 2.1 AA 無障礙檢視模擬**：右側預覽舞台加入視覺模擬濾鏡（紅綠色弱／全灰階／輕度模糊）、WCAG 1.4.4 真實文字縮放（`100%` / `150%` / `200%`）與 WCAG 1.4.12 文字間距壓力測試開關。採預設收合模擬條＋Deuteranopia 100%，保留全灰階。
-  * **M3｜匯出／分享升級**：Header 主按鈕改名為「匯出／分享」；彈窗頂部整合免後端 URL 配色分享（靜態乾淨 `?t=v1....`，改色自動清掉舊參數，並抽出共用剪貼簿複製工具）；下方 4 格式匯出升級為 `:root`、Tailwind v4 `@theme`、Figma（W3C DTCG JSON）、Google Stitch（`DESIGN.md`），皆支援一鍵複製與下載檔案。
+  * **M3｜匯出／分享升級**：Header 主按鈕改名為「匯出／分享」；彈窗頂部整合免後端 URL 配色分享（靜態乾淨 `?t=v1....`，合法進場顯示 2.4 秒 Toast「已載入分享配色連結」、改色自動清掉舊參數、非法參數清掉並提示還原，並抽出共用剪貼簿複製工具）；下方 4 格式匯出升級為 `:root`、Tailwind v4 `@theme`、Figma（W3C DTCG JSON）、Google Stitch（`DESIGN.md`），皆支援一鍵複製與下載檔案（按鈕固定「下載檔案」）。實作拆為 **M3a**（純邏輯／格式／下載／URL 工具與單元測試）與 **M3b**（Header／彈窗／`App` 串接與元件／smoke 測試）兩階段提交。
   * **M4｜`?` 使用說明與快捷鍵面板**：全裝置單一說明與快捷鍵彈窗（支援按 `?` 開啟，首次開頁不強制彈出）。
   * **M5｜全站總檢與發佈封版**：全站鍵盤 A11y / RWD 總檢、統一版本號、`index.html` 補齊 `TB` SVG favicon 與 meta description，全套品質門檻通過後準備合併與打 `v1.0.0` tag。
 * **v1.1 — 進階 Token、GSAP 動效與工作台深色主題（後續）**：擴充進階 Token（繁體中文字體切換、間距倍數、陰影強度）；導入 GSAP（含 Flip）4 大互動動效並於桌機版 `?` 說明彈窗內附 4 步聚光燈互動導覽；推出完整工作台深色主題（外殼與畫布底襯整合）。
