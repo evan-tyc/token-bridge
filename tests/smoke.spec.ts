@@ -2,12 +2,34 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import { mount } from '@vue/test-utils';
 import { createPinia } from 'pinia';
 import App from '@/App.vue';
+import { TOKEN_PRESETS } from '@/constants/tokens';
 import { useTokenStore } from '@/stores/useTokenStore';
+import { encodeTokensToShareParam } from '@/utils/shareUrl';
 
 describe('App', () => {
+  const originalClipboard = Object.getOwnPropertyDescriptor(navigator, 'clipboard');
+  const originalCreateObjectURL = Object.getOwnPropertyDescriptor(URL, 'createObjectURL');
+  const originalRevokeObjectURL = Object.getOwnPropertyDescriptor(URL, 'revokeObjectURL');
+
   afterEach(() => {
     vi.useRealTimers();
     vi.restoreAllMocks();
+    if (originalClipboard) {
+      Object.defineProperty(navigator, 'clipboard', originalClipboard);
+    } else {
+      Reflect.deleteProperty(navigator, 'clipboard');
+    }
+    if (originalCreateObjectURL) {
+      Object.defineProperty(URL, 'createObjectURL', originalCreateObjectURL);
+    } else {
+      Reflect.deleteProperty(URL, 'createObjectURL');
+    }
+    if (originalRevokeObjectURL) {
+      Object.defineProperty(URL, 'revokeObjectURL', originalRevokeObjectURL);
+    } else {
+      Reflect.deleteProperty(URL, 'revokeObjectURL');
+    }
+    window.history.replaceState(null, '', '/');
   });
 
   it('renders v0.4 workbench sections, swatches, segmented font size, WCAG summary, and 4 preview components', async () => {
@@ -20,7 +42,7 @@ describe('App', () => {
     const text = wrapper.text();
     expect(text).toContain('TokenBridge 設計對齊工作台');
     expect(text).toContain('v0.4');
-    expect(text).toContain('匯出程式碼');
+    expect(text).toContain('匯出／分享');
     expect(text).toContain('基準色卡');
     expect(text).toContain('群青');
     expect(text).toContain('赤陶');
@@ -126,22 +148,16 @@ describe('App', () => {
       },
     });
 
-    const openBtn = wrapper
-      .findAll('button')
-      .find((button) => button.text().includes('匯出程式碼'));
-    expect(openBtn).toBeDefined();
-    await openBtn!.trigger('click');
+    const openBtn = wrapper.get('[data-testid="header-export-btn"]');
+    await openBtn.trigger('click');
 
     expect(wrapper.find('[role="dialog"]').exists()).toBe(true);
 
-    const copyBtn = wrapper
-      .findAll('button')
-      .find((button) => button.text().includes('複製程式碼'));
-    expect(copyBtn).toBeDefined();
-    await copyBtn!.trigger('click');
+    const copyBtn = wrapper.get('[data-testid="export-copy-btn"]');
+    await copyBtn.trigger('click');
 
     expect(writeText).toHaveBeenCalledTimes(1);
-    expect(wrapper.find('[role="status"]').text()).toContain('已複製 :root CSS 變數 程式碼');
+    expect(wrapper.find('[role="status"]').text()).toContain('已複製 :root CSS 變數');
 
     window.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape' }));
     await wrapper.vm.$nextTick();
@@ -262,19 +278,15 @@ describe('App', () => {
     await wrapper.vm.$nextTick();
     expect(tokenStore.canUndo).toBe(true);
 
-    const openBtn = wrapper
-      .findAll('button')
-      .find((button) => button.text().includes('匯出程式碼'));
-    await openBtn!.trigger('click');
+    const openBtn = wrapper.get('[data-testid="header-export-btn"]');
+    await openBtn.trigger('click');
     await wrapper.vm.$nextTick();
 
-    const copyBtn = wrapper
-      .findAll('button')
-      .find((button) => button.text().includes('複製程式碼'));
-    await copyBtn!.trigger('click');
+    const copyBtn = wrapper.get('[data-testid="export-copy-btn"]');
+    await copyBtn.trigger('click');
     await wrapper.vm.$nextTick();
 
-    expect(wrapper.get('[role="status"]').text()).toContain('已複製 :root CSS 變數 程式碼');
+    expect(wrapper.get('[role="status"]').text()).toContain('已複製 :root CSS 變數');
     expect(tokenStore.canUndo).toBe(true);
 
     vi.advanceTimersByTime(2_500);
@@ -342,10 +354,8 @@ describe('App', () => {
     await wrapper.vm.$nextTick();
     expect(wrapper.find('[data-testid="mobile-control-drawer"]').exists()).toBe(true);
 
-    const openExportBtn = wrapper
-      .findAll('button')
-      .find((button) => button.text().includes('匯出程式碼'));
-    await openExportBtn!.trigger('click');
+    const openExportBtn = wrapper.get('[data-testid="header-export-btn"]');
+    await openExportBtn.trigger('click');
     await wrapper.vm.$nextTick();
 
     expect(wrapper.find('#export-modal-title').exists()).toBe(true);
@@ -452,10 +462,8 @@ describe('App', () => {
     expect(headerUndo.attributes('disabled')).toBeUndefined();
 
     // Opening export modal hides background Undo toast from overlaying modal
-    const openExportBtn = wrapper
-      .findAll('button')
-      .find((button) => button.text().includes('匯出程式碼'));
-    await openExportBtn!.trigger('click');
+    const openExportBtn = wrapper.get('[data-testid="header-export-btn"]');
+    await openExportBtn.trigger('click');
     await wrapper.vm.$nextTick();
     expect(wrapper.find('[role="status"]').exists()).toBe(false);
 
@@ -521,5 +529,110 @@ describe('App', () => {
     expect(style).toContain('--preview-background: #0F172A');
     expect(style).toContain('--preview-on-primary: #0F172A');
     expect(style).toContain('--preview-banner-success-bg: #052E16');
+  });
+
+  it('hydrates valid ?t= share URL without Undo history, shows 2.4s toast, and strips only t on first edit', async () => {
+    vi.useFakeTimers();
+    const midnight = TOKEN_PRESETS.find((preset) => preset.id === 'midnight')!;
+    const sharedConfig = {
+      colors: { ...midnight.colors },
+      primaryTextMode: midnight.primaryTextMode,
+      radiusPx: midnight.radiusPx,
+      fontSizeBasePx: 17,
+    };
+    const encoded = encodeTokensToShareParam(sharedConfig);
+    window.history.replaceState(null, '', `/?room=tb-12345678&t=${encoded}#preview`);
+
+    const pinia = createPinia();
+    const wrapper = mount(App, {
+      global: {
+        plugins: [pinia],
+      },
+    });
+    const tokenStore = useTokenStore(pinia);
+    await wrapper.vm.$nextTick();
+
+    expect(tokenStore.tokens).toEqual(sharedConfig);
+    expect(tokenStore.canUndo).toBe(false);
+    expect(wrapper.get('[data-testid="header-reset-btn"]').attributes('disabled')).toBeUndefined();
+    expect(wrapper.get('[role="status"]').text()).toContain('已載入分享配色連結');
+    expect(window.location.search).toContain(`t=${encoded}`);
+
+    vi.advanceTimersByTime(2_500);
+    await wrapper.vm.$nextTick();
+    expect(wrapper.find('[role="status"]').exists()).toBe(false);
+
+    // First edit clears only t param while preserving room and hash
+    await wrapper.get('#token-radius-px').setValue('14');
+    await wrapper.vm.$nextTick();
+    expect(window.location.search).toBe('?room=tb-12345678');
+    expect(window.location.hash).toBe('#preview');
+    expect(tokenStore.canUndo).toBe(true);
+  });
+
+  it('clears invalid ?t= param on mount, preserves room/hash, restores defaults, and shows notice toast', async () => {
+    window.history.replaceState(null, '', '/?room=tb-12345678&t=v1.broken#preview');
+
+    const pinia = createPinia();
+    const wrapper = mount(App, {
+      global: {
+        plugins: [pinia],
+      },
+    });
+    const tokenStore = useTokenStore(pinia);
+    await wrapper.vm.$nextTick();
+
+    expect(tokenStore.isDefaultTokens).toBe(true);
+    expect(window.location.search).toBe('?room=tb-12345678');
+    expect(window.location.hash).toBe('#preview');
+    expect(wrapper.get('[role="status"]').text()).toContain(
+      '分享連結格式無效或已損毀，已還原預設配色。',
+    );
+  });
+
+  it('supports copying share URL and downloading DTCG JSON / Stitch DESIGN.md from ExportCodeModal without losing history', async () => {
+    const writeText = vi.fn().mockResolvedValue(undefined);
+    Object.defineProperty(navigator, 'clipboard', {
+      value: { writeText },
+      configurable: true,
+    });
+    Object.defineProperty(URL, 'createObjectURL', {
+      value: vi.fn().mockReturnValue('blob:http://localhost/download'),
+      configurable: true,
+    });
+    Object.defineProperty(URL, 'revokeObjectURL', {
+      value: vi.fn(),
+      configurable: true,
+    });
+    vi.spyOn(HTMLAnchorElement.prototype, 'click').mockImplementation(() => {});
+
+    const pinia = createPinia();
+    const wrapper = mount(App, {
+      global: {
+        plugins: [pinia],
+      },
+    });
+    const tokenStore = useTokenStore(pinia);
+
+    await wrapper.get('[data-testid="preset-swatch-terracotta"]').trigger('click');
+    expect(tokenStore.canUndo).toBe(true);
+
+    await wrapper.get('[data-testid="header-export-btn"]').trigger('click');
+    await wrapper.vm.$nextTick();
+
+    await wrapper.get('[data-testid="copy-share-url-btn"]').trigger('click');
+    expect(writeText).toHaveBeenCalledTimes(1);
+    expect(writeText.mock.calls[0]?.[0]).toContain('?t=v1.C2410C.');
+    expect(wrapper.get('[role="status"]').text()).toContain('已複製分享配色連結');
+
+    const tabs = wrapper.findAll('[role="tab"]');
+    await tabs[2]!.trigger('click');
+    await wrapper.get('[data-testid="export-download-btn"]').trigger('click');
+    expect(wrapper.get('[role="status"]').text()).toContain('已下載 tokens.json');
+
+    await tabs[3]!.trigger('click');
+    await wrapper.get('[data-testid="export-download-btn"]').trigger('click');
+    expect(wrapper.get('[role="status"]').text()).toContain('已下載 DESIGN.md');
+    expect(tokenStore.canUndo).toBe(true);
   });
 });

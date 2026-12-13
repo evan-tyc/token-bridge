@@ -148,11 +148,12 @@ const redoAriaLabel = computed(() =>
 
       <button
         type="button"
+        data-testid="header-export-btn"
         class="inline-flex shrink-0 cursor-pointer items-center gap-1.5 bg-zinc-900 px-2.5 py-1.5 text-xs font-medium text-white transition-colors hover:bg-zinc-800 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-zinc-900 sm:gap-2 sm:px-3.5 sm:py-2 sm:text-[13px]"
         @click="emit('open-export')"
       >
         <Code2 class="h-4 w-4 shrink-0" aria-hidden="true" />
-        <span>匯出<span class="hidden min-[360px]:inline">程式碼</span></span>
+        <span>匯出<span class="hidden min-[360px]:inline">／分享</span></span>
       </button>
     </div>
   </header>

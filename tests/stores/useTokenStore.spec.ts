@@ -444,4 +444,39 @@ describe('useTokenStore', () => {
     expect(store.previewSurfaceSemanticVars['--preview-banner-success-bg']).toBe('#F0FDF4');
     expect(store.activePresetId).toBe('ultramarine');
   });
+
+  it('hydrates tokens without pushing history or bumping historyRevision, and rejects invalid payloads', () => {
+    const store = useTokenStore();
+    store.setRadiusPx(14);
+    expect(store.canUndo).toBe(true);
+    const revBeforeHydrate = store.historyRevision;
+
+    const customTokens: DesignTokenConfig = {
+      colors: {
+        primary: '#38BDF8',
+        secondary: '#818CF8',
+        background: '#0F172A',
+        surface: '#1E293B',
+        textPrimary: '#F8FAFC',
+        textMuted: '#94A3B8',
+      },
+      primaryTextMode: 'dark',
+      radiusPx: 10,
+      fontSizeBasePx: 17,
+    };
+
+    expect(store.hydrateTokens(customTokens)).toBe(true);
+    expect(store.tokens).toEqual(customTokens);
+    expect(store.canUndo).toBe(false);
+    expect(store.canRedo).toBe(false);
+    expect(store.isDefaultTokens).toBe(false);
+    expect(store.historyRevision).toBe(revBeforeHydrate);
+
+    const invalidPayload = {
+      ...customTokens,
+      colors: { ...customTokens.colors, primary: 'not-hex' },
+    };
+    expect(store.hydrateTokens(invalidPayload)).toBe(false);
+    expect(store.tokens).toEqual(customTokens);
+  });
 });

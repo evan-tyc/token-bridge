@@ -10,6 +10,8 @@ import PreviewStage from '@/components/preview/PreviewStage.vue';
 import { useTokenStore } from '@/stores/useTokenStore';
 import type { ExportFormat, TokenColorKey, TokenPreset, WcagFixOutcome } from '@/types/tokens';
 import { scrollElementInsideContainer } from '@/utils/scroll';
+import { clearShareParamFromLocation, parseShareTokensFromSearch } from '@/utils/shareUrl';
+import { getExportFormatMeta } from '@/utils/tokenExport';
 
 type ToastKind = 'undo' | 'notice';
 
@@ -35,6 +37,7 @@ const pendingDrawerAnchorId = ref<string | null>(null);
 const isWcagAnchored = ref(false);
 const toastState = ref<ToastState | null>(null);
 const highlightedColorKeys = ref<TokenColorKey[]>([]);
+const hasActiveShareQueryParam = ref(false);
 let toastTimer: ReturnType<typeof setTimeout> | null = null;
 let highlightTimer: ReturnType<typeof setTimeout> | null = null;
 let anchorTimer: ReturnType<typeof setTimeout> | null = null;
@@ -109,8 +112,17 @@ function handleToastAction(): void {
 }
 
 function handleExportCopied(format: ExportFormat): void {
-  const formatLabel = format === 'tailwind' ? 'Tailwind v4 @theme' : ':root CSS 變數';
-  showToast(`已複製 ${formatLabel} 程式碼`);
+  const { label } = getExportFormatMeta(format);
+  showToast(`已複製 ${label}`);
+}
+
+function handleExportDownloaded(format: ExportFormat): void {
+  const { filename } = getExportFormatMeta(format);
+  showToast(`已下載 ${filename}`);
+}
+
+function handleShareUrlCopied(): void {
+  showToast('已複製分享配色連結');
 }
 
 function showUndoToast(message: string): void {
@@ -129,6 +141,10 @@ function showUndoToast(message: string): void {
 watch(
   () => tokenStore.historyRevision,
   (revision) => {
+    if (hasActiveShareQueryParam.value) {
+      clearShareParamFromLocation();
+      hasActiveShareQueryParam.value = false;
+    }
     if (toastState.value?.kind === 'undo' && toastState.value.boundRevision !== revision) {
       clearToastTimer();
       toastState.value = null;
@@ -301,6 +317,17 @@ function handleDesktopMediaChange(event: MediaQueryListEvent): void {
 }
 
 onMounted(() => {
+  const shareResult = parseShareTokensFromSearch(window.location.search);
+  if (shareResult.status === 'valid') {
+    if (tokenStore.hydrateTokens(shareResult.tokens)) {
+      hasActiveShareQueryParam.value = true;
+      showToast('已載入分享配色連結', { durationMs: 2400 });
+    }
+  } else if (shareResult.status === 'invalid') {
+    clearShareParamFromLocation();
+    showToast('分享連結格式無效或已損毀，已還原預設配色。', { durationMs: 3600 });
+  }
+
   if (typeof window.matchMedia === 'function') {
     desktopMediaQuery = window.matchMedia('(min-width: 1024px)');
     desktopMediaQuery.addEventListener('change', handleDesktopMediaChange);
@@ -429,6 +456,8 @@ defineExpose({ showToast });
       :tokens="tokenStore.tokens"
       @close="isExportOpen = false"
       @copied="handleExportCopied"
+      @downloaded="handleExportDownloaded"
+      @share-copied="handleShareUrlCopied"
     />
 
     <AppToast
