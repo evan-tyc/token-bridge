@@ -42,16 +42,34 @@ const emit = defineEmits<{
 const expandButtonRef = ref<HTMLButtonElement | null>(null);
 const scrollContainerRef = ref<HTMLDivElement | null>(null);
 let savedScrollTop = 0;
+let pendingProgrammaticScrollTop: number | null = null;
+let programmaticScrollTimer: ReturnType<typeof setTimeout> | null = null;
 let previousFocused: HTMLElement | null = null;
 let isKeydownBound = false;
 
-function handleContentScroll(): void {
-  if (scrollContainerRef.value) {
-    savedScrollTop = scrollContainerRef.value.scrollTop;
+function clearProgrammaticScrollGuard(): void {
+  pendingProgrammaticScrollTop = null;
+  if (programmaticScrollTimer !== null) {
+    clearTimeout(programmaticScrollTimer);
+    programmaticScrollTimer = null;
   }
 }
 
-function scrollToElementById(targetId: string): boolean {
+function handleContentScroll(): void {
+  const container = scrollContainerRef.value;
+  if (!container) {
+    return;
+  }
+  if (pendingProgrammaticScrollTop !== null) {
+    if (Math.abs(container.scrollTop - pendingProgrammaticScrollTop) > 2) {
+      return;
+    }
+    clearProgrammaticScrollGuard();
+  }
+  savedScrollTop = container.scrollTop;
+}
+
+function scrollToElementById(targetId: string, options?: { instant?: boolean }): boolean {
   const container = scrollContainerRef.value;
   if (!container) {
     return false;
@@ -60,7 +78,15 @@ function scrollToElementById(targetId: string): boolean {
   if (!target || !container.contains(target)) {
     return false;
   }
-  savedScrollTop = scrollElementInsideContainer(container, target, 14);
+  clearProgrammaticScrollGuard();
+  const nextTop = scrollElementInsideContainer(container, target, 14, options);
+  savedScrollTop = nextTop;
+  if (!options?.instant) {
+    pendingProgrammaticScrollTop = nextTop;
+    programmaticScrollTimer = setTimeout(() => {
+      clearProgrammaticScrollGuard();
+    }, 450);
+  }
   target.focus({ preventScroll: true });
   return true;
 }
@@ -104,14 +130,14 @@ watch(
         return;
       }
       if (props.pendingScrollTargetId) {
-        scrollToElementById(props.pendingScrollTargetId);
+        scrollToElementById(props.pendingScrollTargetId, { instant: true });
         emit('scroll-target-handled');
         return;
       }
       if (scrollContainerRef.value && savedScrollTop > 0) {
         scrollContainerRef.value.scrollTop = savedScrollTop;
       }
-      expandButtonRef.value?.focus();
+      expandButtonRef.value?.focus({ preventScroll: true });
     } else if (isOpen && wasOpen && pendingTargetId && pendingTargetId !== prevTargetId) {
       await nextTick();
       if (!props.open || !props.pendingScrollTargetId) {
@@ -121,11 +147,12 @@ watch(
       emit('scroll-target-handled');
     } else if (!isOpen && wasOpen) {
       unbindKeydown();
+      clearProgrammaticScrollGuard();
       const target = props.returnFocusEl ?? previousFocused;
       previousFocused = null;
       await nextTick();
       if (!props.open) {
-        target?.focus();
+        target?.focus({ preventScroll: true });
       }
     }
   },
@@ -134,6 +161,7 @@ watch(
 
 onBeforeUnmount(() => {
   unbindKeydown();
+  clearProgrammaticScrollGuard();
 });
 </script>
 
@@ -203,6 +231,8 @@ onBeforeUnmount(() => {
       ref="scrollContainerRef"
       class="min-h-0 flex-1 overflow-y-auto overscroll-contain pb-[calc(4rem+env(safe-area-inset-bottom,0px))]"
       @scroll="handleContentScroll"
+      @wheel.passive="clearProgrammaticScrollGuard"
+      @touchstart.passive="clearProgrammaticScrollGuard"
     >
       <slot />
     </div>

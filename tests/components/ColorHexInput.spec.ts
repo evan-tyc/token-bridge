@@ -118,4 +118,24 @@ describe('ColorHexInput', () => {
     await wrapper.setProps({ modelValue: '#C2410C' });
     expect(wrapper.find('[data-testid="hex-invalid-notice"]').exists()).toBe(false);
   });
+
+  it('uses 16px text below lg to prevent iOS auto-zoom and larger swatch touch target', () => {
+    const wrapper = mount(ColorHexInput, {
+      props: {
+        id: 'primary',
+        label: '主色',
+        modelValue: '#1D4ED8',
+      },
+    });
+
+    const textInput = wrapper.get('input[type="text"]');
+    expect(textInput.classes()).toContain('text-base');
+    expect(textInput.classes()).toContain('lg:text-[13px]');
+
+    const pickerLabel = wrapper.get('label[for="primary-picker"]');
+    expect(pickerLabel.classes()).toContain('h-8');
+    expect(pickerLabel.classes()).toContain('w-8');
+    expect(pickerLabel.classes()).toContain('lg:h-7');
+    expect(pickerLabel.classes()).toContain('lg:w-7');
+  });
 });

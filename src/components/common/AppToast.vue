@@ -11,7 +11,7 @@ const props = withDefaults(
   {
     actionLabel: undefined,
     dismissible: false,
-    offsetClass: 'right-5 bottom-5',
+    offsetClass: 'inset-x-3 bottom-5 sm:inset-x-auto sm:right-5',
   },
 );
 
@@ -22,12 +22,17 @@ const emit = defineEmits<{
 </script>
 
 <template>
-  <div aria-live="polite" class="contents">
+  <div
+    aria-live="polite"
+    aria-atomic="true"
+    data-testid="toast-live-region"
+    class="pointer-events-none fixed z-60 flex justify-center sm:justify-end"
+    :class="props.offsetClass"
+  >
     <div
       v-if="props.message"
       role="status"
-      class="fixed z-60 flex max-w-[calc(100vw-2rem)] items-center justify-between gap-2 border border-zinc-900 bg-zinc-900 px-3 py-2 text-[13px] font-medium text-white shadow-md sm:max-w-md sm:gap-3 sm:px-4 sm:py-2.5"
-      :class="props.offsetClass"
+      class="pointer-events-auto flex w-full max-w-[calc(100vw-1.5rem)] items-center justify-between gap-2 border border-zinc-900 bg-zinc-900 px-3 py-2 text-[13px] font-medium text-white shadow-md sm:w-auto sm:max-w-md sm:gap-3 sm:px-4 sm:py-2.5"
     >
       <div class="flex min-w-0 items-center gap-2">
         <Check class="h-3.5 w-3.5 shrink-0" aria-hidden="true" />

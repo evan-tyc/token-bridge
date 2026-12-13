@@ -231,4 +231,45 @@ describe('MobileControlDrawer', () => {
     expect(wrapper.emitted('scroll-target-handled')).toHaveLength(1);
     wrapper.unmount();
   });
+
+  it('guards savedScrollTop against intermediate smooth-scroll events after scrollToElementById', async () => {
+    const wrapper = mount(MobileControlDrawer, {
+      attachTo: document.body,
+      props: {
+        open: true,
+        expanded: false,
+      },
+      slots: {
+        default:
+          '<div style="height: 1200px"><h2 id="guarded-anchor" tabindex="-1">錨點</h2></div>',
+      },
+    });
+
+    const drawer = wrapper.get('[data-testid="mobile-control-drawer"]');
+    const scrollEl = drawer.element.querySelector('.overflow-y-auto') as HTMLDivElement;
+    scrollEl.scrollTo = () => {
+      // Simulate browser async smooth scroll not having reached target yet
+    };
+    const anchor = document.getElementById('guarded-anchor')!;
+    scrollEl.getBoundingClientRect = () => ({ top: 0 }) as DOMRect;
+    anchor.getBoundingClientRect = () => ({ top: 314 }) as DOMRect;
+
+    const vm = wrapper.vm as unknown as { scrollToElementById: (id: string) => boolean };
+    expect(vm.scrollToElementById('guarded-anchor')).toBe(true);
+
+    // Mid-animation scroll frame reports low scrollTop -> must NOT clobber savedScrollTop (300)
+    scrollEl.scrollTop = 20;
+    scrollEl.dispatchEvent(new Event('scroll'));
+
+    await wrapper.setProps({ open: false });
+    await wrapper.setProps({ open: true });
+    await wrapper.vm.$nextTick();
+    await wrapper.vm.$nextTick();
+
+    const reopenedScrollEl = wrapper
+      .get('[data-testid="mobile-control-drawer"]')
+      .element.querySelector('.overflow-y-auto') as HTMLDivElement;
+    expect(reopenedScrollEl.scrollTop).toBe(300);
+    wrapper.unmount();
+  });
 });

@@ -72,6 +72,7 @@ export function scrollElementInsideContainer(
   container: HTMLElement,
   target: HTMLElement,
   offsetPx = 12,
+  options?: { instant?: boolean },
 ): number {
   const containerRect = container.getBoundingClientRect();
   const targetRect = target.getBoundingClientRect();
@@ -81,9 +82,10 @@ export function scrollElementInsideContainer(
   );
 
   if (typeof container.scrollTo === 'function') {
+    const behavior = options?.instant || prefersReducedMotion() ? 'auto' : 'smooth';
     container.scrollTo({
       top: nextTop,
-      behavior: prefersReducedMotion() ? 'auto' : 'smooth',
+      behavior,
     });
   } else {
     container.scrollTop = nextTop;

@@ -45,11 +45,17 @@ let highlightTimer: ReturnType<typeof setTimeout> | null = null;
 let anchorTimer: ReturnType<typeof setTimeout> | null = null;
 let desktopMediaQuery: MediaQueryList | null = null;
 
-const toastOffsetClass = computed(() =>
-  isDrawerOpen.value
-    ? 'inset-x-3 top-14 lg:top-auto lg:inset-x-auto lg:right-5 lg:bottom-5'
-    : 'inset-x-3 bottom-[calc(5.25rem+env(safe-area-inset-bottom,0px))] sm:inset-x-auto sm:right-5 lg:bottom-5',
-);
+const toastOffsetClass = computed(() => {
+  if (hasOpenModal.value) {
+    return 'inset-x-3 top-3 sm:inset-x-auto sm:top-4 sm:right-5';
+  }
+  if (isDrawerOpen.value) {
+    return isDrawerExpanded.value
+      ? 'inset-x-3 top-2 sm:inset-x-auto sm:right-5 lg:top-auto lg:bottom-5'
+      : 'inset-x-3 top-16 sm:inset-x-auto sm:right-5 lg:top-auto lg:bottom-5';
+  }
+  return 'inset-x-3 bottom-[calc(5.25rem+env(safe-area-inset-bottom,0px))] sm:inset-x-auto sm:right-5 lg:bottom-5';
+});
 
 const wcagTotalCount = computed(() => tokenStore.wcagResults.length);
 const wcagBadgeText = computed(() =>
@@ -416,6 +422,8 @@ defineExpose({ showToast });
     </div>
 
     <div
+      data-testid="mobile-bottom-action-bar"
+      :inert="isDrawerOpen"
       class="fixed inset-x-0 bottom-0 z-30 border-t border-zinc-900 bg-white px-3 py-2.5 pb-[max(0.625rem,env(safe-area-inset-bottom,0px))] lg:hidden"
     >
       <div class="flex border border-zinc-900 bg-zinc-900">
@@ -469,8 +477,11 @@ defineExpose({ showToast });
         id-prefix="mobile-drawer"
         :highlighted-keys="highlightedColorKeys"
         :wcag-anchored="isWcagAnchored"
+        :show-mobile-reset="true"
+        :can-reset="!tokenStore.isDefaultTokens"
         @preset-applied="handlePresetApplied"
         @wcag-fixed="handleWcagFixed"
+        @reset="handleReset"
       />
     </MobileControlDrawer>
 

@@ -763,4 +763,64 @@ describe('App', () => {
     expect(wrapper.find('[data-testid="mobile-control-drawer"]').exists()).toBe(false);
     wrapper.unmount();
   });
+
+  it('supports mobile reset inside drawer, sets inert on bottom bar while open, and avoids modal/expanded drawer overlap in AppToast', async () => {
+    const pinia = createPinia();
+    const wrapper = mount(App, {
+      attachTo: document.body,
+      global: {
+        plugins: [pinia],
+      },
+    });
+    const tokenStore = useTokenStore(pinia);
+
+    const bottomBar = wrapper.get('[data-testid="mobile-bottom-action-bar"]');
+    const liveRegion = wrapper.get('[data-testid="toast-live-region"]');
+    expect(bottomBar.attributes('inert')).toBeUndefined();
+    expect(liveRegion.classes()).toContain(
+      'bottom-[calc(5.25rem+env(safe-area-inset-bottom,0px))]',
+    );
+
+    // Open drawer -> bottom bar becomes inert, half-height toast sits at top-16
+    await wrapper.get('[data-testid="mobile-drawer-trigger"]').trigger('click');
+    await wrapper.vm.$nextTick();
+    expect(bottomBar.attributes('inert')).toBeDefined();
+    expect(liveRegion.classes()).toContain('top-16');
+    expect(liveRegion.classes()).toContain('sm:right-5');
+
+    // Expand drawer to 85dvh -> toast lifts to top-2
+    await wrapper.get('[data-testid="drawer-toggle-expand"]').trigger('click');
+    await wrapper.vm.$nextTick();
+    expect(liveRegion.classes()).toContain('top-2');
+
+    // Mobile reset button starts disabled, enables after applying preset, and resets with Undo Toast
+    const mobileResetBtn = wrapper.get('[data-testid="mobile-reset-btn"]');
+    expect(mobileResetBtn.attributes('disabled')).toBeDefined();
+    expect(mobileResetBtn.element.parentElement?.className).toContain('md:hidden');
+
+    await wrapper.get('#mobile-drawer-token-color-primary-hex').setValue('#C2410C');
+    await wrapper.vm.$nextTick();
+    expect(mobileResetBtn.attributes('disabled')).toBeUndefined();
+
+    await mobileResetBtn.trigger('click');
+    await wrapper.vm.$nextTick();
+    expect(tokenStore.isDefaultTokens).toBe(true);
+    expect(mobileResetBtn.attributes('disabled')).toBeDefined();
+    expect(wrapper.get('[role="status"]').text()).toContain('已重設為預設色票與設定');
+
+    // Opening modal switches toast offset to top-3/top-4
+    await wrapper.get('[data-testid="header-help-btn"]').trigger('click');
+    await wrapper.vm.$nextTick();
+    expect(liveRegion.classes()).toContain('top-3');
+
+    window.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape' }));
+    await wrapper.vm.$nextTick();
+    window.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape' }));
+    await wrapper.vm.$nextTick();
+    await wrapper.vm.$nextTick();
+
+    expect(wrapper.find('[data-testid="mobile-control-drawer"]').exists()).toBe(false);
+    expect(bottomBar.attributes('inert')).toBeUndefined();
+    wrapper.unmount();
+  });
 });
