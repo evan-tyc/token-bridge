@@ -1,8 +1,12 @@
 <script setup lang="ts">
-import { Check, Copy, X } from 'lucide-vue-next';
+import { Check, Copy, Download, Link2, X } from 'lucide-vue-next';
 import { computed, nextTick, onBeforeUnmount, ref, watch } from 'vue';
 import type { DesignTokenConfig, ExportFormat } from '@/types/tokens';
-import { formatTokenExport } from '@/utils/tokenExport';
+import { copyTextToClipboard } from '@/utils/clipboard';
+import { downloadTextFile } from '@/utils/fileDownload';
+import { acquireBodyScrollLock } from '@/utils/scroll';
+import { buildShareUrl } from '@/utils/shareUrl';
+import { EXPORT_FORMATS, formatTokenExport, getExportFormatMeta } from '@/utils/tokenExport';
 
 const props = defineProps<{
   open: boolean;
@@ -12,12 +16,9 @@ const props = defineProps<{
 const emit = defineEmits<{
   close: [];
   copied: [format: ExportFormat];
+  downloaded: [format: ExportFormat];
+  'share-copied': [];
 }>();
-
-const FORMAT_TABS: ReadonlyArray<{ id: ExportFormat; label: string }> = [
-  { id: 'root', label: ':root CSS 變數' },
-  { id: 'tailwind', label: 'Tailwind v4 @theme' },
-];
 
 const FOCUSABLE_SELECTOR = [
   'button:not([disabled]):not([tabindex="-1"])',
@@ -31,14 +32,36 @@ const FOCUSABLE_SELECTOR = [
 const activeFormat = ref<ExportFormat>('root');
 const justCopied = ref(false);
 const copyError = ref<string | null>(null);
+const downloadError = ref<string | null>(null);
+const justCopiedShare = ref(false);
+const shareCopyError = ref<string | null>(null);
+const shareBaseHref = ref<string>('');
 const dialogRef = ref<HTMLDivElement | null>(null);
-const firstTabRef = ref<HTMLButtonElement | null>(null);
-const secondTabRef = ref<HTMLButtonElement | null>(null);
+const bodyRef = ref<HTMLDivElement | null>(null);
+const tabRefs = ref<Array<HTMLButtonElement | null>>([]);
 let previousFocused: HTMLElement | null = null;
 let copiedResetTimer: ReturnType<typeof setTimeout> | null = null;
+let shareCopiedResetTimer: ReturnType<typeof setTimeout> | null = null;
+let releaseScrollLock: (() => void) | null = null;
 let isKeydownBound = false;
 
+const activeFormatMeta = computed(() => getExportFormatMeta(activeFormat.value));
 const exportedCode = computed(() => formatTokenExport(props.tokens, activeFormat.value));
+const shareUrl = computed(() => buildShareUrl(props.tokens, shareBaseHref.value || undefined));
+
+function clearCopiedTimer(): void {
+  if (copiedResetTimer !== null) {
+    clearTimeout(copiedResetTimer);
+    copiedResetTimer = null;
+  }
+}
+
+function clearShareCopiedTimer(): void {
+  if (shareCopiedResetTimer !== null) {
+    clearTimeout(shareCopiedResetTimer);
+    shareCopiedResetTimer = null;
+  }
+}
 
 function getFocusableElements(): HTMLElement[] {
   if (!dialogRef.value) {
@@ -95,123 +118,172 @@ function unbindKeydown(): void {
   }
 }
 
+function releaseBodyLock(): void {
+  if (releaseScrollLock) {
+    releaseScrollLock();
+    releaseScrollLock = null;
+  }
+}
+
+function focusTabByFormat(format: ExportFormat): void {
+  const index = EXPORT_FORMATS.findIndex((item) => item.id === format);
+  if (index >= 0) {
+    tabRefs.value[index]?.focus({ preventScroll: true });
+  }
+}
+
 watch(
   () => props.open,
   async (isOpen, wasOpen) => {
     if (isOpen) {
+      shareBaseHref.value =
+        typeof window !== 'undefined' ? window.location.href : 'http://localhost/';
       previousFocused =
         document.activeElement instanceof HTMLElement ? document.activeElement : null;
       bindKeydown();
+      if (!releaseScrollLock) {
+        releaseScrollLock = acquireBodyScrollLock();
+      }
       await nextTick();
       if (!props.open) {
         return;
       }
-      const targetTab = activeFormat.value === 'root' ? firstTabRef.value : secondTabRef.value;
-      targetTab?.focus();
+      if (bodyRef.value) {
+        bodyRef.value.scrollTop = 0;
+      }
+      focusTabByFormat(activeFormat.value);
     } else if (wasOpen) {
       unbindKeydown();
+      releaseBodyLock();
+      clearCopiedTimer();
+      clearShareCopiedTimer();
       justCopied.value = false;
       copyError.value = null;
-      previousFocused?.focus();
+      downloadError.value = null;
+      justCopiedShare.value = false;
+      shareCopyError.value = null;
+      const target = previousFocused;
       previousFocused = null;
+      if (target?.isConnected) {
+        target.focus({ preventScroll: true });
+      }
     }
   },
   { immediate: true },
 );
 
 watch(activeFormat, () => {
-  if (copiedResetTimer !== null) {
-    clearTimeout(copiedResetTimer);
-    copiedResetTimer = null;
-  }
+  clearCopiedTimer();
   justCopied.value = false;
   copyError.value = null;
+  downloadError.value = null;
 });
 
 onBeforeUnmount(() => {
   unbindKeydown();
-  if (copiedResetTimer !== null) {
-    clearTimeout(copiedResetTimer);
-  }
+  releaseBodyLock();
+  clearCopiedTimer();
+  clearShareCopiedTimer();
+  previousFocused = null;
 });
 
 function setTabRef(index: number, el: unknown): void {
-  const buttonEl = el instanceof HTMLButtonElement ? el : null;
-  if (index === 0) {
-    firstTabRef.value = buttonEl;
-  } else if (index === 1) {
-    secondTabRef.value = buttonEl;
-  }
+  tabRefs.value[index] = el instanceof HTMLButtonElement ? el : null;
 }
 
 function handleTabKeydown(event: KeyboardEvent): void {
-  let nextFormat: ExportFormat | null = null;
-  if (event.key === 'ArrowLeft' || event.key === 'ArrowRight') {
-    nextFormat = activeFormat.value === 'root' ? 'tailwind' : 'root';
+  const currentIndex = EXPORT_FORMATS.findIndex((item) => item.id === activeFormat.value);
+  const safeIndex = currentIndex >= 0 ? currentIndex : 0;
+  let nextIndex: number | null = null;
+
+  if (event.key === 'ArrowRight') {
+    nextIndex = (safeIndex + 1) % EXPORT_FORMATS.length;
+  } else if (event.key === 'ArrowLeft') {
+    nextIndex = (safeIndex - 1 + EXPORT_FORMATS.length) % EXPORT_FORMATS.length;
   } else if (event.key === 'Home') {
-    nextFormat = 'root';
+    nextIndex = 0;
   } else if (event.key === 'End') {
-    nextFormat = 'tailwind';
+    nextIndex = EXPORT_FORMATS.length - 1;
   }
+
+  if (nextIndex === null) {
+    return;
+  }
+
+  const nextFormat = EXPORT_FORMATS[nextIndex]?.id;
   if (!nextFormat) {
     return;
   }
+
   event.preventDefault();
   activeFormat.value = nextFormat;
-  const targetTab = nextFormat === 'root' ? firstTabRef.value : secondTabRef.value;
-  targetTab?.focus();
+  focusTabByFormat(nextFormat);
 }
 
-function copyViaTextareaFallback(text: string): boolean {
-  const textarea = document.createElement('textarea');
-  textarea.value = text;
-  textarea.setAttribute('readonly', '');
-  textarea.style.position = 'fixed';
-  textarea.style.opacity = '0';
-  document.body.appendChild(textarea);
-  textarea.select();
-  const succeeded = document.execCommand('copy');
-  document.body.removeChild(textarea);
-  return succeeded;
-}
-
-async function copyText(text: string): Promise<boolean> {
-  if (navigator.clipboard?.writeText) {
-    try {
-      await navigator.clipboard.writeText(text);
-      return true;
-    } catch {
-      return copyViaTextareaFallback(text);
-    }
+function handleShareInputSelect(event: Event): void {
+  if (event.target instanceof HTMLInputElement) {
+    event.target.select();
   }
-  return copyViaTextareaFallback(text);
+}
+
+async function handleCopyShareUrl(): Promise<void> {
+  shareCopyError.value = null;
+  const copied = await copyTextToClipboard(shareUrl.value);
+
+  if (!copied) {
+    shareCopyError.value = '瀏覽器阻擋自動複製，請點擊上方連結手動複製。';
+    return;
+  }
+
+  justCopiedShare.value = true;
+  clearShareCopiedTimer();
+  shareCopiedResetTimer = setTimeout(() => {
+    justCopiedShare.value = false;
+  }, 1800);
+
+  emit('share-copied');
 }
 
 async function handleCopy(): Promise<void> {
   copyError.value = null;
-  const copied = await copyText(exportedCode.value);
+  const copied = await copyTextToClipboard(exportedCode.value);
 
   if (!copied) {
-    copyError.value = '瀏覽器阻擋自動複製，請手動選取下方程式碼。';
+    copyError.value = '瀏覽器阻擋自動複製，請手動選取下方內容。';
     return;
   }
 
   justCopied.value = true;
-  if (copiedResetTimer !== null) {
-    clearTimeout(copiedResetTimer);
-  }
+  clearCopiedTimer();
   copiedResetTimer = setTimeout(() => {
     justCopied.value = false;
   }, 1800);
 
   emit('copied', activeFormat.value);
 }
+
+function handleDownload(): void {
+  downloadError.value = null;
+  const meta = activeFormatMeta.value;
+  const succeeded = downloadTextFile({
+    content: exportedCode.value,
+    filename: meta.filename,
+    mimeType: meta.mimeType,
+  });
+
+  if (!succeeded) {
+    downloadError.value = '目前環境無法觸發下載，請改用複製內容。';
+    return;
+  }
+
+  emit('downloaded', activeFormat.value);
+}
 </script>
 
 <template>
   <div
     v-if="open"
-    class="fixed inset-0 z-50 flex items-center justify-center bg-zinc-900/50 p-4"
+    class="fixed inset-0 z-50 flex items-center justify-center overscroll-contain bg-zinc-900/50 p-3 sm:p-4"
     @click.self="emit('close')"
   >
     <div
@@ -219,94 +291,181 @@ async function handleCopy(): Promise<void> {
       role="dialog"
       aria-modal="true"
       aria-labelledby="export-modal-title"
-      class="flex max-h-[calc(100dvh-2rem)] w-full max-w-xl flex-col overscroll-contain border border-zinc-900 bg-white text-zinc-900 shadow-lg"
+      aria-describedby="export-modal-description"
+      class="flex max-h-[calc(100dvh-1.5rem)] w-full max-w-2xl flex-col overflow-hidden overscroll-contain border border-zinc-900 bg-white text-zinc-900 shadow-lg sm:max-h-[calc(100dvh-2rem)]"
     >
       <div
-        class="flex shrink-0 items-center justify-between gap-3 border-b border-zinc-900 px-5 py-3.5"
+        class="flex shrink-0 items-center justify-between gap-3 border-b border-zinc-900 px-4 py-3.5 sm:px-5"
       >
-        <div>
+        <div class="min-w-0">
           <h2 id="export-modal-title" class="text-sm font-semibold text-zinc-900">
-            匯出設計變數程式碼
+            匯出與分享設計變數
           </h2>
-          <p class="mt-0.5 text-xs text-zinc-600">含 9 個標準變數，可直接貼入專案全域樣式表。</p>
+          <p id="export-modal-description" class="mt-0.5 text-xs text-zinc-600">
+            複製免登入配色分享連結，或匯出 4 種標準格式（含 9 個設計變數）。
+          </p>
         </div>
 
         <button
           type="button"
           aria-label="關閉匯出視窗"
-          class="cursor-pointer border border-transparent p-1.5 text-zinc-600 transition-colors hover:border-zinc-900 hover:text-zinc-900 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-zinc-900"
+          class="inline-flex h-9 w-9 shrink-0 cursor-pointer items-center justify-center border border-transparent text-zinc-600 transition-colors hover:border-zinc-900 hover:text-zinc-900 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-zinc-900"
           @click="emit('close')"
         >
           <X class="h-4 w-4" aria-hidden="true" />
         </button>
       </div>
 
-      <div class="min-h-0 flex-1 space-y-4 overflow-y-auto overscroll-contain p-5">
-        <div
-          role="tablist"
-          aria-label="選擇匯出格式"
-          class="inline-flex border border-zinc-900 bg-white"
+      <div
+        ref="bodyRef"
+        data-testid="export-modal-body"
+        class="min-h-0 flex-1 space-y-4 overflow-y-auto overscroll-contain p-4 sm:p-5"
+      >
+        <section
+          aria-labelledby="share-url-heading"
+          class="border border-zinc-900 bg-zinc-50 p-3.5"
         >
-          <button
-            v-for="(tab, index) in FORMAT_TABS"
-            :id="`export-tab-${tab.id}`"
-            :key="tab.id"
-            :ref="(el) => setTabRef(index, el)"
-            type="button"
-            role="tab"
-            :aria-selected="activeFormat === tab.id"
-            :aria-controls="`export-panel-${tab.id}`"
-            :tabindex="activeFormat === tab.id ? 0 : -1"
-            class="cursor-pointer px-3.5 py-1.5 font-mono text-xs font-medium transition-colors focus-visible:outline-2 focus-visible:outline-offset-[-2px]"
-            :class="[
-              index > 0 ? 'border-l border-zinc-900' : '',
-              activeFormat === tab.id
-                ? 'bg-zinc-900 text-white focus-visible:outline-white'
-                : 'bg-white text-zinc-700 hover:bg-zinc-100 focus-visible:outline-zinc-900',
-            ]"
-            @click="activeFormat = tab.id"
-            @keydown="handleTabKeydown"
+          <div class="flex flex-wrap items-center justify-between gap-2">
+            <div class="flex items-center gap-1.5">
+              <Link2 class="h-3.5 w-3.5 text-zinc-900" aria-hidden="true" />
+              <h3 id="share-url-heading" class="text-xs font-semibold text-zinc-900">
+                分享配色連結
+              </h3>
+            </div>
+            <span class="text-[11px] text-zinc-600">免登入・開啟即套用目前配色</span>
+          </div>
+
+          <div class="mt-2.5 flex flex-col gap-2 sm:flex-row">
+            <input
+              data-testid="share-url-input"
+              type="text"
+              readonly
+              aria-label="配色分享連結"
+              :value="shareUrl"
+              class="h-9 min-w-0 flex-1 border border-zinc-900 bg-white px-2.5 font-mono text-xs text-zinc-900 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-zinc-900"
+              @focus="handleShareInputSelect"
+              @click="handleShareInputSelect"
+            />
+            <button
+              type="button"
+              data-testid="copy-share-url-btn"
+              class="inline-flex h-9 shrink-0 cursor-pointer items-center justify-center gap-1.5 border border-zinc-900 bg-zinc-900 px-3 text-xs font-medium text-white transition-colors hover:bg-zinc-800 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-zinc-900"
+              @click="handleCopyShareUrl"
+            >
+              <Check v-if="justCopiedShare" class="h-3.5 w-3.5" aria-hidden="true" />
+              <Copy v-else class="h-3.5 w-3.5" aria-hidden="true" />
+              <span>{{ justCopiedShare ? '已複製連結' : '複製連結' }}</span>
+            </button>
+          </div>
+
+          <p
+            v-if="shareCopyError"
+            role="alert"
+            data-testid="share-copy-error"
+            class="mt-2 border border-red-300 bg-red-50 px-3 py-1.5 text-xs font-medium text-red-700"
           >
-            {{ tab.label }}
-          </button>
+            {{ shareCopyError }}
+          </p>
+        </section>
+
+        <div class="space-y-3 border-t border-zinc-200 pt-4">
+          <div
+            role="tablist"
+            aria-label="選擇匯出格式"
+            class="grid grid-cols-2 gap-px border border-zinc-900 bg-zinc-900 sm:grid-cols-4"
+          >
+            <button
+              v-for="(tab, index) in EXPORT_FORMATS"
+              :id="`export-tab-${tab.id}`"
+              :key="tab.id"
+              :ref="(el) => setTabRef(index, el)"
+              type="button"
+              role="tab"
+              :title="tab.label"
+              :aria-selected="activeFormat === tab.id"
+              :aria-controls="`export-panel-${tab.id}`"
+              :tabindex="activeFormat === tab.id ? 0 : -1"
+              class="inline-flex min-h-9 cursor-pointer items-center justify-center px-2 py-1.5 text-center font-mono text-xs font-medium transition-colors focus-visible:outline-2 focus-visible:outline-offset-[-2px]"
+              :class="
+                activeFormat === tab.id
+                  ? 'bg-zinc-900 text-white focus-visible:outline-white'
+                  : 'bg-white text-zinc-700 hover:bg-zinc-100 focus-visible:outline-zinc-900'
+              "
+              @click="activeFormat = tab.id"
+              @keydown="handleTabKeydown"
+            >
+              <span class="hidden md:inline">{{ tab.label }}</span>
+              <span class="md:hidden">{{ tab.shortLabel }}</span>
+            </button>
+          </div>
+
+          <div class="flex flex-wrap items-center justify-between gap-2 text-xs text-zinc-600">
+            <span>{{ activeFormatMeta.label }}</span>
+            <span
+              data-testid="export-filename"
+              class="border border-zinc-300 bg-zinc-50 px-2 py-0.5 font-mono text-[11px] font-medium text-zinc-800"
+            >
+              {{ activeFormatMeta.filename }}
+            </span>
+          </div>
+
+          <p
+            v-if="copyError"
+            role="alert"
+            data-testid="export-copy-error"
+            class="border border-red-300 bg-red-50 px-3 py-2 text-xs font-medium text-red-700"
+          >
+            {{ copyError }}
+          </p>
+
+          <p
+            v-if="downloadError"
+            role="alert"
+            data-testid="export-download-error"
+            class="border border-red-300 bg-red-50 px-3 py-2 text-xs font-medium text-red-700"
+          >
+            {{ downloadError }}
+          </p>
+
+          <pre
+            :id="`export-panel-${activeFormat}`"
+            role="tabpanel"
+            :aria-labelledby="`export-tab-${activeFormat}`"
+            tabindex="0"
+            class="overflow-x-auto border border-zinc-900 bg-zinc-50 p-4 font-mono text-xs leading-relaxed text-zinc-900 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-zinc-900"
+          ><code>{{ exportedCode }}</code></pre>
         </div>
-
-        <p
-          v-if="copyError"
-          role="alert"
-          data-testid="export-copy-error"
-          class="border border-red-300 bg-red-50 px-3 py-2 text-xs font-medium text-red-700"
-        >
-          {{ copyError }}
-        </p>
-
-        <pre
-          :id="`export-panel-${activeFormat}`"
-          role="tabpanel"
-          :aria-labelledby="`export-tab-${activeFormat}`"
-          tabindex="0"
-          class="overflow-x-auto border border-zinc-900 bg-zinc-50 p-4 font-mono text-xs leading-relaxed text-zinc-900 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-zinc-900"
-        ><code>{{ exportedCode }}</code></pre>
       </div>
 
       <div
-        class="flex shrink-0 flex-wrap items-center justify-end gap-2.5 border-t border-zinc-900 px-5 py-3.5"
+        class="flex shrink-0 flex-wrap items-center justify-end gap-2.5 border-t border-zinc-900 px-4 py-3 sm:px-5"
       >
         <button
           type="button"
-          class="cursor-pointer border border-zinc-900 bg-white px-3.5 py-2 text-xs font-medium text-zinc-900 transition-colors hover:bg-zinc-100 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-zinc-900"
+          class="inline-flex h-9 cursor-pointer items-center justify-center border border-zinc-900 bg-white px-3.5 text-xs font-medium text-zinc-900 transition-colors hover:bg-zinc-100 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-zinc-900"
           @click="emit('close')"
         >
           關閉
         </button>
         <button
           type="button"
-          class="inline-flex cursor-pointer items-center gap-2 bg-zinc-900 px-4 py-2 text-xs font-medium text-white transition-colors hover:bg-zinc-800 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-zinc-900"
+          data-testid="export-download-btn"
+          :title="`下載 ${activeFormatMeta.filename}`"
+          class="inline-flex h-9 cursor-pointer items-center justify-center gap-2 border border-zinc-900 bg-white px-3.5 text-xs font-medium text-zinc-900 transition-colors hover:bg-zinc-100 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-zinc-900"
+          @click="handleDownload"
+        >
+          <Download class="h-3.5 w-3.5" aria-hidden="true" />
+          <span>下載檔案</span>
+        </button>
+        <button
+          type="button"
+          data-testid="export-copy-btn"
+          class="inline-flex h-9 cursor-pointer items-center justify-center gap-2 border border-zinc-900 bg-zinc-900 px-4 text-xs font-medium text-white transition-colors hover:bg-zinc-800 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-zinc-900"
           @click="handleCopy"
         >
           <Check v-if="justCopied" class="h-3.5 w-3.5" aria-hidden="true" />
           <Copy v-else class="h-3.5 w-3.5" aria-hidden="true" />
-          <span>{{ justCopied ? '已複製' : '複製程式碼' }}</span>
+          <span>{{ justCopied ? '已複製' : '複製內容' }}</span>
         </button>
       </div>
     </div>

@@ -1,33 +1,36 @@
 # TokenBridge 設計對齊工作台
 
-通用型 Design Token 即時預覽與團隊對齊工具，協助設計與非設計背景成員即時檢視色彩、圓角與字級變化，自動檢核 WCAG 無障礙對比度，並支援匯出程式碼變數。
+通用型 Design Token 即時預覽與無障礙檢核工作台，協助設計與非設計背景成員在同一畫布即時檢視色彩、圓角與字級變化，自動檢核 WCAG 2.1 對比度與無障礙呈現，並支援免後端分享與多格式匯出。
 
 ## 線上試玩 Demo
 
 - **Live Demo**：https://evan-tyc.github.io/token-bridge/
 
-> 線上展示版目前以本機試玩模式運行（免登入、不需設定後端），提供完整的即時調色、桌機／手機預覽、WCAG 檢核、OKLCH 一鍵修正與程式碼匯出體驗。
+> `v1.0.0` 為純前端完整發佈版（免登入、不需設定後端），提供即時調色、桌機／手機預覽、WCAG 檢核、OKLCH／雙底色衝突修正、台灣 2.1 AA 無障礙模擬、URL 配色分享與 4 格式變數匯出體驗。
 
-## 版本進度（目前版本：`v0.4.0`）
+## 版本進度（目前版本：`v1.0.0`）
 
 本專案採漸進式里程碑開發，詳細規格請見 [產品規格書](docs/design_token_previewer_spec.md)：
 
-- **已完成（`v0.1` – `v0.4.0`）**：
-  - 本機即時調色工作台（6 組色彩 Token、圓角 `0–24px`、基準字級 `14–18px`）與 3 組內建起手色票＋草稿復原（Undo Toast）
-  - 預覽舞台與局部 `--preview-*` 樣式隔離，支援桌機／手機（`375px`）Tailwind CSS v4 `@container` 切換，以及小螢幕常駐預覽＋半高控制抽屜
-  - 5 組核心配對 WCAG 2.1 AA / AAA 對比度紅綠燈檢核
-  - 零外部相依 OKLCH＋sRGB 色域收斂一鍵修正（含雙底色聯立求解與主色按鈕深淺字漸進式揭露）
-  - 一鍵複製 `:root` CSS 變數與 Tailwind CSS v4 `@theme` 設定區塊（含 `--color-on-primary`）
-- **規劃中（`v0.5` – `v1.0`）**：
-  - Supabase 雲端建房與提案庫（`create_room` / `get_room_proposals` RPC 收口與匿名登入）
-  - 團隊提案雙向愛心投票（樂觀更新＋失敗回滾）與房內唯一定案協作
+- **已完成（`v1.0.0` 純前端完整發佈版）**：
+  - **4 組起手色票與即時工作台**：6 組色彩 Token（雙軌選色器＋容錯 Hex 輸入）、圓角（`0–24px` 附 CAD 單角放大鏡）、基準字級（`14–18px`）與 4 組全項通過 WCAG AA 的起手色票（`A · 群青`、`B · 赤陶`、`C · 松綠`、`D · 墨夜` 深色系）
+  - **30 步 Undo/Redo 與快捷鍵**：統一歷史記錄堆疊（同欄位 `600ms` 連續拖曳自動合併）、頂部「復原／重做／重設」按鈕、全域 `Ctrl/Cmd+Z` / `Ctrl/Cmd+Shift+Z` / `Ctrl+Y`，以及 4 秒快捷復原 Toast
+  - **跨螢幕預覽與小螢幕 RWD**：預覽舞台採局部 `--preview-*` 變數隔離編輯器外殼，支援桌機（`100%`）／手機（`375px`）Tailwind CSS v4 `@container` 切換與模擬視窗獨立捲動；小螢幕（`< lg`）採主舞台常駐＋底部 Split Action Bar＋半高控制抽屜
+  - **WCAG 5 組檢核與 OKLCH／雙底色衝突修正**：即時計算 5 組核心配對 AA / AAA 對比度紅綠燈；提供零外部相依 OKLCH＋sRGB 色域收斂一鍵修正、雙底色衝突「統一淺底／統一深底」雙方案修正，以及主色按鈕紅燈時智慧漸進式揭露深／淺字切換（同步輸出 `--color-on-primary`）
+  - **台灣 2.1 AA 無障礙檢視模擬**：預覽舞台內建預設收合模擬工具列，支援視覺模擬濾鏡（正常／Machado 2009 紅綠色弱 `Deuteranopia`／全灰階／`1.5px` 輕度模糊）、WCAG 1.4.4 真實文字縮放（`100%` / `150%` / `200%`）與 WCAG 1.4.12 文字間距壓力測試
+  - **免後端 URL 配色分享與 4 格式匯出**：支援 `?t=v1....` 靜態分享連結（開頁自動載入、首次改色自動清除舊參數）與 `:root` CSS（`tokens.css`）、Tailwind CSS v4 `@theme`（`theme.css`）、Figma W3C DTCG JSON（`tokens.json`）、Google Stitch `DESIGN.md`（`DESIGN.md`）一鍵複製與下載檔案
+  - **`?` 使用說明與快捷鍵面板**：Header 按鈕或非輸入框狀態按 `?` 鍵開啟說明面板（3 步快速上手、WCAG 檢核說明與快捷鍵速查）
+- **後續路線（規劃中）**：
+  - **`v1.1`｜進階 Token、GSAP 動效與工作台深色主題**：擴充繁體中文字體切換、間距倍數與陰影強度進階 Token；導入 GSAP（含 Flip）互動轉場與桌機版 4 步互動導覽；推出工作台完整深色主題
+  - **`v1.2`｜多版型情境預覽**：新增「觀光市集與活動票券」、「專題專欄與市政誌」多版型情境預覽，並支援自訂預覽品牌名稱
+  - **`v2.0`｜Supabase 雲端協作完整版**：解封雲端建房（`create_room` / `get_room_proposals` RPC 收口與匿名登入）、團隊提案庫、雙向愛心投票（樂觀更新＋失敗回滾）、房內唯一定案（`set_final_proposal`）與 `LocalStorage` 最近造訪房間快捷入口
 
-## 核心功能（MVP 藍圖）
+## 核心功能一覽
 
-- **即時調色與跨螢幕預覽**：調整 6 組色彩 Token、圓角與基準字級，桌機端透過 Tailwind CSS v4 `@container` 切換桌機與手機（375px）預覽；小螢幕採主舞台常駐搭配底部半高抽屜與彈窗表單，邊調邊看即時效果。
-- **5 組 WCAG 對比度檢核與 OKLCH 修正**：涵蓋主／次文字對雙底色與主色按鈕配對檢核（AA / AAA），採用純 TypeScript OKLCH＋sRGB 色域收斂演算法進行雙底色聯立求解，並在主色按鈕紅燈時漸進式揭露深淺字切換（同步輸出 `--color-on-primary`）。
-- **優雅降級與高熵房間協作（`v0.5+` 啟用）**：未設定 Supabase 環境變數時可完整使用本機試玩、檢核與匯出；設定後透過獨立 `rooms` 表、8 碼高熵房號與 RPC 收口機制開啟雲端建房、提案、雙向投票與唯一定案協作。
-- **一鍵匯出**：支援複製 `:root` CSS 變數區塊與 Tailwind CSS v4 `@theme` 設定區塊（含 `--color-on-primary`）。
+- **即時調色與跨螢幕預覽**：調整 6 組色彩 Token、圓角與基準字級，桌機端透過 Tailwind CSS v4 `@container` 切換桌機與手機（`375px`）預覽；小螢幕採主舞台常駐搭配底部半高抽屜，邊調邊看即時效果。
+- **5 組 WCAG 對比度檢核與 OKLCH 修正**：涵蓋主／次文字對雙底色與主色按鈕配對檢核（AA / AAA），採用純 TypeScript OKLCH＋sRGB 色域收斂演算法進行雙底色聯立求解，支援雙底色極端對立衝突雙方案修正，並在主色按鈕紅燈時漸進式揭露深淺字切換。
+- **台灣 2.1 AA 無障礙模擬**：不更動 Token 數值即可在預覽層即時模擬紅綠色弱、全灰階、模糊視力、150% / 200% 真實文字放大與文字間距壓力測試，提前排除排版截斷與純靠色相傳達資訊的風險。
+- **URL 配色分享與 4 格式匯出**：無須登入即可透過網址 `?t=` 參數分享目前配色；支援複製或下載 `:root` CSS、Tailwind CSS v4 `@theme`、Figma W3C DTCG JSON 與 Google Stitch `DESIGN.md` 4 種標準格式。
 
 ## 環境需求
 
@@ -42,23 +45,13 @@
    pnpm install
    ```
 
-2. （選用）若需預先配置 Supabase 環境變數（雲端協作功能將於 `v0.5` 串接），可複製範本並填入設定：
-
-   ```bash
-   cp .env.example .env
-   ```
-
-   並於 Supabase 專案預備以下設定：
-   - 於 `Authentication -> Providers` 開啟 **Anonymous Sign-Ins**
-   - 於 `SQL Editor` 執行 `docs/supabase_schema.sql`
-
-   > 若暫不設定 `.env`，系統仍會以本機試玩模式完整啟動調色、檢核與匯出功能。
-
-3. 啟動開發伺服器：
+2. 啟動開發伺服器：
 
    ```bash
    pnpm dev
    ```
+
+> `v1.0.0` 以純前端模式運作，無須設定任何環境變數即可完整使用全部功能；根目錄之 `.env.example` 與 `docs/supabase_schema.sql` 係預留給 `v2.0` 雲端協作里程碑使用。
 
 ## 常用指令
 
@@ -72,15 +65,15 @@
 ## 目錄結構
 
 ```text
-├── docs/                  # 產品規格書、程式碼審查紀錄與 Supabase SQL Schema
+├── docs/                  # 產品規格書、歷史審查紀錄與預留之 Supabase SQL Schema
 ├── src/
-│   ├── components/        # 控制面板、預覽元件與匯出彈窗
-│   ├── constants/         # 起手色票與系統內建語意色
-│   ├── services/          # 預留 Supabase 服務與資料轉換層
-│   ├── stores/            # Pinia 狀態管理
+│   ├── components/        # 佈局外殼、控制面板、預覽舞台、匯出與說明彈窗
+│   ├── constants/         # 起手色票、無障礙模擬常數與系統內建語意色
+│   ├── services/          # 預留給 v2.0 Supabase 雲端協作服務與資料轉換層
+│   ├── stores/            # Pinia 狀態管理（含 30 步 Undo/Redo 與 WCAG 檢核衍生狀態）
 │   ├── types/             # 嚴格 TypeScript 型別定義
-│   └── utils/             # WCAG 對比度計算、OKLCH 修正與變數匯出純函式
-└── tests/                 # Vitest 單元測試
+│   └── utils/             # WCAG 檢核、OKLCH 修正、無障礙模擬、URL 分享與 4 格式匯出純函式
+└── tests/                 # Vitest 單元測試與全站 Smoke 測試
 ```
 
 ## 示意資料聲明

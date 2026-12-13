@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { RotateCcw } from 'lucide-vue-next';
 import { computed } from 'vue';
 import ColorHexInput from '@/components/controls/ColorHexInput.vue';
 import FontSizeSegmentedControl from '@/components/controls/FontSizeSegmentedControl.vue';
@@ -34,17 +35,22 @@ const props = withDefaults(
     idPrefix?: string;
     highlightedKeys?: readonly TokenColorKey[];
     wcagAnchored?: boolean;
+    showMobileReset?: boolean;
+    canReset?: boolean;
   }>(),
   {
     idPrefix: '',
     highlightedKeys: () => [],
     wcagAnchored: false,
+    showMobileReset: false,
+    canReset: false,
   },
 );
 
 const emit = defineEmits<{
   'preset-applied': [preset: TokenPreset];
   'wcag-fixed': [outcome: WcagFixOutcome];
+  reset: [];
 }>();
 
 const tokenStore = useTokenStore();
@@ -103,7 +109,26 @@ function handleApplyDualBgFix(polarity: DualBackgroundPolarity): void {
       @select="handleSelectPreset"
     />
 
-    <section :aria-labelledby="scopedId('section-colors-heading')" class="px-4 py-3.5">
+    <div v-if="props.showMobileReset" class="px-4 py-2.5 md:hidden">
+      <button
+        type="button"
+        data-testid="mobile-reset-btn"
+        :disabled="!props.canReset"
+        title="重設為預設色票與設定"
+        class="inline-flex h-9 w-full items-center justify-center gap-1.5 border text-xs font-medium transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-zinc-900"
+        :class="
+          props.canReset
+            ? 'cursor-pointer border-zinc-900 bg-white text-zinc-900 hover:bg-zinc-100'
+            : 'cursor-not-allowed border-zinc-300 bg-zinc-50 text-zinc-400'
+        "
+        @click="emit('reset')"
+      >
+        <RotateCcw class="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
+        <span>重設為預設色票與設定</span>
+      </button>
+    </div>
+
+    <section :aria-labelledby="scopedId('section-colors-heading')" class="@container px-4 py-3.5">
       <div class="mb-2.5 flex items-center justify-between gap-2">
         <div class="flex items-center gap-2">
           <span class="bg-zinc-900 px-1.5 py-0.5 font-mono text-xs font-semibold text-white">
@@ -119,7 +144,7 @@ function handleApplyDualBgFix(polarity: DualBackgroundPolarity): void {
         <span class="font-mono text-xs text-zinc-500">6 TOKENS</span>
       </div>
 
-      <div class="grid grid-cols-2 gap-2.5">
+      <div class="grid grid-cols-1 gap-2.5 @[20rem]:grid-cols-2 lg:grid-cols-2">
         <ColorHexInput
           v-for="field in TOKEN_COLOR_FIELDS"
           :id="scopedId(`token-color-${field.key}`)"

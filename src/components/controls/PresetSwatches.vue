@@ -31,10 +31,12 @@ const emit = defineEmits<{
           自訂
         </span>
       </div>
-      <span class="font-mono text-xs text-zinc-500">SWATCHES · 03</span>
+      <span class="font-mono text-xs text-zinc-500">
+        SWATCHES · {{ String(props.presets.length).padStart(2, '0') }}
+      </span>
     </div>
 
-    <div class="grid grid-cols-3 gap-2">
+    <div class="grid grid-cols-2 gap-2">
       <button
         v-for="preset in props.presets"
         :key="preset.id"

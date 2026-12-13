@@ -2,6 +2,7 @@
 import { SlidersHorizontal } from 'lucide-vue-next';
 import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue';
 import AppToast from '@/components/common/AppToast.vue';
+import HelpModal from '@/components/common/HelpModal.vue';
 import TokenControlPanel from '@/components/controls/TokenControlPanel.vue';
 import ExportCodeModal from '@/components/export/ExportCodeModal.vue';
 import MobileControlDrawer from '@/components/layout/MobileControlDrawer.vue';
@@ -10,6 +11,8 @@ import PreviewStage from '@/components/preview/PreviewStage.vue';
 import { useTokenStore } from '@/stores/useTokenStore';
 import type { ExportFormat, TokenColorKey, TokenPreset, WcagFixOutcome } from '@/types/tokens';
 import { scrollElementInsideContainer } from '@/utils/scroll';
+import { clearShareParamFromLocation, parseShareTokensFromSearch } from '@/utils/shareUrl';
+import { getExportFormatMeta } from '@/utils/tokenExport';
 
 type ToastKind = 'undo' | 'notice';
 
@@ -24,6 +27,7 @@ interface ToastState {
 
 const tokenStore = useTokenStore();
 const isExportOpen = ref(false);
+const isHelpOpen = ref(false);
 const isDrawerOpen = ref(false);
 const isDrawerExpanded = ref(false);
 const desktopAsideRef = ref<HTMLElement | null>(null);
@@ -35,16 +39,23 @@ const pendingDrawerAnchorId = ref<string | null>(null);
 const isWcagAnchored = ref(false);
 const toastState = ref<ToastState | null>(null);
 const highlightedColorKeys = ref<TokenColorKey[]>([]);
+const hasActiveShareQueryParam = ref(false);
 let toastTimer: ReturnType<typeof setTimeout> | null = null;
 let highlightTimer: ReturnType<typeof setTimeout> | null = null;
 let anchorTimer: ReturnType<typeof setTimeout> | null = null;
 let desktopMediaQuery: MediaQueryList | null = null;
 
-const toastOffsetClass = computed(() =>
-  isDrawerOpen.value
-    ? 'inset-x-3 top-14 lg:top-auto lg:inset-x-auto lg:right-5 lg:bottom-5'
-    : 'inset-x-3 bottom-[calc(5.25rem+env(safe-area-inset-bottom,0px))] sm:inset-x-auto sm:right-5 lg:bottom-5',
-);
+const toastOffsetClass = computed(() => {
+  if (hasOpenModal.value) {
+    return 'inset-x-3 top-3 sm:inset-x-auto sm:top-4 sm:right-5';
+  }
+  if (isDrawerOpen.value) {
+    return isDrawerExpanded.value
+      ? 'inset-x-3 top-2 sm:inset-x-auto sm:right-5 lg:top-auto lg:bottom-5'
+      : 'inset-x-3 top-16 sm:inset-x-auto sm:right-5 lg:top-auto lg:bottom-5';
+  }
+  return 'inset-x-3 bottom-[calc(5.25rem+env(safe-area-inset-bottom,0px))] sm:inset-x-auto sm:right-5 lg:bottom-5';
+});
 
 const wcagTotalCount = computed(() => tokenStore.wcagResults.length);
 const wcagBadgeText = computed(() =>
@@ -55,7 +66,17 @@ const wcagBadgeText = computed(() =>
 const wcagBadgeTone = computed<'danger' | 'success'>(() =>
   tokenStore.wcagFailCount > 0 ? 'danger' : 'success',
 );
-const hasOpenModal = computed(() => isExportOpen.value);
+const hasOpenModal = computed(() => isExportOpen.value || isHelpOpen.value);
+
+function openExportModal(): void {
+  isHelpOpen.value = false;
+  isExportOpen.value = true;
+}
+
+function openHelpModal(): void {
+  isExportOpen.value = false;
+  isHelpOpen.value = true;
+}
 
 function clearToastTimer(): void {
   if (toastTimer !== null) {
@@ -109,8 +130,17 @@ function handleToastAction(): void {
 }
 
 function handleExportCopied(format: ExportFormat): void {
-  const formatLabel = format === 'tailwind' ? 'Tailwind v4 @theme' : ':root CSS 變數';
-  showToast(`已複製 ${formatLabel} 程式碼`);
+  const { label } = getExportFormatMeta(format);
+  showToast(`已複製 ${label}`);
+}
+
+function handleExportDownloaded(format: ExportFormat): void {
+  const { filename } = getExportFormatMeta(format);
+  showToast(`已下載 ${filename}`);
+}
+
+function handleShareUrlCopied(): void {
+  showToast('已複製分享配色連結');
 }
 
 function showUndoToast(message: string): void {
@@ -129,6 +159,10 @@ function showUndoToast(message: string): void {
 watch(
   () => tokenStore.historyRevision,
   (revision) => {
+    if (hasActiveShareQueryParam.value) {
+      clearShareParamFromLocation();
+      hasActiveShareQueryParam.value = false;
+    }
     if (toastState.value?.kind === 'undo' && toastState.value.boundRevision !== revision) {
       clearToastTimer();
       toastState.value = null;
@@ -218,7 +252,7 @@ function isTextInputElement(el: EventTarget | null): boolean {
   if (!(el instanceof HTMLElement)) {
     return false;
   }
-  if (el.isContentEditable || el.tagName === 'TEXTAREA') {
+  if (el.isContentEditable || el.tagName === 'TEXTAREA' || el.tagName === 'SELECT') {
     return true;
   }
   if (el instanceof HTMLInputElement) {
@@ -227,13 +261,23 @@ function isTextInputElement(el: EventTarget | null): boolean {
   return false;
 }
 
-function handleGlobalHistoryKeydown(event: KeyboardEvent): void {
+function handleGlobalKeydown(event: KeyboardEvent): void {
   if (
-    isExportOpen.value ||
-    event.altKey ||
-    !(event.ctrlKey || event.metaKey) ||
-    isTextInputElement(event.target)
+    hasOpenModal.value ||
+    event.isComposing ||
+    isTextInputElement(event.target) ||
+    isTextInputElement(document.activeElement)
   ) {
+    return;
+  }
+
+  if (event.key === '?' && !event.ctrlKey && !event.metaKey && !event.altKey && !event.repeat) {
+    event.preventDefault();
+    openHelpModal();
+    return;
+  }
+
+  if (event.altKey || !(event.ctrlKey || event.metaKey)) {
     return;
   }
 
@@ -301,11 +345,22 @@ function handleDesktopMediaChange(event: MediaQueryListEvent): void {
 }
 
 onMounted(() => {
+  const shareResult = parseShareTokensFromSearch(window.location.search);
+  if (shareResult.status === 'valid') {
+    if (tokenStore.hydrateTokens(shareResult.tokens)) {
+      hasActiveShareQueryParam.value = true;
+      showToast('已載入分享配色連結', { durationMs: 2400 });
+    }
+  } else if (shareResult.status === 'invalid') {
+    clearShareParamFromLocation();
+    showToast('分享連結格式無效或已損毀，已還原預設配色。', { durationMs: 3600 });
+  }
+
   if (typeof window.matchMedia === 'function') {
     desktopMediaQuery = window.matchMedia('(min-width: 1024px)');
     desktopMediaQuery.addEventListener('change', handleDesktopMediaChange);
   }
-  window.addEventListener('keydown', handleGlobalHistoryKeydown);
+  window.addEventListener('keydown', handleGlobalKeydown);
 });
 
 onBeforeUnmount(() => {
@@ -313,7 +368,7 @@ onBeforeUnmount(() => {
   clearHighlightTimer();
   clearAnchorTimer();
   desktopMediaQuery?.removeEventListener('change', handleDesktopMediaChange);
-  window.removeEventListener('keydown', handleGlobalHistoryKeydown);
+  window.removeEventListener('keydown', handleGlobalKeydown);
 });
 
 defineExpose({ showToast });
@@ -330,7 +385,8 @@ defineExpose({ showToast });
       :undo-label="tokenStore.nextUndoLabel"
       :redo-label="tokenStore.nextRedoLabel"
       :can-reset="!tokenStore.isDefaultTokens"
-      @open-export="isExportOpen = true"
+      @open-help="openHelpModal"
+      @open-export="openExportModal"
       @undo="handleUndo"
       @redo="handleRedo"
       @reset="handleReset"
@@ -338,11 +394,11 @@ defineExpose({ showToast });
     />
 
     <div
-      class="grid min-h-0 flex-1 grid-cols-1 lg:grid-cols-[348px_minmax(0,1fr)] xl:grid-cols-[380px_minmax(0,1fr)]"
+      class="grid min-h-0 flex-1 grid-cols-1 lg:grid-cols-[348px_minmax(0,1fr)] lg:grid-rows-[minmax(0,1fr)] xl:grid-cols-[380px_minmax(0,1fr)]"
     >
       <aside
         ref="desktopAsideRef"
-        class="hidden border-b border-zinc-900 bg-white lg:block lg:min-h-0 lg:overflow-y-auto lg:overscroll-contain lg:border-r lg:border-b-0"
+        class="hidden border-b border-zinc-900 bg-white lg:block lg:min-h-0 lg:overflow-x-hidden lg:overflow-y-auto lg:overscroll-contain lg:border-r lg:border-b-0 lg:[scrollbar-gutter:stable]"
       >
         <TokenControlPanel
           :highlighted-keys="highlightedColorKeys"
@@ -356,9 +412,9 @@ defineExpose({ showToast });
         :class="
           isDrawerOpen
             ? isDrawerExpanded
-              ? 'pb-[88vh] lg:pb-0'
-              : 'pb-[58vh] lg:pb-0'
-            : 'pb-20 lg:pb-0'
+              ? 'pb-[calc(88dvh+env(safe-area-inset-bottom,0px))] lg:pb-0'
+              : 'pb-[calc(58dvh+env(safe-area-inset-bottom,0px))] lg:pb-0'
+            : 'pb-[calc(5rem+env(safe-area-inset-bottom,0px))] lg:pb-0'
         "
       >
         <PreviewStage />
@@ -366,6 +422,8 @@ defineExpose({ showToast });
     </div>
 
     <div
+      data-testid="mobile-bottom-action-bar"
+      :inert="isDrawerOpen"
       class="fixed inset-x-0 bottom-0 z-30 border-t border-zinc-900 bg-white px-3 py-2.5 pb-[max(0.625rem,env(safe-area-inset-bottom,0px))] lg:hidden"
     >
       <div class="flex border border-zinc-900 bg-zinc-900">
@@ -419,8 +477,11 @@ defineExpose({ showToast });
         id-prefix="mobile-drawer"
         :highlighted-keys="highlightedColorKeys"
         :wcag-anchored="isWcagAnchored"
+        :show-mobile-reset="true"
+        :can-reset="!tokenStore.isDefaultTokens"
         @preset-applied="handlePresetApplied"
         @wcag-fixed="handleWcagFixed"
+        @reset="handleReset"
       />
     </MobileControlDrawer>
 
@@ -429,10 +490,14 @@ defineExpose({ showToast });
       :tokens="tokenStore.tokens"
       @close="isExportOpen = false"
       @copied="handleExportCopied"
+      @downloaded="handleExportDownloaded"
+      @share-copied="handleShareUrlCopied"
     />
 
+    <HelpModal :open="isHelpOpen" @close="isHelpOpen = false" />
+
     <AppToast
-      :message="isExportOpen && toastState?.kind === 'undo' ? null : (toastState?.message ?? null)"
+      :message="hasOpenModal && toastState?.kind === 'undo' ? null : (toastState?.message ?? null)"
       :action-label="toastState?.actionLabel"
       :dismissible="toastState?.dismissible ?? false"
       :offset-class="toastOffsetClass"

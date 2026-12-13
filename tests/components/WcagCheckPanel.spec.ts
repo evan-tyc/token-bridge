@@ -33,7 +33,7 @@ describe('WcagCheckPanel', () => {
 
     rows.forEach((row, index) => {
       const target = expected[index]!;
-      expect(row.classes()).toContain('grid-cols-[minmax(0,1fr)_4.75rem_4rem]');
+      expect(row.classes()).toContain('grid-cols-[minmax(0,1fr)_3.75rem_4rem]');
       expect(row.text()).toContain(target.name);
 
       const ratioEl = row.get('[data-testid="wcag-ratio"]');
@@ -311,5 +311,38 @@ describe('WcagCheckPanel', () => {
 
     await fixBtns[0]!.trigger('click');
     expect(wrapper.emitted('apply-color-fix')).toEqual([['textMutedOnBackground']]);
+  });
+
+  it('uses @container responsive layout, leading-snug on wrapped fix buttons, and visible heading focus ring', () => {
+    const config = createDefaultTokens();
+    config.colors.background = '#0001F7';
+    config.colors.primary = '#FACC15';
+    const results = evaluateWcagChecks(config);
+    const conflict = evaluateDualBackgroundConflict(config);
+
+    const wrapper = mount(WcagCheckPanel, {
+      props: {
+        results,
+        passCount: 2,
+        dualBackgroundConflict: conflict,
+      },
+    });
+
+    const section = wrapper.get('section');
+    expect(section.classes()).toContain('@container');
+
+    const heading = wrapper.get('#section-wcag-heading');
+    expect(heading.classes()).toContain('focus:outline-2');
+    expect(heading.classes()).not.toContain('focus:outline-none');
+
+    const conflictGrid = wrapper.get('[data-testid="wcag-dual-bg-conflict"] > div');
+    expect(conflictGrid.classes()).toContain('@[320px]:grid-cols-2');
+
+    const modeBtn = wrapper.get('[data-testid="wcag-fix-primary-mode-btn"]');
+    const colorBtn = wrapper.get('[data-testid="wcag-fix-color-btn"]');
+    expect(modeBtn.classes()).toContain('leading-snug');
+    expect(modeBtn.classes()).not.toContain('leading-none');
+    expect(colorBtn.classes()).toContain('leading-snug');
+    expect(colorBtn.classes()).toContain('flex-wrap');
   });
 });

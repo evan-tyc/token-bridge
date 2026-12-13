@@ -1,12 +1,53 @@
-import { ON_PRIMARY_HEX } from '@/constants/tokens';
-import type { DesignTokenConfig, ExportFormat, PrimaryTextMode } from '@/types/tokens';
+import { resolveOnPrimaryHex } from '@/constants/tokens';
+import type { DesignTokenConfig, ExportFormat, ExportFormatMeta, WcagPairId } from '@/types/tokens';
+import { normalizeHexColor, parseHexToRgb } from '@/utils/color';
+import {
+  evaluateDualBackgroundConflict,
+  evaluateWcagChecks,
+  formatContrastRatio,
+} from '@/utils/wcag';
 import { getRelativeLuminance } from '@/utils/wcagMath';
+
+export { resolveOnPrimaryHex };
 
 const DARK_SURFACE_LUMINANCE_THRESHOLD = 0.179;
 
-/** 依 primaryTextMode 取得主色按鈕文字色碼 */
-export function resolveOnPrimaryHex(mode: PrimaryTextMode): string {
-  return ON_PRIMARY_HEX[mode];
+/** 匯出格式清單與對應下載檔名／MIME 型別（單一來源） */
+export const EXPORT_FORMATS: readonly ExportFormatMeta[] = [
+  {
+    id: 'root',
+    label: ':root CSS 變數',
+    shortLabel: ':root',
+    filename: 'tokens.css',
+    mimeType: 'text/css;charset=utf-8',
+  },
+  {
+    id: 'tailwind',
+    label: 'Tailwind v4 @theme',
+    shortLabel: '@theme',
+    filename: 'theme.css',
+    mimeType: 'text/css;charset=utf-8',
+  },
+  {
+    id: 'dtcg',
+    label: 'Figma (W3C JSON)',
+    shortLabel: 'Figma JSON',
+    filename: 'tokens.json',
+    mimeType: 'application/json;charset=utf-8',
+  },
+  {
+    id: 'stitch',
+    label: 'Stitch (DESIGN.md)',
+    shortLabel: 'DESIGN.md',
+    filename: 'DESIGN.md',
+    mimeType: 'text/markdown;charset=utf-8',
+  },
+];
+
+/** 依匯出格式識別碼取得對應中繼資料 */
+export function getExportFormatMeta(format: ExportFormat): ExportFormatMeta {
+  const matched = EXPORT_FORMATS.find((item) => item.id === format);
+  return matched ?? EXPORT_FORMATS[0]!;
 }
 
 /** 將 Token 設定映射為右欄預覽舞台專用的局部 `--preview-*` CSS 變數 */
@@ -100,7 +141,356 @@ export function formatTailwindThemeExport(config: DesignTokenConfig): string {
   return formatBlock('@theme', buildStandardTokenEntries(config));
 }
 
-/** 依匯出格式輸出程式碼片段 */
+interface DtcgColorValue {
+  colorSpace: 'srgb';
+  components: [number, number, number];
+  alpha: number;
+  hex: string;
+}
+
+interface DtcgColorToken {
+  $type: 'color';
+  $value: DtcgColorValue;
+  $description: string;
+}
+
+type FigmaNumberScope = 'CORNER_RADIUS' | 'FONT_SIZE';
+
+interface DtcgNumberToken {
+  $type: 'number';
+  $value: number;
+  $description: string;
+  $extensions: {
+    'com.figma.scopes': [FigmaNumberScope];
+  };
+}
+
+interface DtcgDocument {
+  color: {
+    primary: DtcgColorToken;
+    secondary: DtcgColorToken;
+    background: DtcgColorToken;
+    surface: DtcgColorToken;
+    'text-primary': DtcgColorToken;
+    'text-muted': DtcgColorToken;
+    'on-primary': DtcgColorToken;
+  };
+  radius: {
+    base: DtcgNumberToken;
+  };
+  text: {
+    base: DtcgNumberToken;
+  };
+}
+
+function toNormalizedSrgbComponent(channel255: number): number {
+  return Number((channel255 / 255).toFixed(6));
+}
+
+function toDtcgColorValue(rawHex: string): DtcgColorValue {
+  const hex = normalizeHexColor(rawHex) ?? '#000000';
+  const rgb = parseHexToRgb(hex) ?? { r: 0, g: 0, b: 0 };
+
+  return {
+    colorSpace: 'srgb',
+    components: [
+      toNormalizedSrgbComponent(rgb.r),
+      toNormalizedSrgbComponent(rgb.g),
+      toNormalizedSrgbComponent(rgb.b),
+    ],
+    alpha: 1,
+    hex,
+  };
+}
+
+function createDtcgColorToken(rawHex: string, description: string): DtcgColorToken {
+  return {
+    $type: 'color',
+    $value: toDtcgColorValue(rawHex),
+    $description: description,
+  };
+}
+
+/** 產生符合 W3C DTCG 2025.10（對齊 Figma 原生 Variables Import）與 Style Dictionary 的 JSON 字串 */
+export function formatDtcgJsonExport(config: DesignTokenConfig): string {
+  const onPrimary = resolveOnPrimaryHex(config.primaryTextMode);
+  const document: DtcgDocument = {
+    color: {
+      primary: createDtcgColorToken(config.colors.primary, 'Primary brand color (--color-primary)'),
+      secondary: createDtcgColorToken(
+        config.colors.secondary,
+        'Secondary accent color for non-body UI elements (--color-secondary)',
+      ),
+      background: createDtcgColorToken(
+        config.colors.background,
+        'Page canvas background color (--color-background)',
+      ),
+      surface: createDtcgColorToken(
+        config.colors.surface,
+        'Card and elevated panel surface color (--color-surface)',
+      ),
+      'text-primary': createDtcgColorToken(
+        config.colors.textPrimary,
+        'Primary text color on background and surface (--color-text-primary)',
+      ),
+      'text-muted': createDtcgColorToken(
+        config.colors.textMuted,
+        'Muted / secondary text color on background and surface (--color-text-muted)',
+      ),
+      'on-primary': createDtcgColorToken(
+        onPrimary,
+        'Text color placed on primary color buttons (--color-on-primary)',
+      ),
+    },
+    radius: {
+      base: {
+        $type: 'number',
+        $value: config.radiusPx,
+        $description: 'Base component corner radius in px (--radius-base)',
+        $extensions: {
+          'com.figma.scopes': ['CORNER_RADIUS'],
+        },
+      },
+    },
+    text: {
+      base: {
+        $type: 'number',
+        $value: config.fontSizeBasePx,
+        $description: 'Base body font size in px (--text-base)',
+        $extensions: {
+          'com.figma.scopes': ['FONT_SIZE'],
+        },
+      },
+    },
+  };
+
+  return JSON.stringify(document, null, 2);
+}
+
+function resolvePairColorHexes(
+  config: DesignTokenConfig,
+  pairId: WcagPairId,
+): { foreground: string; background: string } {
+  switch (pairId) {
+    case 'textPrimaryOnBackground':
+      return { foreground: config.colors.textPrimary, background: config.colors.background };
+    case 'textPrimaryOnSurface':
+      return { foreground: config.colors.textPrimary, background: config.colors.surface };
+    case 'textMutedOnBackground':
+      return { foreground: config.colors.textMuted, background: config.colors.background };
+    case 'textMutedOnSurface':
+      return { foreground: config.colors.textMuted, background: config.colors.surface };
+    case 'onPrimaryOnPrimary':
+      return {
+        foreground: resolveOnPrimaryHex(config.primaryTextMode),
+        background: config.colors.primary,
+      };
+  }
+}
+
+interface StitchTypeScaleEntry {
+  key: string;
+  fontSize: number;
+  fontWeight: number;
+  lineHeight: number;
+  letterSpacing: string;
+}
+
+function buildStitchTypeScale(basePx: number): StitchTypeScaleEntry[] {
+  const headlineSize = Math.round(basePx * 1.5);
+  const titleSize = Math.round(basePx * 1.125);
+  const bodyMdSize = Math.max(12, basePx - 2);
+  const labelMdSize = Math.max(11, basePx - 4);
+
+  return [
+    {
+      key: 'headline-lg',
+      fontSize: headlineSize,
+      fontWeight: 700,
+      lineHeight: Math.round(headlineSize * 1.35),
+      letterSpacing: '-0.25px',
+    },
+    {
+      key: 'title-lg',
+      fontSize: titleSize,
+      fontWeight: 600,
+      lineHeight: Math.round(titleSize * 1.5),
+      letterSpacing: '0px',
+    },
+    {
+      key: 'body-lg',
+      fontSize: basePx,
+      fontWeight: 400,
+      lineHeight: Math.round(basePx * 1.5),
+      letterSpacing: '0px',
+    },
+    {
+      key: 'body-md',
+      fontSize: bodyMdSize,
+      fontWeight: 400,
+      lineHeight: Math.round(bodyMdSize * 1.5),
+      letterSpacing: '0px',
+    },
+    {
+      key: 'label-md',
+      fontSize: labelMdSize,
+      fontWeight: 500,
+      lineHeight: Math.round(labelMdSize * 1.5),
+      letterSpacing: '0.2px',
+    },
+  ];
+}
+
+function formatStitchRoundedYaml(radiusPx: number): string[] {
+  const sm = radiusPx === 0 ? 0 : Math.max(2, Math.round(radiusPx / 2));
+  const lg = radiusPx === 0 ? 0 : Math.min(28, radiusPx + 4);
+
+  return [
+    '```yaml',
+    'rounded:',
+    `  sm: ${sm}px`,
+    `  DEFAULT: ${radiusPx}px`,
+    `  md: ${radiusPx}px`,
+    `  lg: ${lg}px`,
+    '  full: 9999px',
+    '```',
+  ];
+}
+
+/** 產生 Google Stitch（Overview 卡片原生可解析）與 AI 開發代理專用的 `DESIGN.md` 規格文件 */
+export function formatStitchDesignMdExport(config: DesignTokenConfig): string {
+  const onPrimary = resolveOnPrimaryHex(config.primaryTextMode);
+  const wcagChecks = evaluateWcagChecks(config);
+  const dualConflict = evaluateDualBackgroundConflict(config);
+
+  const totalCount = wcagChecks.length;
+  const passedCount = wcagChecks.filter((item) => item.passAA).length;
+  const failCount = totalCount - passedCount;
+  const allPass = failCount === 0;
+
+  const conflictSuffix =
+    dualConflict !== null ? '; dual-background polarity conflict detected' : '';
+  const descriptionText = allPass
+    ? `WCAG 2.1 AA validated design tokens exported from TokenBridge (${passedCount}/${totalCount} AA passed${conflictSuffix}).`
+    : `Design tokens exported from TokenBridge (${passedCount}/${totalCount} AA passed; contrast fixes recommended${conflictSuffix}).`;
+
+  const frontMatterLines = [
+    '---',
+    'version: "alpha"',
+    'name: "TokenBridge Design System"',
+    `description: "${descriptionText}"`,
+    'omitted:',
+    '  - section: spacing',
+    '    reason: "TokenBridge v1.0 manages palette, typography scale, and radius only; spacing scale is out of scope."',
+    '  - section: motion',
+    '    reason: "TokenBridge v1.0 focuses on static visual tokens and WCAG contrast; motion tokens are out of scope."',
+    '  - section: components',
+    '    reason: "TokenBridge exports platform-agnostic tokens without component-specific variant recipes."',
+    '---',
+  ];
+
+  const overviewNotices: string[] = [];
+  if (allPass) {
+    overviewNotices.push(
+      `- **無障礙驗證狀態**：**${passedCount}/${totalCount} 通過 WCAG 2.1 AA**。`,
+    );
+  } else {
+    overviewNotices.push(
+      `> [WARNING] 目前僅 **${passedCount}/${totalCount} 通過 WCAG 2.1 AA**（尚有 ${failCount} 項對比度低於 4.5:1），建議修正後再部署上線。`,
+    );
+  }
+  if (dualConflict !== null) {
+    overviewNotices.push(`> [WARNING] 雙底色明暗基調衝突：${dualConflict.description}`);
+  }
+
+  const typographyYamlLines = [
+    '```yaml',
+    'typography:',
+    ...buildStitchTypeScale(config.fontSizeBasePx).flatMap((entry) => [
+      `  ${entry.key}:`,
+      '    fontFamily: "Noto Sans TC"',
+      `    fontSize: ${entry.fontSize}px`,
+      `    fontWeight: ${entry.fontWeight}`,
+      `    lineHeight: ${entry.lineHeight}px`,
+      `    letterSpacing: ${entry.letterSpacing}`,
+    ]),
+    '```',
+  ];
+
+  const wcagRows = wcagChecks.map((check) => {
+    const pairHexes = resolvePairColorHexes(config, check.pairId);
+    const statusLabel = check.passAAA
+      ? 'PASS (AAA)'
+      : check.passAA
+        ? 'PASS (AA)'
+        : 'FAIL (< 4.5:1)';
+    return `| ${check.pairName} | \`${pairHexes.foreground}\` / \`${pairHexes.background}\` | ${formatContrastRatio(check.ratio)} | ${statusLabel} |`;
+  });
+
+  return [
+    ...frontMatterLines,
+    '',
+    '# TokenBridge Design System',
+    '',
+    '## Overview',
+    '',
+    `本規範由 TokenBridge 匯出，包含 7 個語意色彩變數、全域基準字級（\`${config.fontSizeBasePx}px\`）與基準圓角（\`${config.radiusPx}px\`），可直接供 Google Stitch 視覺解析與 AI 編碼代理實作。`,
+    '',
+    ...overviewNotices,
+    '- **核心原則**：高對比可讀性（WCAG 2.1 AA）、元件彈性高度不寫死、顏色必搭配文字或圖示傳達狀態。',
+    '',
+    '## Colors',
+    '',
+    `- **Primary (\`${config.colors.primary}\` / \`--color-primary\`) & On Primary (\`${onPrimary}\` / \`--color-on-primary\`)**：主品牌色用於主要 CTA 按鈕與重點強調；實色主色容器內文字一律使用 \`--color-on-primary\` 維持對比。`,
+    `- **Secondary (\`${config.colors.secondary}\` / \`--color-secondary\`)**：輔色僅限用於次按鈕外框、標籤點綴、導覽底線或非正文裝飾元素，**勿直接作為大段正文文字色**。`,
+    `- **Background (\`${config.colors.background}\` / \`--color-background\`) & Surface (\`${config.colors.surface}\` / \`--color-surface\`)**：頁面畫布與卡片表面底色，**勿混用跨明暗極性背景**，以免單一文字色無法同時通過兩者之 4.5:1 AA 門檻。`,
+    `- **Text Primary (\`${config.colors.textPrimary}\` / \`--color-text-primary\`) & Text Muted (\`${config.colors.textMuted}\` / \`--color-text-muted\`)**：分別映射為 Stitch 的 \`on-background\`／\`on-surface\`（主要文字）與 \`on-surface-variant\`（次要說明），須同時置於 \`background\` 或 \`surface\` 上保持高對比。`,
+    '',
+    '```yaml',
+    'colors:',
+    `  primary: "${config.colors.primary}"`,
+    `  on-primary: "${onPrimary}"`,
+    `  secondary: "${config.colors.secondary}"`,
+    `  background: "${config.colors.background}"`,
+    `  on-background: "${config.colors.textPrimary}"`,
+    `  surface: "${config.colors.surface}"`,
+    `  on-surface: "${config.colors.textPrimary}"`,
+    `  on-surface-variant: "${config.colors.textMuted}"`,
+    '```',
+    '',
+    '## Typography',
+    '',
+    `以全域基準字級 \`${config.fontSizeBasePx}px\`（\`--text-base\`）衍生階層，內文行高採無單位倍數 \`>= 1.5\`，並確保在 WCAG 1.4.4（200% 文字縮放）與 1.4.12（文字間距壓力測試）下不裁切或重疊。`,
+    '',
+    ...typographyYamlLines,
+    '',
+    '## Shapes',
+    '',
+    `以基準圓角 \`${config.radiusPx}px\`（\`--radius-base\`）統一元件轉角語言；所有卡片、按鈕與導覽列須保留彈性高度並允許自動換行，勿寫死固定高度。`,
+    '',
+    ...formatStitchRoundedYaml(config.radiusPx),
+    '',
+    '## Accessibility (WCAG 2.1 AA)',
+    '',
+    '| Pair | Foreground / Background | Contrast Ratio | Status |',
+    '| :--- | :--- | :--- | :--- |',
+    ...wcagRows,
+    '',
+    '- 互動元件（按鈕、連結、表單欄位）必須保留清晰的鍵盤 `focus-visible` 焦點環。',
+    '- 狀態提示與表單驗證錯誤不可僅以顏色作為唯一辨識依據，須搭配明確文字或圖示。',
+  ].join('\n');
+}
+
+/** 依匯出格式輸出程式碼或設計規範文件 */
 export function formatTokenExport(config: DesignTokenConfig, format: ExportFormat): string {
-  return format === 'tailwind' ? formatTailwindThemeExport(config) : formatRootCssExport(config);
+  switch (format) {
+    case 'root':
+      return formatRootCssExport(config);
+    case 'tailwind':
+      return formatTailwindThemeExport(config);
+    case 'dtcg':
+      return formatDtcgJsonExport(config);
+    case 'stitch':
+      return formatStitchDesignMdExport(config);
+  }
 }

@@ -13,6 +13,24 @@
   background-size: 16px 16px;
 }
 
+/* WCAG 1.4.12 文字間距壓力測試（僅作用於預覽受控內容層） */
+.preview-text-spacing-stress,
+.preview-text-spacing-stress * {
+  line-height: 1.5 !important;
+  letter-spacing: 0.12em !important;
+  word-spacing: 0.16em !important;
+}
+
+/* 保留原本已高於 1.5 的行高（如 1.6），避免壓力測試反向壓縮 */
+.preview-text-spacing-stress [data-preview-min-leading='1.6'] {
+  line-height: 1.6 !important;
+}
+
+/* 2em 段距限縮於正文段落，不破壞導覽品牌列與狀態提示盒內部間距 */
+.preview-text-spacing-stress p[data-preview-paragraph] {
+  margin-bottom: 2em !important;
+}
+
 body {
   background-color: #ffffff;
   color: #18181b;
@@ -120,10 +138,6 @@ body {
     height: 100vh;
     height: 100dvh;
     overflow: hidden;
-  }
-
-  .preview-mobile-device-shell {
-    max-height: 100%;
   }
 }
 

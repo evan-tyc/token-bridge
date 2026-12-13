@@ -37,4 +37,21 @@ describe('AppToast', () => {
     await dismissBtn.trigger('click');
     expect(wrapper.emitted('dismiss')).toHaveLength(1);
   });
+
+  it('keeps persistent non-contents aria-live region in DOM even when message is null', async () => {
+    const wrapper = mount(AppToast, {
+      props: {
+        message: null,
+      },
+    });
+
+    const liveRegion = wrapper.get('[data-testid="toast-live-region"]');
+    expect(liveRegion.attributes('aria-live')).toBe('polite');
+    expect(liveRegion.attributes('aria-atomic')).toBe('true');
+    expect(liveRegion.classes()).not.toContain('contents');
+    expect(wrapper.find('[role="status"]').exists()).toBe(false);
+
+    await wrapper.setProps({ message: '已套用新配色' });
+    expect(wrapper.get('[role="status"]').text()).toContain('已套用新配色');
+  });
 });

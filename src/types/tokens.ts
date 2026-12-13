@@ -1,12 +1,36 @@
 export type ViewportPreview = 'desktop' | 'mobile';
+export type VisionSimulationFilter = 'none' | 'deuteranopia' | 'grayscale' | 'blur';
+export type TextZoomPercent = 100 | 150 | 200;
+
+export interface PreviewA11ySimulationState {
+  visionFilter: VisionSimulationFilter;
+  textZoom: TextZoomPercent;
+  textSpacingStress: boolean;
+}
+
+export interface SegmentedOption<T extends string | number> {
+  value: T;
+  label: string;
+  title?: string;
+}
+
 export type PrimaryTextMode = 'light' | 'dark';
 export type TokenColorKey = keyof DesignTokenConfig['colors'];
-export type ExportFormat = 'root' | 'tailwind';
-export type TokenPresetId = 'ultramarine' | 'terracotta' | 'pine';
+export type ExportFormat = 'root' | 'tailwind' | 'dtcg' | 'stitch';
+
+export interface ExportFormatMeta {
+  id: ExportFormat;
+  label: string;
+  shortLabel: string;
+  filename: string;
+  mimeType: string;
+}
+
+export type TokenPresetId = 'ultramarine' | 'terracotta' | 'pine' | 'midnight';
 
 export interface TokenPreset {
   id: TokenPresetId;
-  code: 'A' | 'B' | 'C';
+  code: 'A' | 'B' | 'C' | 'D';
   name: string;
   label: string;
   colors: DesignTokenConfig['colors'];

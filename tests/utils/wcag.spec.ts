@@ -116,7 +116,7 @@ describe('wcag utilities', () => {
     expect(() => formatContrastRatio(-1)).toThrow(RangeError);
   });
 
-  it('passes WCAG AA across all 5 pairs for all 3 built-in starter presets', () => {
+  it('passes WCAG AA across all 5 pairs for all 4 built-in starter presets', () => {
     const expectedKeyRatios = {
       ultramarine: {
         textPrimaryOnBackground: '17.06:1',
@@ -133,18 +133,25 @@ describe('wcag utilities', () => {
         textMutedOnBackground: '6.59:1',
         onPrimaryOnPrimary: '5.01:1',
       },
+      midnight: {
+        textPrimaryOnBackground: '17.06:1',
+        textMutedOnBackground: '6.96:1',
+        onPrimaryOnPrimary: '8.33:1',
+      },
     } as const;
 
-    expect(TOKEN_PRESETS).toHaveLength(3);
+    expect(TOKEN_PRESETS).toHaveLength(4);
 
     for (const preset of TOKEN_PRESETS) {
-      const results = evaluateWcagChecks({
+      const config = {
         colors: { ...preset.colors },
         primaryTextMode: preset.primaryTextMode,
         radiusPx: preset.radiusPx,
         fontSizeBasePx: 16,
-      });
+      };
+      const results = evaluateWcagChecks(config);
 
+      expect(evaluateDualBackgroundConflict(config)).toBeNull();
       expect(results).toHaveLength(5);
       expect(results.every((item) => item.passAA)).toBe(true);
 
@@ -155,6 +162,11 @@ describe('wcag utilities', () => {
       expect(byId.textPrimaryOnBackground).toBe(expected.textPrimaryOnBackground);
       expect(byId.textMutedOnBackground).toBe(expected.textMutedOnBackground);
       expect(byId.onPrimaryOnPrimary).toBe(expected.onPrimaryOnPrimary);
+
+      if (preset.id === 'midnight') {
+        expect(byId.textPrimaryOnSurface).toBe('13.98:1');
+        expect(byId.textMutedOnSurface).toBe('5.70:1');
+      }
     }
   });
 

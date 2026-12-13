@@ -142,7 +142,7 @@ function handleEscape(): void {
     >
       <label
         :for="`${id}-picker`"
-        class="relative block h-7 w-7 shrink-0 cursor-pointer border border-zinc-400 has-[:focus-visible]:ring-2 has-[:focus-visible]:ring-zinc-900 has-[:focus-visible]:ring-offset-1"
+        class="relative block h-8 w-8 shrink-0 cursor-pointer border border-zinc-400 has-[:focus-visible]:ring-2 has-[:focus-visible]:ring-zinc-900 has-[:focus-visible]:ring-offset-1 lg:h-7 lg:w-7"
         :style="{ backgroundColor: modelValue }"
         :title="`選擇${label}`"
       >
@@ -164,7 +164,7 @@ function handleEscape(): void {
         spellcheck="false"
         autocomplete="off"
         autocapitalize="characters"
-        class="w-full min-w-0 bg-transparent font-mono text-[13px] text-zinc-900 uppercase tabular-nums outline-none"
+        class="w-full min-w-0 bg-transparent font-mono text-base text-zinc-900 uppercase tabular-nums outline-none lg:text-[13px]"
         @focus="handleTextFocus"
         @input="handleTextInput"
         @blur="handleTextBlur"

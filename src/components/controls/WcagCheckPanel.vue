@@ -133,7 +133,7 @@ function getBadgeClass(item: WcagCheckResult): string {
 <template>
   <section
     :aria-labelledby="headingId"
-    class="px-4 py-3.5 transition-colors"
+    class="@container px-4 py-3.5 transition-colors"
     :class="props.anchored ? 'bg-zinc-50 ring-2 ring-zinc-900/25 ring-inset' : ''"
   >
     <div class="mb-3 flex items-center justify-between gap-2">
@@ -144,7 +144,7 @@ function getBadgeClass(item: WcagCheckResult): string {
         <h2
           :id="headingId"
           tabindex="-1"
-          class="text-sm font-semibold tracking-wide text-zinc-900 focus:outline-none"
+          class="text-sm font-semibold tracking-wide text-zinc-900 focus:outline-2 focus:outline-offset-2 focus:outline-zinc-900"
         >
           無障礙檢核
         </h2>
@@ -170,7 +170,7 @@ function getBadgeClass(item: WcagCheckResult): string {
         {{ props.dualBackgroundConflict.description }}
       </p>
 
-      <div class="grid grid-cols-1 gap-2 min-[340px]:grid-cols-2">
+      <div class="grid grid-cols-1 gap-2 @[320px]:grid-cols-2">
         <button
           v-for="(option, index) in props.dualBackgroundConflict.options"
           :key="option.polarity"
@@ -232,25 +232,27 @@ function getBadgeClass(item: WcagCheckResult): string {
       <li
         v-for="item in props.results"
         :key="item.pairId"
-        class="border px-3 py-2 transition-colors"
+        class="border px-2.5 py-2 transition-colors @[320px]:px-3"
         :class="item.passAA ? 'border-zinc-200 bg-white' : 'border-red-300 bg-red-50/70'"
       >
         <div
           data-testid="wcag-row"
-          class="grid grid-cols-[minmax(0,1fr)_4.75rem_4rem] items-center gap-x-2"
+          class="grid grid-cols-[minmax(0,1fr)_3.75rem_4rem] items-center gap-x-1.5"
         >
-          <div class="flex min-w-0 items-center gap-2">
+          <div class="flex min-w-0 items-center gap-1.5 @[300px]:gap-2">
             <span
               class="h-2.5 w-2.5 shrink-0 rounded-full"
               :class="getDotClass(item)"
               aria-hidden="true"
             />
-            <span class="truncate text-[13px] text-zinc-800">{{ item.pairName }}</span>
+            <span class="truncate text-xs text-zinc-800 @[300px]:text-[13px]">{{
+              item.pairName
+            }}</span>
           </div>
 
           <span
             data-testid="wcag-ratio"
-            class="text-right font-mono text-[13px] text-zinc-700 tabular-nums"
+            class="text-right font-mono text-xs text-zinc-700 tabular-nums @[300px]:text-[13px]"
           >
             {{ formatContrastRatio(item.ratio) }}
           </span>
@@ -277,12 +279,12 @@ function getBadgeClass(item: WcagCheckResult): string {
           <div
             v-else-if="item.pairId === 'onPrimaryOnPrimary' && item.suggestedPrimaryTextMode"
             class="grid gap-2"
-            :class="item.suggestedFixHex ? 'grid-cols-1 min-[340px]:grid-cols-2' : 'grid-cols-1'"
+            :class="item.suggestedFixHex ? 'grid-cols-1 @[320px]:grid-cols-2' : 'grid-cols-1'"
           >
             <button
               type="button"
               data-testid="wcag-fix-primary-mode-btn"
-              class="inline-flex min-h-9 w-full cursor-pointer items-center justify-center rounded-none border border-zinc-900 bg-zinc-900 px-2.5 py-2 text-xs leading-none font-medium text-white transition-colors hover:bg-zinc-800 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-zinc-900"
+              class="inline-flex min-h-9 w-full cursor-pointer items-center justify-center rounded-none border border-zinc-900 bg-zinc-900 px-2.5 py-2 text-xs leading-snug font-medium text-white transition-colors hover:bg-zinc-800 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-zinc-900"
               @click="emit('apply-primary-text-mode')"
             >
               <span>
@@ -295,7 +297,7 @@ function getBadgeClass(item: WcagCheckResult): string {
               type="button"
               data-testid="wcag-fix-color-btn"
               :aria-label="`${getColorTargetLabel(item.pairId)}改為 ${item.suggestedFixHex}`"
-              class="inline-flex min-h-9 w-full cursor-pointer items-center justify-center gap-1.5 rounded-none border border-zinc-900 bg-white px-2.5 py-2 text-xs leading-none font-medium text-zinc-900 transition-colors hover:bg-zinc-100 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-zinc-900"
+              class="inline-flex min-h-9 w-full cursor-pointer flex-wrap items-center justify-center gap-x-1.5 gap-y-1 rounded-none border border-zinc-900 bg-white px-2.5 py-2 text-xs leading-snug font-medium text-zinc-900 transition-colors hover:bg-zinc-100 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-zinc-900"
               @click="emit('apply-color-fix', item.pairId)"
             >
               <span>{{ getColorTargetLabel(item.pairId) }}改為</span>
@@ -313,7 +315,7 @@ function getBadgeClass(item: WcagCheckResult): string {
             type="button"
             data-testid="wcag-fix-color-btn"
             :aria-label="`${getColorTargetLabel(item.pairId)}改為 ${item.suggestedFixHex}`"
-            class="flex min-h-9 w-full cursor-pointer items-center justify-between gap-2 rounded-none border border-zinc-900 px-3 py-2 text-xs leading-none font-medium transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-zinc-900"
+            class="flex min-h-9 w-full cursor-pointer flex-wrap items-center justify-between gap-2 rounded-none border border-zinc-900 px-3 py-2 text-xs leading-snug font-medium transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-zinc-900"
             :class="
               item.pairId === 'onPrimaryOnPrimary'
                 ? 'bg-zinc-900 text-white hover:bg-zinc-800'
@@ -343,7 +345,7 @@ function getBadgeClass(item: WcagCheckResult): string {
               type="button"
               disabled
               data-testid="wcag-unfixable-btn"
-              class="flex min-h-9 w-full cursor-not-allowed items-center justify-center rounded-none border border-zinc-300 bg-zinc-100 px-3 py-2 text-xs leading-none font-medium text-zinc-400"
+              class="flex min-h-9 w-full cursor-not-allowed items-center justify-center rounded-none border border-zinc-300 bg-zinc-100 px-3 py-2 text-xs leading-snug font-medium text-zinc-400"
             >
               無法自動修正
             </button>

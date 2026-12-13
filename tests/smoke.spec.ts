@@ -2,15 +2,37 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import { mount } from '@vue/test-utils';
 import { createPinia } from 'pinia';
 import App from '@/App.vue';
+import { TOKEN_PRESETS } from '@/constants/tokens';
 import { useTokenStore } from '@/stores/useTokenStore';
+import { encodeTokensToShareParam } from '@/utils/shareUrl';
 
 describe('App', () => {
+  const originalClipboard = Object.getOwnPropertyDescriptor(navigator, 'clipboard');
+  const originalCreateObjectURL = Object.getOwnPropertyDescriptor(URL, 'createObjectURL');
+  const originalRevokeObjectURL = Object.getOwnPropertyDescriptor(URL, 'revokeObjectURL');
+
   afterEach(() => {
     vi.useRealTimers();
     vi.restoreAllMocks();
+    if (originalClipboard) {
+      Object.defineProperty(navigator, 'clipboard', originalClipboard);
+    } else {
+      Reflect.deleteProperty(navigator, 'clipboard');
+    }
+    if (originalCreateObjectURL) {
+      Object.defineProperty(URL, 'createObjectURL', originalCreateObjectURL);
+    } else {
+      Reflect.deleteProperty(URL, 'createObjectURL');
+    }
+    if (originalRevokeObjectURL) {
+      Object.defineProperty(URL, 'revokeObjectURL', originalRevokeObjectURL);
+    } else {
+      Reflect.deleteProperty(URL, 'revokeObjectURL');
+    }
+    window.history.replaceState(null, '', '/');
   });
 
-  it('renders v0.4 workbench sections, swatches, segmented font size, WCAG summary, and 4 preview components', async () => {
+  it('renders v1.0 workbench sections, swatches, segmented font size, WCAG summary, and 4 preview components', async () => {
     const wrapper = mount(App, {
       global: {
         plugins: [createPinia()],
@@ -19,15 +41,17 @@ describe('App', () => {
 
     const text = wrapper.text();
     expect(text).toContain('TokenBridge 設計對齊工作台');
-    expect(text).toContain('v0.4');
-    expect(text).toContain('匯出程式碼');
+    expect(text).toContain('v1.0');
+    expect(text).toContain('匯出／分享');
     expect(text).toContain('基準色卡');
     expect(text).toContain('群青');
     expect(text).toContain('赤陶');
     expect(text).toContain('松綠');
+    expect(text).toContain('墨夜');
     expect(wrapper.get('[data-testid="preset-swatch-ultramarine"]').text()).toContain('A');
     expect(wrapper.get('[data-testid="preset-swatch-terracotta"]').text()).toContain('B');
     expect(wrapper.get('[data-testid="preset-swatch-pine"]').text()).toContain('C');
+    expect(wrapper.get('[data-testid="preset-swatch-midnight"]').text()).toContain('D');
     expect(wrapper.get('[data-testid="radius-cad-arc"]').attributes('d')).toBe(
       'M 2 26 L 2 8 A 6 6 0 0 1 8 2 L 26 2',
     );
@@ -50,6 +74,10 @@ describe('App', () => {
     expect(text).toContain('2026 臺中青年創業孵化計畫徵件開跑');
     expect(text).toContain('申請聯絡信箱');
     expect(text).toContain('申請資料已送出，案件編號 #TC-20260412。');
+
+    const aside = wrapper.get('aside');
+    expect(aside.classes()).toContain('lg:overflow-x-hidden');
+    expect(aside.element.parentElement?.className).toContain('lg:grid-rows-[minmax(0,1fr)]');
   });
 
   it('applies starter swatch with Undo Toast and restores previous draft on undo click', async () => {
@@ -124,22 +152,16 @@ describe('App', () => {
       },
     });
 
-    const openBtn = wrapper
-      .findAll('button')
-      .find((button) => button.text().includes('匯出程式碼'));
-    expect(openBtn).toBeDefined();
-    await openBtn!.trigger('click');
+    const openBtn = wrapper.get('[data-testid="header-export-btn"]');
+    await openBtn.trigger('click');
 
     expect(wrapper.find('[role="dialog"]').exists()).toBe(true);
 
-    const copyBtn = wrapper
-      .findAll('button')
-      .find((button) => button.text().includes('複製程式碼'));
-    expect(copyBtn).toBeDefined();
-    await copyBtn!.trigger('click');
+    const copyBtn = wrapper.get('[data-testid="export-copy-btn"]');
+    await copyBtn.trigger('click');
 
     expect(writeText).toHaveBeenCalledTimes(1);
-    expect(wrapper.find('[role="status"]').text()).toContain('已複製 :root CSS 變數 程式碼');
+    expect(wrapper.find('[role="status"]').text()).toContain('已複製 :root CSS 變數');
 
     window.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape' }));
     await wrapper.vm.$nextTick();
@@ -260,19 +282,15 @@ describe('App', () => {
     await wrapper.vm.$nextTick();
     expect(tokenStore.canUndo).toBe(true);
 
-    const openBtn = wrapper
-      .findAll('button')
-      .find((button) => button.text().includes('匯出程式碼'));
-    await openBtn!.trigger('click');
+    const openBtn = wrapper.get('[data-testid="header-export-btn"]');
+    await openBtn.trigger('click');
     await wrapper.vm.$nextTick();
 
-    const copyBtn = wrapper
-      .findAll('button')
-      .find((button) => button.text().includes('複製程式碼'));
-    await copyBtn!.trigger('click');
+    const copyBtn = wrapper.get('[data-testid="export-copy-btn"]');
+    await copyBtn.trigger('click');
     await wrapper.vm.$nextTick();
 
-    expect(wrapper.get('[role="status"]').text()).toContain('已複製 :root CSS 變數 程式碼');
+    expect(wrapper.get('[role="status"]').text()).toContain('已複製 :root CSS 變數');
     expect(tokenStore.canUndo).toBe(true);
 
     vi.advanceTimersByTime(2_500);
@@ -280,6 +298,7 @@ describe('App', () => {
     expect(wrapper.find('[role="status"]').exists()).toBe(false);
     expect(tokenStore.canUndo).toBe(true);
     expect(wrapper.get('[data-testid="header-undo-btn"]').attributes('disabled')).toBeUndefined();
+    wrapper.unmount();
   });
 
   it('supports Ctrl+Z / Ctrl+Shift+Z / Ctrl+Y on slider focus while respecting text input focus', async () => {
@@ -340,10 +359,8 @@ describe('App', () => {
     await wrapper.vm.$nextTick();
     expect(wrapper.find('[data-testid="mobile-control-drawer"]').exists()).toBe(true);
 
-    const openExportBtn = wrapper
-      .findAll('button')
-      .find((button) => button.text().includes('匯出程式碼'));
-    await openExportBtn!.trigger('click');
+    const openExportBtn = wrapper.get('[data-testid="header-export-btn"]');
+    await openExportBtn.trigger('click');
     await wrapper.vm.$nextTick();
 
     expect(wrapper.find('#export-modal-title').exists()).toBe(true);
@@ -450,10 +467,8 @@ describe('App', () => {
     expect(headerUndo.attributes('disabled')).toBeUndefined();
 
     // Opening export modal hides background Undo toast from overlaying modal
-    const openExportBtn = wrapper
-      .findAll('button')
-      .find((button) => button.text().includes('匯出程式碼'));
-    await openExportBtn!.trigger('click');
+    const openExportBtn = wrapper.get('[data-testid="header-export-btn"]');
+    await openExportBtn.trigger('click');
     await wrapper.vm.$nextTick();
     expect(wrapper.find('[role="status"]').exists()).toBe(false);
 
@@ -502,6 +517,310 @@ describe('App', () => {
 
     expect(wrapper.find('[data-testid="mobile-control-drawer"]').exists()).toBe(false);
     expect(document.activeElement).toBe(wcagTrigger.element);
+    wrapper.unmount();
+  });
+
+  it('applies dark starter swatch D · 墨夜 with dark preview semantic vars and toast feedback', async () => {
+    const wrapper = mount(App, {
+      global: {
+        plugins: [createPinia()],
+      },
+    });
+
+    await wrapper.get('[data-testid="preset-swatch-midnight"]').trigger('click');
+
+    expect(wrapper.get('[role="status"]').text()).toContain('已套用「D · 墨夜」起手色票');
+    const style = wrapper.get('[data-testid="preview-viewport-frame"]').attributes('style');
+    expect(style).toContain('--preview-background: #0F172A');
+    expect(style).toContain('--preview-on-primary: #0F172A');
+    expect(style).toContain('--preview-banner-success-bg: #052E16');
+  });
+
+  it('hydrates valid ?t= share URL without Undo history, shows 2.4s toast, and strips only t on first edit', async () => {
+    vi.useFakeTimers();
+    const midnight = TOKEN_PRESETS.find((preset) => preset.id === 'midnight')!;
+    const sharedConfig = {
+      colors: { ...midnight.colors },
+      primaryTextMode: midnight.primaryTextMode,
+      radiusPx: midnight.radiusPx,
+      fontSizeBasePx: 17,
+    };
+    const encoded = encodeTokensToShareParam(sharedConfig);
+    window.history.replaceState(null, '', `/?room=tb-12345678&t=${encoded}#preview`);
+
+    const pinia = createPinia();
+    const wrapper = mount(App, {
+      global: {
+        plugins: [pinia],
+      },
+    });
+    const tokenStore = useTokenStore(pinia);
+    await wrapper.vm.$nextTick();
+
+    expect(tokenStore.tokens).toEqual(sharedConfig);
+    expect(tokenStore.canUndo).toBe(false);
+    expect(wrapper.get('[data-testid="header-reset-btn"]').attributes('disabled')).toBeUndefined();
+    expect(wrapper.get('[role="status"]').text()).toContain('已載入分享配色連結');
+    expect(window.location.search).toContain(`t=${encoded}`);
+
+    vi.advanceTimersByTime(2_500);
+    await wrapper.vm.$nextTick();
+    expect(wrapper.find('[role="status"]').exists()).toBe(false);
+
+    // First edit clears only t param while preserving room and hash
+    await wrapper.get('#token-radius-px').setValue('14');
+    await wrapper.vm.$nextTick();
+    expect(window.location.search).toBe('?room=tb-12345678');
+    expect(window.location.hash).toBe('#preview');
+    expect(tokenStore.canUndo).toBe(true);
+  });
+
+  it('clears invalid ?t= param on mount, preserves room/hash, restores defaults, and shows notice toast', async () => {
+    window.history.replaceState(null, '', '/?room=tb-12345678&t=v1.broken#preview');
+
+    const pinia = createPinia();
+    const wrapper = mount(App, {
+      global: {
+        plugins: [pinia],
+      },
+    });
+    const tokenStore = useTokenStore(pinia);
+    await wrapper.vm.$nextTick();
+
+    expect(tokenStore.isDefaultTokens).toBe(true);
+    expect(window.location.search).toBe('?room=tb-12345678');
+    expect(window.location.hash).toBe('#preview');
+    expect(wrapper.get('[role="status"]').text()).toContain(
+      '分享連結格式無效或已損毀，已還原預設配色。',
+    );
+  });
+
+  it('supports copying share URL and downloading DTCG JSON / Stitch DESIGN.md from ExportCodeModal without losing history', async () => {
+    const writeText = vi.fn().mockResolvedValue(undefined);
+    Object.defineProperty(navigator, 'clipboard', {
+      value: { writeText },
+      configurable: true,
+    });
+    Object.defineProperty(URL, 'createObjectURL', {
+      value: vi.fn().mockReturnValue('blob:http://localhost/download'),
+      configurable: true,
+    });
+    Object.defineProperty(URL, 'revokeObjectURL', {
+      value: vi.fn(),
+      configurable: true,
+    });
+    vi.spyOn(HTMLAnchorElement.prototype, 'click').mockImplementation(() => {});
+
+    const pinia = createPinia();
+    const wrapper = mount(App, {
+      global: {
+        plugins: [pinia],
+      },
+    });
+    const tokenStore = useTokenStore(pinia);
+
+    await wrapper.get('[data-testid="preset-swatch-terracotta"]').trigger('click');
+    expect(tokenStore.canUndo).toBe(true);
+
+    await wrapper.get('[data-testid="header-export-btn"]').trigger('click');
+    await wrapper.vm.$nextTick();
+
+    await wrapper.get('[data-testid="copy-share-url-btn"]').trigger('click');
+    expect(writeText).toHaveBeenCalledTimes(1);
+    expect(writeText.mock.calls[0]?.[0]).toContain('?t=v1.C2410C.');
+    expect(wrapper.get('[role="status"]').text()).toContain('已複製分享配色連結');
+
+    const tabs = wrapper.findAll('[role="tab"]');
+    await tabs[2]!.trigger('click');
+    await wrapper.get('[data-testid="export-download-btn"]').trigger('click');
+    expect(wrapper.get('[role="status"]').text()).toContain('已下載 tokens.json');
+
+    await tabs[3]!.trigger('click');
+    await wrapper.get('[data-testid="export-download-btn"]').trigger('click');
+    expect(wrapper.get('[role="status"]').text()).toContain('已下載 DESIGN.md');
+    expect(tokenStore.canUndo).toBe(true);
+    wrapper.unmount();
+  });
+
+  it('does not auto-open HelpModal on initial mount, opens via header button and ? key, and respects input & modal guards', async () => {
+    const pinia = createPinia();
+    const wrapper = mount(App, {
+      attachTo: document.body,
+      global: {
+        plugins: [pinia],
+      },
+    });
+    const tokenStore = useTokenStore(pinia);
+
+    // 1. First load must never auto-open HelpModal
+    expect(wrapper.find('[data-testid="help-modal"]').exists()).toBe(false);
+
+    // 2. Open via header ? button and close with Escape -> returns focus to header button
+    const helpBtn = wrapper.get('[data-testid="header-help-btn"]');
+    (helpBtn.element as HTMLButtonElement).focus();
+    await helpBtn.trigger('click');
+    await wrapper.vm.$nextTick();
+    expect(wrapper.find('[data-testid="help-modal"]').exists()).toBe(true);
+    expect(document.body.style.overflow).toBe('hidden');
+
+    window.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape' }));
+    await wrapper.vm.$nextTick();
+    expect(wrapper.find('[data-testid="help-modal"]').exists()).toBe(false);
+    expect(document.body.style.overflow).toBe('');
+    expect(document.activeElement).toBe(helpBtn.element);
+
+    // 3. Pressing ? in hex input or preview form input must NOT open HelpModal
+    const hexInput = wrapper.get('#token-color-primary-hex').element as HTMLInputElement;
+    hexInput.focus();
+    hexInput.dispatchEvent(new KeyboardEvent('keydown', { key: '?', bubbles: true }));
+    await wrapper.vm.$nextTick();
+    expect(wrapper.find('[data-testid="help-modal"]').exists()).toBe(false);
+
+    const previewEmailInput = wrapper.get('#preview-contact-email').element as HTMLInputElement;
+    previewEmailInput.focus();
+    previewEmailInput.dispatchEvent(new KeyboardEvent('keydown', { key: '?', bubbles: true }));
+    await wrapper.vm.$nextTick();
+    expect(wrapper.find('[data-testid="help-modal"]').exists()).toBe(false);
+
+    // 4. Modifier / composing ? keydown must NOT open HelpModal
+    previewEmailInput.blur();
+    window.dispatchEvent(new KeyboardEvent('keydown', { key: '?', ctrlKey: true }));
+    window.dispatchEvent(new KeyboardEvent('keydown', { key: '?', altKey: true }));
+    window.dispatchEvent(new KeyboardEvent('keydown', { key: '?', isComposing: true }));
+    await wrapper.vm.$nextTick();
+    expect(wrapper.find('[data-testid="help-modal"]').exists()).toBe(false);
+
+    // 5. Pressing ? on non-text focus (slider) opens HelpModal
+    const radiusSlider = wrapper.get('#token-radius-px').element as HTMLInputElement;
+    radiusSlider.focus();
+    radiusSlider.dispatchEvent(new KeyboardEvent('keydown', { key: '?', bubbles: true }));
+    await wrapper.vm.$nextTick();
+    expect(wrapper.find('[data-testid="help-modal"]').exists()).toBe(true);
+
+    // Closing via Escape
+    window.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape' }));
+    await wrapper.vm.$nextTick();
+    expect(wrapper.find('[data-testid="help-modal"]').exists()).toBe(false);
+
+    // 6. ExportCodeModal open blocks ? shortcut
+    await wrapper.get('[data-testid="header-export-btn"]').trigger('click');
+    await wrapper.vm.$nextTick();
+    expect(wrapper.find('#export-modal-title').exists()).toBe(true);
+    window.dispatchEvent(new KeyboardEvent('keydown', { key: '?' }));
+    await wrapper.vm.$nextTick();
+    expect(wrapper.find('[data-testid="help-modal"]').exists()).toBe(false);
+    window.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape' }));
+    await wrapper.vm.$nextTick();
+
+    // 7. HelpModal hides background Undo Toast, blocks Ctrl+Z, and restores Undo Toast when closed
+    await wrapper.get('[data-testid="preset-swatch-terracotta"]').trigger('click');
+    await wrapper.vm.$nextTick();
+    expect(wrapper.find('[role="status"]').exists()).toBe(true);
+
+    window.dispatchEvent(new KeyboardEvent('keydown', { key: '?' }));
+    await wrapper.vm.$nextTick();
+    expect(wrapper.find('[data-testid="help-modal"]').exists()).toBe(true);
+    expect(wrapper.find('[role="status"]').exists()).toBe(false);
+
+    window.dispatchEvent(new KeyboardEvent('keydown', { key: 'z', ctrlKey: true }));
+    await wrapper.vm.$nextTick();
+    expect(tokenStore.tokens.colors.primary).toBe('#C2410C');
+
+    window.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape' }));
+    await wrapper.vm.$nextTick();
+    expect(wrapper.find('[data-testid="help-modal"]').exists()).toBe(false);
+    expect(wrapper.find('[role="status"]').exists()).toBe(true);
+
+    wrapper.unmount();
+  });
+
+  it('keeps MobileControlDrawer open when Escape closes HelpModal on top of it', async () => {
+    const wrapper = mount(App, {
+      attachTo: document.body,
+      global: {
+        plugins: [createPinia()],
+      },
+    });
+
+    await wrapper.get('[data-testid="mobile-drawer-trigger"]').trigger('click');
+    await wrapper.vm.$nextTick();
+    expect(wrapper.find('[data-testid="mobile-control-drawer"]').exists()).toBe(true);
+
+    await wrapper.get('[data-testid="header-help-btn"]').trigger('click');
+    await wrapper.vm.$nextTick();
+    expect(wrapper.find('[data-testid="help-modal"]').exists()).toBe(true);
+
+    // First Escape closes HelpModal only
+    window.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape' }));
+    await wrapper.vm.$nextTick();
+    expect(wrapper.find('[data-testid="help-modal"]').exists()).toBe(false);
+    expect(wrapper.find('[data-testid="mobile-control-drawer"]').exists()).toBe(true);
+
+    // Second Escape closes MobileControlDrawer
+    window.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape' }));
+    await wrapper.vm.$nextTick();
+    await wrapper.vm.$nextTick();
+    expect(wrapper.find('[data-testid="mobile-control-drawer"]').exists()).toBe(false);
+    wrapper.unmount();
+  });
+
+  it('supports mobile reset inside drawer, sets inert on bottom bar while open, and avoids modal/expanded drawer overlap in AppToast', async () => {
+    const pinia = createPinia();
+    const wrapper = mount(App, {
+      attachTo: document.body,
+      global: {
+        plugins: [pinia],
+      },
+    });
+    const tokenStore = useTokenStore(pinia);
+
+    const bottomBar = wrapper.get('[data-testid="mobile-bottom-action-bar"]');
+    const liveRegion = wrapper.get('[data-testid="toast-live-region"]');
+    expect(bottomBar.attributes('inert')).toBeUndefined();
+    expect(liveRegion.classes()).toContain(
+      'bottom-[calc(5.25rem+env(safe-area-inset-bottom,0px))]',
+    );
+
+    // Open drawer -> bottom bar becomes inert, half-height toast sits at top-16
+    await wrapper.get('[data-testid="mobile-drawer-trigger"]').trigger('click');
+    await wrapper.vm.$nextTick();
+    expect(bottomBar.attributes('inert')).toBeDefined();
+    expect(liveRegion.classes()).toContain('top-16');
+    expect(liveRegion.classes()).toContain('sm:right-5');
+
+    // Expand drawer to 85dvh -> toast lifts to top-2
+    await wrapper.get('[data-testid="drawer-toggle-expand"]').trigger('click');
+    await wrapper.vm.$nextTick();
+    expect(liveRegion.classes()).toContain('top-2');
+
+    // Mobile reset button starts disabled, enables after applying preset, and resets with Undo Toast
+    const mobileResetBtn = wrapper.get('[data-testid="mobile-reset-btn"]');
+    expect(mobileResetBtn.attributes('disabled')).toBeDefined();
+    expect(mobileResetBtn.element.parentElement?.className).toContain('md:hidden');
+
+    await wrapper.get('#mobile-drawer-token-color-primary-hex').setValue('#C2410C');
+    await wrapper.vm.$nextTick();
+    expect(mobileResetBtn.attributes('disabled')).toBeUndefined();
+
+    await mobileResetBtn.trigger('click');
+    await wrapper.vm.$nextTick();
+    expect(tokenStore.isDefaultTokens).toBe(true);
+    expect(mobileResetBtn.attributes('disabled')).toBeDefined();
+    expect(wrapper.get('[role="status"]').text()).toContain('已重設為預設色票與設定');
+
+    // Opening modal switches toast offset to top-3/top-4
+    await wrapper.get('[data-testid="header-help-btn"]').trigger('click');
+    await wrapper.vm.$nextTick();
+    expect(liveRegion.classes()).toContain('top-3');
+
+    window.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape' }));
+    await wrapper.vm.$nextTick();
+    window.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape' }));
+    await wrapper.vm.$nextTick();
+    await wrapper.vm.$nextTick();
+
+    expect(wrapper.find('[data-testid="mobile-control-drawer"]').exists()).toBe(false);
+    expect(bottomBar.attributes('inert')).toBeUndefined();
     wrapper.unmount();
   });
 });

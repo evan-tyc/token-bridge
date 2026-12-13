@@ -193,6 +193,17 @@ export const useTokenStore = defineStore('tokens', () => {
     return commitTokens(next, label);
   }
 
+  /** 非歷史寫入地載入外部配色（例如 URL 分享連結進場），不寫入 Undo 堆疊亦不遞增 historyRevision */
+  function hydrateTokens(next: DesignTokenConfig): boolean {
+    const sanitized = sanitizeTokenConfig(next);
+    if (!sanitized) {
+      return false;
+    }
+    tokens.value = sanitized;
+    clearHistory();
+    return true;
+  }
+
   function applyPreset(presetId: TokenPresetId): TokenPreset | null {
     const preset = TOKEN_PRESETS.find((item) => item.id === presetId);
     if (!preset) {
@@ -359,6 +370,7 @@ export const useTokenStore = defineStore('tokens', () => {
     setRadiusPx,
     setFontSizeBasePx,
     applyTokensSnapshot,
+    hydrateTokens,
     applyPreset,
     applyWcagColorFix,
     applyPrimaryTextModeFix,
