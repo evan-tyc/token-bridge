@@ -201,7 +201,7 @@ onBeforeUnmount(() => {
 
     <div
       ref="scrollContainerRef"
-      class="min-h-0 flex-1 overflow-y-auto overscroll-contain pb-[max(4rem,env(safe-area-inset-bottom,0px))]"
+      class="min-h-0 flex-1 overflow-y-auto overscroll-contain pb-[calc(4rem+env(safe-area-inset-bottom,0px))]"
       @scroll="handleContentScroll"
     >
       <slot />

@@ -74,6 +74,10 @@ describe('App', () => {
     expect(text).toContain('2026 臺中青年創業孵化計畫徵件開跑');
     expect(text).toContain('申請聯絡信箱');
     expect(text).toContain('申請資料已送出，案件編號 #TC-20260412。');
+
+    const aside = wrapper.get('aside');
+    expect(aside.classes()).toContain('lg:overflow-x-hidden');
+    expect(aside.element.parentElement?.className).toContain('lg:grid-rows-[minmax(0,1fr)]');
   });
 
   it('applies starter swatch with Undo Toast and restores previous draft on undo click', async () => {

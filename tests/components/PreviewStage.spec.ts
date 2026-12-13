@@ -228,4 +228,86 @@ describe('PreviewStage', () => {
 
     wrapper.unmount();
   });
+
+  it('structures a11y simulation panel into 3 aligned rows below lg and single row on lg', async () => {
+    const wrapper = mount(PreviewStage, {
+      global: {
+        plugins: [createPinia()],
+      },
+    });
+
+    await wrapper.get('[data-testid="a11y-sim-toggle"]').trigger('click');
+
+    const panel = wrapper.get('[data-testid="a11y-sim-panel"]');
+    expect(panel.classes()).toContain('flex-col');
+    expect(panel.classes()).toContain('lg:flex-row');
+
+    const visionRow = wrapper.get('[data-testid="a11y-sim-row-vision"]');
+    const zoomRow = wrapper.get('[data-testid="a11y-sim-row-zoom"]');
+    const actionsRow = wrapper.get('[data-testid="a11y-sim-row-actions"]');
+
+    expect(visionRow.classes()).toContain('w-full');
+    expect(visionRow.classes()).toContain('lg:w-auto');
+    expect(zoomRow.classes()).toContain('w-full');
+    expect(zoomRow.classes()).toContain('lg:w-auto');
+
+    expect(wrapper.get('#preview-sim-vision-label').classes()).toContain('w-14');
+    expect(wrapper.get('#preview-sim-zoom-label').classes()).toContain('w-14');
+    expect(visionRow.get('[role="radiogroup"]').classes()).toContain('flex-1');
+    expect(zoomRow.get('[role="radiogroup"]').classes()).toContain('flex-1');
+
+    expect(actionsRow.classes()).toContain('grid-cols-2');
+    expect(actionsRow.classes()).toContain('lg:flex');
+    expect(wrapper.get('[data-testid="a11y-spacing-toggle"]').classes()).toContain('w-full');
+    expect(wrapper.get('[data-testid="a11y-sim-reset"]').classes()).toContain('w-full');
+    expect(wrapper.get('[data-testid="a11y-sim-reset"]').classes()).toContain('lg:ml-auto');
+  });
+
+  it('uses unified internal scroll viewport, bounded SVG filter, background anti-halo, and high-zoom single column', async () => {
+    const wrapper = mount(PreviewStage, {
+      global: {
+        plugins: [createPinia()],
+      },
+    });
+
+    const filterEl = wrapper.get('#preview-sim-deuteranopia');
+    expect(filterEl.attributes('x')).toBe('0');
+    expect(filterEl.attributes('y')).toBe('0');
+    expect(filterEl.attributes('width')).toBe('100%');
+    expect(filterEl.attributes('height')).toBe('100%');
+
+    const frame = wrapper.get('[data-testid="preview-viewport-frame"]');
+    expect(frame.classes()).toContain('lg:max-h-full');
+    expect(frame.classes()).toContain('lg:min-h-0');
+
+    const scrollViewport = wrapper.get('[data-testid="preview-scroll-viewport"]');
+    expect(scrollViewport.classes()).toContain('lg:overflow-y-auto');
+    expect(scrollViewport.classes()).toContain('lg:overscroll-contain');
+    expect(scrollViewport.attributes('style')).toContain(
+      'background-color: var(--preview-background)',
+    );
+
+    const viewportLabel = wrapper.get('[data-testid="preview-demo-viewport-label"]');
+    expect(viewportLabel.get('span.hidden.lg\\:inline').text()).toBe('寬幅');
+    expect(viewportLabel.get('span.lg\\:hidden').text()).toBe('自適應');
+
+    // Paragraph marker is restricted to body paragraphs and preserves 1.6 min leading on event card
+    const markedParagraphs = wrapper.findAll('p[data-preview-paragraph]');
+    expect(markedParagraphs).toHaveLength(2);
+    expect(markedParagraphs[1]?.attributes('data-preview-min-leading')).toBe('1.6');
+
+    const cardsGrid = wrapper.get('[data-testid="preview-cards-grid"]');
+    const banners = wrapper.get('[data-testid="preview-status-banners"]');
+    expect(cardsGrid.classes()).toContain('@2xl:grid-cols-12');
+    expect(banners.classes()).toContain('@2xl:grid-cols-3');
+
+    await wrapper.get('[data-testid="a11y-sim-toggle"]').trigger('click');
+    await wrapper.get('[data-testid="a11y-zoom-option-150"]').trigger('click');
+    expect(cardsGrid.classes()).not.toContain('@2xl:grid-cols-12');
+    expect(banners.classes()).not.toContain('@2xl:grid-cols-3');
+
+    await wrapper.get('[data-testid="a11y-zoom-option-100"]').trigger('click');
+    expect(cardsGrid.classes()).toContain('@2xl:grid-cols-12');
+    expect(banners.classes()).toContain('@2xl:grid-cols-3');
+  });
 });

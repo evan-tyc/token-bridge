@@ -38,6 +38,7 @@ const isSimPanelOpen = ref(false);
 const simulation = ref<PreviewA11ySimulationState>(createDefaultA11ySimulation());
 const simToggleRef = ref<HTMLButtonElement | null>(null);
 const activeSimCount = computed(() => countActiveA11ySimulations(simulation.value));
+const isHighTextZoom = computed(() => simulation.value.textZoom >= 150);
 const visionFilterCss = computed(() => resolveVisionFilterCss(simulation.value.visionFilter));
 const zoomedFontSizePx = computed(() =>
   resolveZoomedFontSizePx(tokenStore.tokens.fontSizeBasePx, simulation.value.textZoom),
@@ -92,7 +93,14 @@ function handleViewportKeydown(event: KeyboardEvent, currentIndex: number): void
       class="pointer-events-none absolute h-0 w-0 overflow-hidden"
     >
       <defs>
-        <filter :id="DEUTERANOPIA_FILTER_ID" color-interpolation-filters="linearRGB">
+        <filter
+          :id="DEUTERANOPIA_FILTER_ID"
+          x="0"
+          y="0"
+          width="100%"
+          height="100%"
+          color-interpolation-filters="linearRGB"
+        >
           <feColorMatrix type="matrix" :values="DEUTERANOPIA_MATRIX_VALUES" />
         </filter>
       </defs>
@@ -180,11 +188,14 @@ function handleViewportKeydown(event: KeyboardEvent, currentIndex: number): void
       data-testid="a11y-sim-panel"
       role="group"
       aria-label="無障礙檢視模擬（僅影響預覽，不改變 Token）"
-      class="flex shrink-0 flex-wrap items-center gap-x-4 gap-y-2 border-b border-zinc-900 bg-zinc-50 px-4 py-2 sm:px-5"
+      class="flex shrink-0 flex-col gap-2 border-b border-zinc-900 bg-zinc-50 px-4 py-2.5 sm:px-5 lg:flex-row lg:flex-wrap lg:items-center lg:gap-x-4 lg:gap-y-2 lg:py-2"
       @keydown.esc="handleSimPanelEscape"
     >
-      <div class="flex items-center gap-2">
-        <span id="preview-sim-vision-label" class="font-mono text-xs font-semibold text-zinc-600">
+      <div data-testid="a11y-sim-row-vision" class="flex w-full items-center gap-2 lg:w-auto">
+        <span
+          id="preview-sim-vision-label"
+          class="w-14 shrink-0 font-mono text-xs font-semibold whitespace-nowrap text-zinc-600 lg:w-auto"
+        >
           視覺
         </span>
         <PreviewSimSegmentedControl
@@ -192,11 +203,15 @@ function handleViewportKeydown(event: KeyboardEvent, currentIndex: number): void
           :options="VISION_FILTER_OPTIONS"
           labelledby="preview-sim-vision-label"
           test-id-prefix="a11y-vision-option"
+          class="min-w-0 flex-1 lg:flex-initial"
         />
       </div>
 
-      <div class="flex items-center gap-2">
-        <span id="preview-sim-zoom-label" class="font-mono text-xs font-semibold text-zinc-600">
+      <div data-testid="a11y-sim-row-zoom" class="flex w-full items-center gap-2 lg:w-auto">
+        <span
+          id="preview-sim-zoom-label"
+          class="w-14 shrink-0 font-mono text-xs font-semibold whitespace-nowrap text-zinc-600 lg:w-auto"
+        >
           文字縮放
         </span>
         <PreviewSimSegmentedControl
@@ -205,54 +220,60 @@ function handleViewportKeydown(event: KeyboardEvent, currentIndex: number): void
           labelledby="preview-sim-zoom-label"
           test-id-prefix="a11y-zoom-option"
           mono
+          class="min-w-0 flex-1 lg:flex-initial"
         />
       </div>
 
-      <button
-        type="button"
-        data-testid="a11y-spacing-toggle"
-        :aria-pressed="simulation.textSpacingStress"
-        title="WCAG 1.4.12 文字間距壓力測試：行高 1.5、段距 2em、字距 0.12em、詞距 0.16em"
-        class="inline-flex h-9 cursor-pointer items-center justify-center border border-zinc-900 px-2.5 text-xs font-medium transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-zinc-900"
-        :class="
-          simulation.textSpacingStress
-            ? 'bg-zinc-900 text-white'
-            : 'bg-white text-zinc-700 hover:bg-zinc-100'
-        "
-        @click="simulation.textSpacingStress = !simulation.textSpacingStress"
+      <div
+        data-testid="a11y-sim-row-actions"
+        class="grid w-full grid-cols-2 gap-2 lg:flex lg:flex-1 lg:items-center lg:gap-4"
       >
-        文字間距
-      </button>
+        <button
+          type="button"
+          data-testid="a11y-spacing-toggle"
+          :aria-pressed="simulation.textSpacingStress"
+          title="WCAG 1.4.12 文字間距壓力測試：行高 1.5、段距 2em、字距 0.12em、詞距 0.16em"
+          class="inline-flex h-9 w-full cursor-pointer items-center justify-center border border-zinc-900 px-2.5 text-xs font-medium transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-zinc-900 lg:w-auto"
+          :class="
+            simulation.textSpacingStress
+              ? 'bg-zinc-900 text-white'
+              : 'bg-white text-zinc-700 hover:bg-zinc-100'
+          "
+          @click="simulation.textSpacingStress = !simulation.textSpacingStress"
+        >
+          文字間距
+        </button>
 
-      <button
-        type="button"
-        data-testid="a11y-sim-reset"
-        :disabled="activeSimCount === 0"
-        class="ml-auto inline-flex h-9 items-center justify-center border px-2.5 text-xs font-medium transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-zinc-900"
-        :class="
-          activeSimCount > 0
-            ? 'cursor-pointer border-zinc-900 bg-white text-zinc-900 hover:bg-zinc-100'
-            : 'cursor-not-allowed border-zinc-300 bg-zinc-50 text-zinc-400'
-        "
-        @click="resetSimulation"
-      >
-        還原
-      </button>
+        <button
+          type="button"
+          data-testid="a11y-sim-reset"
+          :disabled="activeSimCount === 0"
+          class="inline-flex h-9 w-full items-center justify-center border px-2.5 text-xs font-medium transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-zinc-900 lg:ml-auto lg:w-auto"
+          :class="
+            activeSimCount > 0
+              ? 'cursor-pointer border-zinc-900 bg-white text-zinc-900 hover:bg-zinc-100'
+              : 'cursor-not-allowed border-zinc-300 bg-zinc-50 text-zinc-400'
+          "
+          @click="resetSimulation"
+        >
+          還原
+        </button>
+      </div>
     </div>
 
     <div
-      class="workbench-dot-grid min-h-0 flex-1 p-3 sm:p-4 lg:flex lg:flex-col lg:items-center lg:overflow-y-auto lg:overscroll-contain lg:p-5 xl:p-7"
-      :class="viewport === 'mobile' ? 'lg:justify-center lg:overflow-hidden' : ''"
+      class="workbench-dot-grid min-h-0 flex-1 p-3 sm:p-4 lg:flex lg:flex-col lg:items-center lg:overflow-hidden lg:p-5 xl:p-7"
+      :class="viewport === 'mobile' ? 'lg:justify-center' : ''"
     >
       <h2 class="sr-only">即時介面預覽</h2>
 
       <div
         data-testid="preview-viewport-frame"
         :data-viewport="viewport"
-        class="@container mx-auto flex w-full flex-col overflow-hidden border border-zinc-900/25 shadow-md ring-1 ring-zinc-900/10 transition-[max-width] duration-200 motion-reduce:transition-none"
+        class="@container mx-auto flex w-full flex-col overflow-hidden border border-zinc-900/25 shadow-md ring-1 ring-zinc-900/10 transition-[max-width] duration-200 motion-reduce:transition-none lg:min-h-0 lg:max-h-full"
         :class="
           viewport === 'mobile'
-            ? 'preview-mobile-device-shell lg:max-w-[375px] lg:rounded-[18px] lg:border-[6px] lg:border-zinc-900 lg:shadow-xl'
+            ? 'max-w-4xl lg:max-w-[375px] lg:rounded-[18px] lg:border-[6px] lg:border-zinc-900 lg:shadow-xl'
             : 'max-w-4xl'
         "
         :style="[tokenStore.previewCssVars, tokenStore.previewSurfaceSemanticVars]"
@@ -275,14 +296,19 @@ function handleViewportKeydown(event: KeyboardEvent, currentIndex: number): void
             <span class="@lg:hidden">示範預覽 · 虛構介面（非官網）</span>
           </div>
 
-          <span class="shrink-0 font-mono text-[11px] font-medium text-zinc-500 tabular-nums">
-            {{ viewport === 'mobile' ? '375px' : '寬幅' }}
+          <span
+            data-testid="preview-demo-viewport-label"
+            class="shrink-0 font-mono text-[11px] font-medium text-zinc-500 tabular-nums"
+          >
+            <span class="hidden lg:inline">{{ viewport === 'mobile' ? '375px' : '寬幅' }}</span>
+            <span class="lg:hidden">自適應</span>
           </span>
         </div>
 
         <div
-          class="flex min-h-0 flex-1 flex-col"
-          :class="viewport === 'mobile' ? 'lg:overflow-y-auto lg:overscroll-contain' : ''"
+          data-testid="preview-scroll-viewport"
+          class="flex min-h-0 flex-1 flex-col overflow-x-hidden lg:overflow-y-auto lg:overscroll-contain"
+          :style="{ backgroundColor: 'var(--preview-background)' }"
         >
           <div
             data-testid="preview-simulation-surface"
@@ -306,6 +332,7 @@ function handleViewportKeydown(event: KeyboardEvent, currentIndex: number): void
                   創業補助與線上申辦專區
                 </p>
                 <p
+                  data-preview-paragraph
                   class="mt-1 text-[0.875em] leading-[1.5]"
                   style="color: var(--preview-text-muted)"
                 >
@@ -313,16 +340,20 @@ function handleViewportKeydown(event: KeyboardEvent, currentIndex: number): void
                 </p>
               </div>
 
-              <div class="grid grid-cols-1 gap-4 @lg:gap-5 @2xl:grid-cols-12 @2xl:items-start">
-                <div class="@2xl:col-span-7">
+              <div
+                data-testid="preview-cards-grid"
+                class="grid grid-cols-1 gap-4 @lg:gap-5"
+                :class="isHighTextZoom ? '' : '@2xl:grid-cols-12 @2xl:items-start'"
+              >
+                <div :class="isHighTextZoom ? '' : '@2xl:col-span-7'">
                   <PreviewEventCard />
                 </div>
-                <div class="@2xl:col-span-5">
+                <div :class="isHighTextZoom ? '' : '@2xl:col-span-5'">
                   <PreviewMiniForm />
                 </div>
               </div>
 
-              <PreviewStatusBanners />
+              <PreviewStatusBanners :single-column="isHighTextZoom" />
 
               <footer
                 data-testid="preview-bg-footer"

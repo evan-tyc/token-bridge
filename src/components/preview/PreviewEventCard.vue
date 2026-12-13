@@ -49,7 +49,12 @@ const tags = ['創業補助', '開放申請'];
       2026 臺中青年創業孵化計畫徵件開跑
     </h3>
 
-    <p class="mt-2.5 text-[0.9375em] leading-[1.6]" style="color: var(--preview-text-muted)">
+    <p
+      data-preview-paragraph
+      data-preview-min-leading="1.6"
+      class="mt-2.5 text-[0.9375em] leading-[1.6]"
+      style="color: var(--preview-text-muted)"
+    >
       提供最高 50 萬元創業啟動金與一對一業師輔導，協助青年團隊完成商模驗證與市場落地。
     </p>
 

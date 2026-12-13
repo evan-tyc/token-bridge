@@ -1,6 +1,15 @@
 <script setup lang="ts">
 import { AlertTriangle, CheckCircle2, XCircle } from 'lucide-vue-next';
 
+const props = withDefaults(
+  defineProps<{
+    singleColumn?: boolean;
+  }>(),
+  {
+    singleColumn: false,
+  },
+);
+
 const banners = [
   {
     id: 'success',
@@ -37,8 +46,10 @@ const banners = [
 
 <template>
   <section
+    data-testid="preview-status-banners"
     aria-label="系統狀態提示條示範"
-    class="grid grid-cols-1 gap-2.5 @2xl:grid-cols-3 @2xl:gap-3"
+    class="grid grid-cols-1 gap-2.5"
+    :class="props.singleColumn ? '' : '@2xl:grid-cols-3 @2xl:gap-3'"
   >
     <div
       v-for="banner in banners"

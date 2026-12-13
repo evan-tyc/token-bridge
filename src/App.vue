@@ -388,11 +388,11 @@ defineExpose({ showToast });
     />
 
     <div
-      class="grid min-h-0 flex-1 grid-cols-1 lg:grid-cols-[348px_minmax(0,1fr)] xl:grid-cols-[380px_minmax(0,1fr)]"
+      class="grid min-h-0 flex-1 grid-cols-1 lg:grid-cols-[348px_minmax(0,1fr)] lg:grid-rows-[minmax(0,1fr)] xl:grid-cols-[380px_minmax(0,1fr)]"
     >
       <aside
         ref="desktopAsideRef"
-        class="hidden border-b border-zinc-900 bg-white lg:block lg:min-h-0 lg:overflow-y-auto lg:overscroll-contain lg:border-r lg:border-b-0"
+        class="hidden border-b border-zinc-900 bg-white lg:block lg:min-h-0 lg:overflow-x-hidden lg:overflow-y-auto lg:overscroll-contain lg:border-r lg:border-b-0 lg:[scrollbar-gutter:stable]"
       >
         <TokenControlPanel
           :highlighted-keys="highlightedColorKeys"
@@ -406,9 +406,9 @@ defineExpose({ showToast });
         :class="
           isDrawerOpen
             ? isDrawerExpanded
-              ? 'pb-[88vh] lg:pb-0'
-              : 'pb-[58vh] lg:pb-0'
-            : 'pb-20 lg:pb-0'
+              ? 'pb-[calc(88dvh+env(safe-area-inset-bottom,0px))] lg:pb-0'
+              : 'pb-[calc(58dvh+env(safe-area-inset-bottom,0px))] lg:pb-0'
+            : 'pb-[calc(5rem+env(safe-area-inset-bottom,0px))] lg:pb-0'
         "
       >
         <PreviewStage />
