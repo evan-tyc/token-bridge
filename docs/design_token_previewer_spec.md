@@ -60,8 +60,8 @@
 
 1. **`:root` CSS 變數區塊**（完整輸出上述 9 個標準變數，下載檔名 `tokens.css`）。
 2. **Tailwind CSS v4 `@theme` 設定區塊**（完整輸出上述 9 個標準變數，下載檔名 `theme.css`）。
-3. **Figma（W3C DTCG JSON）**（下載檔名 `tokens.json`）：採 `color.*`（7 色：`primary`、`secondary`、`background`、`surface`、`text-primary`、`text-muted`、`on-primary`）、`radius.base`、`text.base` 巢狀結構與 9 個標準 CSS 變數 1:1 對應；每個葉節點顯式帶 `$type`、字串型 `$value`（如 `"#1D4ED8"`、`"6px"`）與 `$description`，兼顧 Figma Variables、Tokens Studio 與 Style Dictionary 匯入相容性。
-4. **Google Stitch（`DESIGN.md`）**（下載檔名 `DESIGN.md`）：上方 YAML front matter 定義 9 個 Token 數值與 `wcagAA` 通過摘要，下方 Markdown 依序輸出 9 變數角色對照表、動態 5 組 WCAG 2.1 AA 對比度實測結果（含未通過或雙底色衝突警示）與 Do's / Don'ts 工程約束，可直接匯入 Google Stitch 或交給 AI 寫碼工具使用。
+3. **Figma（W3C DTCG JSON）**（下載檔名 `tokens.json`）：對齊 **W3C DTCG 2025.10（Figma 原生 Variables Import）** 規格，採 `color.*`（7 色：`primary`、`secondary`、`background`、`surface`、`text-primary`、`text-muted`、`on-primary`）、`radius.base`、`text.base` 巢狀結構與 9 個標準 CSS 變數 1:1 對應；7 色採物件型 `$value`（`{ colorSpace: "srgb", components, alpha, hex }`），`radius.base` 與 `text.base` 採 `$type: "number"` 純數值並附帶 `$extensions["com.figma.scopes"]`（`["CORNER_RADIUS"]`／`["FONT_SIZE"]`）與 `$description`，直接相容 Figma 原生 Variables Import。
+4. **Google Stitch（`DESIGN.md`）**（下載檔名 `DESIGN.md`）：對齊 **Google Labs 官方 `google-labs-code/design.md` 規格**，採單一真相來源與就近約束設計——上方 YAML front matter 僅使用官方白名單鍵（`version`、`name`、`description` 含 WCAG 2.1 AA 通過摘要、`omitted` 明確宣告略過 `spacing`/`motion`/`components`）；下方依無編號標準章節（`Overview`、`Colors`、`Typography`、`Shapes`、`Accessibility (WCAG 2.1 AA)`）輸出對應 `--color-*`/`--text-base`/`--radius-base` 的色彩禁忌、行高與縮放約束、雙層 `yaml` 區塊（`colors`、`typography`、`rounded`），以及動態 5 組 WCAG 2.1 AA 對比度實測與警示，經官方 `@google/design.md lint` 驗證 0 error / 0 warning，可直接匯入 Google Stitch 或交給 AI 寫碼工具使用。
 
 ### 2.4 內建 4 組起手色票（純前端，全項通過 WCAG AA）
 

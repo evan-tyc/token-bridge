@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { createDefaultTokens, TOKEN_PRESETS } from '@/constants/tokens';
+import { parseHexToRgb } from '@/utils/color';
 import {
   EXPORT_FORMATS,
   formatDtcgJsonExport,
@@ -89,7 +90,7 @@ describe('tokenExport utils', () => {
     expect(formatTokenExport(config, 'tailwind')).toBe(output);
   });
 
-  it('formats W3C DTCG JSON with 9 1:1 token nodes, $type, string $value, and $description', () => {
+  it('formats Figma W3C DTCG 2025.10 JSON with sRGB color objects, scoped numbers, and $description', () => {
     const midnight = TOKEN_PRESETS.find((preset) => preset.id === 'midnight')!;
     const config = {
       colors: { ...midnight.colors },
@@ -100,24 +101,39 @@ describe('tokenExport utils', () => {
 
     const rawJson = formatDtcgJsonExport(config);
     expect(formatTokenExport(config, 'dtcg')).toBe(rawJson);
+    expect(rawJson).not.toContain('com.figma.variableId');
 
-    interface DtcgNode {
+    interface DtcgColorValueNode {
+      colorSpace: string;
+      components: number[];
+      alpha: number;
+      hex: string;
+    }
+    interface DtcgColorNode {
       $type: string;
-      $value: string;
+      $value: DtcgColorValueNode;
       $description: string;
+    }
+    interface DtcgNumberNode {
+      $type: string;
+      $value: number;
+      $description: string;
+      $extensions: {
+        'com.figma.scopes': string[];
+      };
     }
     const parsed = JSON.parse(rawJson) as {
       color: {
-        primary: DtcgNode;
-        secondary: DtcgNode;
-        background: DtcgNode;
-        surface: DtcgNode;
-        'text-primary': DtcgNode;
-        'text-muted': DtcgNode;
-        'on-primary': DtcgNode;
+        primary: DtcgColorNode;
+        secondary: DtcgColorNode;
+        background: DtcgColorNode;
+        surface: DtcgColorNode;
+        'text-primary': DtcgColorNode;
+        'text-muted': DtcgColorNode;
+        'on-primary': DtcgColorNode;
       };
-      radius: { base: DtcgNode };
-      text: { base: DtcgNode };
+      radius: { base: DtcgNumberNode };
+      text: { base: DtcgNumberNode };
     };
 
     expect(Object.keys(parsed.color)).toEqual([
@@ -130,44 +146,150 @@ describe('tokenExport utils', () => {
       'on-primary',
     ]);
     expect(parsed.color.primary.$type).toBe('color');
-    expect(parsed.color.primary.$value).toBe('#38BDF8');
-    expect(parsed.color['on-primary'].$value).toBe('#0F172A');
-    expect(parsed.radius.base).toMatchObject({ $type: 'dimension', $value: '10px' });
-    expect(parsed.text.base).toMatchObject({ $type: 'dimension', $value: '17px' });
+    expect(parsed.color.primary.$value.hex).toBe('#38BDF8');
+    expect(parsed.color['on-primary'].$value.hex).toBe('#0F172A');
 
-    const allLeaves = [...Object.values(parsed.color), parsed.radius.base, parsed.text.base];
-    expect(allLeaves).toHaveLength(9);
-    for (const leaf of allLeaves) {
-      expect(typeof leaf.$type).toBe('string');
-      expect(typeof leaf.$value).toBe('string');
-      expect(leaf.$description.trim().length).toBeGreaterThan(0);
+    for (const colorToken of Object.values(parsed.color)) {
+      expect(colorToken.$type).toBe('color');
+      expect(colorToken.$value.colorSpace).toBe('srgb');
+      expect(colorToken.$value.alpha).toBe(1);
+      expect(colorToken.$value.components).toHaveLength(3);
+      for (const component of colorToken.$value.components) {
+        expect(component).toBeGreaterThanOrEqual(0);
+        expect(component).toBeLessThanOrEqual(1);
+      }
+      const expectedRgb = parseHexToRgb(colorToken.$value.hex)!;
+      expect(colorToken.$value.components.map((c) => Math.round(c * 255))).toEqual([
+        expectedRgb.r,
+        expectedRgb.g,
+        expectedRgb.b,
+      ]);
+      expect(colorToken.$description.trim().length).toBeGreaterThan(0);
     }
+
+    expect(parsed.radius.base).toMatchObject({
+      $type: 'number',
+      $value: 10,
+      $extensions: { 'com.figma.scopes': ['CORNER_RADIUS'] },
+    });
+    expect(parsed.text.base).toMatchObject({
+      $type: 'number',
+      $value: 17,
+      $extensions: { 'com.figma.scopes': ['FONT_SIZE'] },
+    });
+    expect(parsed.radius.base.$description.trim().length).toBeGreaterThan(0);
+    expect(parsed.text.base.$description.trim().length).toBeGreaterThan(0);
+
+    const defaultParsed = JSON.parse(formatDtcgJsonExport(createDefaultTokens())) as {
+      color: { surface: DtcgColorNode };
+    };
+    expect(defaultParsed.color.surface.$value).toEqual({
+      colorSpace: 'srgb',
+      components: [1, 1, 1],
+      alpha: 1,
+      hex: '#FFFFFF',
+    });
   });
 
-  it('formats Stitch DESIGN.md with YAML front matter, 9 tokens, dynamic 5-pair WCAG audit, and Do/Dont rules', () => {
+  it('formats Stitch DESIGN.md with official google-labs-code/design.md front matter allowlist, YAML blocks, and 5-pair WCAG audit', () => {
     const config = createDefaultTokens();
     const markdown = formatStitchDesignMdExport(config);
     expect(formatTokenExport(config, 'stitch')).toBe(markdown);
 
-    expect(markdown.startsWith('---\n')).toBe(true);
-    expect(markdown).toContain(
-      '  passed: 5\n  total: 5\n  allPass: true\n  dualBackgroundConflict: false',
-    );
-    expect(markdown).toContain('  color-primary: "#1D4ED8"');
-    expect(markdown).toContain('  color-on-primary: "#FFFFFF"');
-    expect(markdown).toContain('  radius-base: "6px"');
-    expect(markdown).toContain('  text-base: "16px"');
-    expect(markdown).toContain('## 1. Design Tokens');
-    expect(markdown).toContain('`--color-primary`');
-    expect(markdown).toContain('`--text-base`');
-    expect(markdown).toContain('## 2. WCAG 2.1 AA Accessibility Audit');
+    const frontMatterMatch = markdown.match(/^---\n([\s\S]*?)\n---/);
+    expect(frontMatterMatch).not.toBeNull();
+    const frontMatterBody = frontMatterMatch![1]!;
+    const allowedTopLevelKeys = new Set([
+      'version',
+      'name',
+      'description',
+      'omitted',
+      'colors',
+      'typography',
+      'rounded',
+      'spacing',
+      'motion',
+      'components',
+    ]);
+    const topLevelKeys = frontMatterBody
+      .split('\n')
+      .map((line) => /^([a-zA-Z0-9_-]+):/.exec(line)?.[1])
+      .filter((key): key is string => key !== undefined);
+    expect(topLevelKeys).toEqual(['version', 'name', 'description', 'omitted']);
+    for (const key of topLevelKeys) {
+      expect(allowedTopLevelKeys.has(key)).toBe(true);
+    }
+
+    expect(frontMatterBody).toContain('version: "alpha"');
+    expect(frontMatterBody).toContain('name: "TokenBridge Design System"');
+    expect(frontMatterBody).toContain('5/5 AA passed');
+    expect(frontMatterBody).toContain('- section: spacing');
+    expect(frontMatterBody).toContain('- section: motion');
+    expect(frontMatterBody).toContain('- section: components');
+    expect(frontMatterBody).not.toContain('generator:');
+    expect(frontMatterBody).not.toContain('standard:');
+    expect(frontMatterBody).not.toContain('wcagAA:');
+    expect(frontMatterBody).not.toContain('tokens:');
+    expect(markdown).toContain('# TokenBridge Design System');
+
+    const sectionHeadings = [
+      '## Overview',
+      '## Colors',
+      '## Typography',
+      '## Shapes',
+      '## Accessibility (WCAG 2.1 AA)',
+    ];
+    let lastIndex = -1;
+    for (const heading of sectionHeadings) {
+      const idx = markdown.indexOf(heading);
+      expect(idx).toBeGreaterThan(lastIndex);
+      lastIndex = idx;
+    }
+
     expect(markdown).toContain('5/5 通過 WCAG 2.1 AA');
+    expect(markdown).toContain('`--color-primary`');
+    expect(markdown).toContain('`--color-secondary`');
+    expect(markdown).toContain('`--text-base`');
+    expect(markdown).toContain('`--radius-base`');
+
+    expect(markdown).toContain(
+      [
+        'colors:',
+        '  primary: "#1D4ED8"',
+        '  on-primary: "#FFFFFF"',
+        '  secondary: "#0369A1"',
+        '  background: "#F8FAFC"',
+        '  on-background: "#0F172A"',
+        '  surface: "#FFFFFF"',
+        '  on-surface: "#0F172A"',
+        '  on-surface-variant: "#475569"',
+      ].join('\n'),
+    );
+    expect(markdown).toContain(
+      '  headline-lg:\n    fontFamily: "Noto Sans TC"\n    fontSize: 24px',
+    );
+    expect(markdown).toContain(
+      '  body-lg:\n    fontFamily: "Noto Sans TC"\n    fontSize: 16px\n    fontWeight: 400\n    lineHeight: 24px',
+    );
+    expect(markdown).toContain(
+      ['rounded:', '  sm: 3px', '  DEFAULT: 6px', '  md: 6px', '  lg: 10px', '  full: 9999px'].join(
+        '\n',
+      ),
+    );
+
+    const sharpConfig = createDefaultTokens();
+    sharpConfig.radiusPx = 0;
+    expect(formatStitchDesignMdExport(sharpConfig)).toContain(
+      ['rounded:', '  sm: 0px', '  DEFAULT: 0px', '  md: 0px', '  lg: 0px', '  full: 9999px'].join(
+        '\n',
+      ),
+    );
+
     const primaryOnBgRatio = formatContrastRatio(
       getContrastRatio(config.colors.textPrimary, config.colors.background),
     );
     expect(markdown).toContain(primaryOnBgRatio);
     expect(markdown).toContain('PASS (AAA)');
-    expect(markdown).toContain("## 3. Do's & Don'ts");
   });
 
   it('includes failing WCAG warning and dual-background conflict notice in Stitch DESIGN.md when applicable', () => {
@@ -175,7 +297,7 @@ describe('tokenExport utils', () => {
     failingConfig.colors.textMuted = '#CBD5E1';
     const failingMd = formatStitchDesignMdExport(failingConfig);
 
-    expect(failingMd).toContain('  allPass: false');
+    expect(failingMd).toContain('contrast fixes recommended');
     expect(failingMd).toContain('FAIL (< 4.5:1)');
     expect(failingMd).toContain('[WARNING]');
 
@@ -184,7 +306,7 @@ describe('tokenExport utils', () => {
     conflictConfig.colors.surface = '#FFFFFF';
     const conflictMd = formatStitchDesignMdExport(conflictConfig);
 
-    expect(conflictMd).toContain('  dualBackgroundConflict: true');
+    expect(conflictMd).toContain('dual-background polarity conflict detected');
     expect(conflictMd).toContain('雙底色明暗基調衝突');
   });
 

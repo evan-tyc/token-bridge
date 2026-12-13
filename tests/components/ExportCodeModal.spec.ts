@@ -64,7 +64,7 @@ describe('ExportCodeModal', () => {
     expect(wrapper.get('[data-testid="export-filename"]').text()).toBe('tokens.json');
 
     await tabs[3]!.trigger('click');
-    expect(wrapper.get('pre code').text()).toContain('# Design System Specification (DESIGN.md)');
+    expect(wrapper.get('pre code').text()).toContain('# TokenBridge Design System');
     expect(wrapper.get('[data-testid="export-filename"]').text()).toBe('DESIGN.md');
   });
 
@@ -295,7 +295,7 @@ describe('ExportCodeModal', () => {
     await tailwindTab.trigger('keydown', { key: 'End' });
     expect(document.activeElement).toBe(stitchTab.element);
     expect(stitchTab.attributes('aria-selected')).toBe('true');
-    expect(wrapper.get('pre code').text()).toContain('Design System Specification');
+    expect(wrapper.get('pre code').text()).toContain('## Colors');
 
     // ArrowRight wraps from last tab back to first tab
     await stitchTab.trigger('keydown', { key: 'ArrowRight' });
