@@ -294,6 +294,7 @@ describe('App', () => {
     expect(wrapper.find('[role="status"]').exists()).toBe(false);
     expect(tokenStore.canUndo).toBe(true);
     expect(wrapper.get('[data-testid="header-undo-btn"]').attributes('disabled')).toBeUndefined();
+    wrapper.unmount();
   });
 
   it('supports Ctrl+Z / Ctrl+Shift+Z / Ctrl+Y on slider focus while respecting text input focus', async () => {
@@ -634,6 +635,7 @@ describe('App', () => {
     await wrapper.get('[data-testid="export-download-btn"]').trigger('click');
     expect(wrapper.get('[role="status"]').text()).toContain('已下載 DESIGN.md');
     expect(tokenStore.canUndo).toBe(true);
+    wrapper.unmount();
   });
 
   it('does not auto-open HelpModal on initial mount, opens via header button and ? key, and respects input & modal guards', async () => {

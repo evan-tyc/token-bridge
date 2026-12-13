@@ -59,6 +59,40 @@ describe('HelpModal', () => {
     wrapper.unmount();
   });
 
+  it('hides keyboard shortcuts section and keyboard hints below md while keeping h-9 footer button and Escape listener', () => {
+    const wrapper = mount(HelpModal, {
+      props: {
+        open: true,
+      },
+    });
+
+    const title = wrapper.get('#help-modal-title');
+    expect(title.get('span').classes()).toContain('hidden');
+    expect(title.get('span').classes()).toContain('md:inline');
+    expect(title.get('span').text()).toBe('與快捷鍵');
+
+    const desc = wrapper.get('#help-modal-description');
+    expect(desc.get('span.hidden.md\\:inline').text()).toContain('鍵盤操作速查');
+    expect(desc.get('span.md\\:hidden').text()).toBe('TokenBridge 快速上手步驟與 WCAG 檢核機制。');
+
+    const shortcutsSection = wrapper.get('[data-testid="help-shortcuts-section"]');
+    expect(shortcutsSection.classes()).toContain('hidden');
+    expect(shortcutsSection.classes()).toContain('md:block');
+
+    const footerHint = wrapper.get('[data-testid="help-modal-footer-hint"]');
+    expect(footerHint.get('span').classes()).toContain('hidden');
+    expect(footerHint.get('span').classes()).toContain('md:inline');
+    expect(footerHint.get('span').text()).toBe('按 Esc 或');
+
+    const closeBtn = wrapper.get('[data-testid="help-modal-close-btn"]');
+    expect(closeBtn.classes()).toContain('h-9');
+    expect(closeBtn.classes()).toContain('border-zinc-900');
+
+    window.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape' }));
+    expect(wrapper.emitted('close')).toEqual([[]]);
+    wrapper.unmount();
+  });
+
   it('locks background scroll when open and restores on close or unmount', async () => {
     document.body.style.overflow = 'auto';
     const wrapper = mount(HelpModal, {

@@ -33,9 +33,12 @@ describe('ExportCodeModal', () => {
       Reflect.deleteProperty(URL, 'revokeObjectURL');
     }
     window.history.replaceState(null, '', '/');
+    document.documentElement.style.overflow = '';
+    document.body.style.overflow = '';
+    document.body.style.paddingRight = '';
   });
 
-  it('renders all 4 export formats, updates filenames, and switches code output', async () => {
+  it('renders all 4 export formats with full and short labels, updates filenames, and switches code output', async () => {
     const wrapper = mount(ExportCodeModal, {
       props: {
         open: true,
@@ -45,11 +48,17 @@ describe('ExportCodeModal', () => {
 
     const tabs = wrapper.findAll('[role="tab"]');
     expect(tabs).toHaveLength(4);
-    expect(tabs.map((t) => t.text())).toEqual([
+    expect(tabs.map((t) => t.get('span.hidden').text())).toEqual([
       ':root CSS 變數',
       'Tailwind v4 @theme',
       'Figma (W3C JSON)',
       'Stitch (DESIGN.md)',
+    ]);
+    expect(tabs.map((t) => t.get('span.md\\:hidden').text())).toEqual([
+      ':root',
+      '@theme',
+      'Figma JSON',
+      'DESIGN.md',
     ]);
 
     expect(wrapper.get('pre code').text()).toContain(':root {');
@@ -66,6 +75,57 @@ describe('ExportCodeModal', () => {
     await tabs[3]!.trigger('click');
     expect(wrapper.get('pre code').text()).toContain('# TokenBridge Design System');
     expect(wrapper.get('[data-testid="export-filename"]').text()).toBe('DESIGN.md');
+    wrapper.unmount();
+  });
+
+  it('uses single vertical scroll container, uniform h-9 controls, and locks background scroll while open', async () => {
+    document.body.style.overflow = 'auto';
+    const wrapper = mount(ExportCodeModal, {
+      props: {
+        open: false,
+        tokens: createDefaultTokens(),
+      },
+    });
+
+    expect(document.documentElement.style.overflow).toBe('');
+    expect(document.body.style.overflow).toBe('auto');
+
+    await wrapper.setProps({ open: true });
+    await wrapper.vm.$nextTick();
+
+    expect(document.documentElement.style.overflow).toBe('hidden');
+    expect(document.body.style.overflow).toBe('hidden');
+
+    const body = wrapper.get('[data-testid="export-modal-body"]');
+    expect(body.classes()).toContain('overflow-y-auto');
+    const pre = wrapper.get('pre');
+    expect(pre.classes()).toContain('overflow-x-auto');
+    expect(pre.classes()).not.toContain('max-h-72');
+    expect(pre.classes()).not.toContain('overflow-auto');
+
+    expect(wrapper.get('button[aria-label="關閉匯出視窗"]').classes()).toContain('h-9');
+    expect(wrapper.get('[data-testid="share-url-input"]').classes()).toContain('h-9');
+    expect(wrapper.get('[data-testid="copy-share-url-btn"]').classes()).toContain('h-9');
+    expect(wrapper.get('[data-testid="export-download-btn"]').classes()).toContain('h-9');
+    const copyBtn = wrapper.get('[data-testid="export-copy-btn"]');
+    expect(copyBtn.classes()).toContain('h-9');
+    expect(copyBtn.classes()).toContain('border-zinc-900');
+
+    // Scroll body down, close, reopen -> scrollTop resets to 0
+    (body.element as HTMLDivElement).scrollTop = 160;
+    await wrapper.setProps({ open: false });
+    expect(document.documentElement.style.overflow).toBe('');
+    expect(document.body.style.overflow).toBe('auto');
+
+    await wrapper.setProps({ open: true });
+    await wrapper.vm.$nextTick();
+    expect(
+      (wrapper.get('[data-testid="export-modal-body"]').element as HTMLDivElement).scrollTop,
+    ).toBe(0);
+
+    wrapper.unmount();
+    expect(document.documentElement.style.overflow).toBe('');
+    expect(document.body.style.overflow).toBe('auto');
   });
 
   it('copies export content via clipboard API and emits copied event', async () => {
@@ -89,6 +149,7 @@ describe('ExportCodeModal', () => {
     expect(writeText).toHaveBeenCalledTimes(1);
     expect(writeText.mock.calls[0]?.[0]).toContain(':root {');
     expect(wrapper.emitted('copied')).toEqual([['root']]);
+    wrapper.unmount();
   });
 
   it('renders share URL preserving room param, selects on focus/click, copies and handles failures', async () => {
@@ -185,6 +246,7 @@ describe('ExportCodeModal', () => {
     const alertEl = wrapper.get('[data-testid="export-download-error"]');
     expect(alertEl.attributes('role')).toBe('alert');
     expect(alertEl.text()).toContain('無法觸發下載');
+    wrapper.unmount();
   });
 
   it('emits close when Escape key is pressed while open', async () => {
@@ -342,6 +404,7 @@ describe('ExportCodeModal', () => {
     expect(writeText).toHaveBeenCalledTimes(1);
     expect(execCommandMock).toHaveBeenCalledWith('copy');
     expect(wrapper.emitted('copied')).toEqual([['root']]);
+    wrapper.unmount();
   });
 
   it('links tabpanel via aria-controls/aria-labelledby, keeps active tab outline visible, and resets copied state on tab switch', async () => {
@@ -374,6 +437,7 @@ describe('ExportCodeModal', () => {
     expect(tabs[1]!.classes()).toContain('focus-visible:outline-white');
     expect(wrapper.get('[role="tabpanel"]').attributes('id')).toBe('export-panel-tailwind');
     expect(copyBtn.text()).toContain('複製內容');
+    wrapper.unmount();
   });
 
   it('shows accessible error alert when clipboard and fallback copy both fail', async () => {
@@ -399,5 +463,6 @@ describe('ExportCodeModal', () => {
     expect(alertEl.attributes('role')).toBe('alert');
     expect(alertEl.text()).toContain('手動選取');
     expect(wrapper.emitted('copied')).toBeUndefined();
+    wrapper.unmount();
   });
 });

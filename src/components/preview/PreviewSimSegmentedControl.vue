@@ -65,7 +65,7 @@ function handleKeydown(event: KeyboardEvent, currentIndex: number): void {
   <div
     role="radiogroup"
     :aria-labelledby="props.labelledby"
-    class="inline-grid auto-cols-[1fr] grid-flow-col border border-zinc-900 bg-white"
+    class="inline-grid h-9 auto-cols-[1fr] grid-flow-col items-stretch border border-zinc-900 bg-white"
   >
     <button
       v-for="(option, index) in props.options"
@@ -77,7 +77,7 @@ function handleKeydown(event: KeyboardEvent, currentIndex: number): void {
       :aria-checked="option.value === props.modelValue"
       :tabindex="option.value === props.modelValue ? 0 : -1"
       :title="option.title"
-      class="min-h-8 cursor-pointer px-2.5 py-1 text-xs font-medium transition-colors focus-visible:outline-2 focus-visible:outline-offset-[-2px] focus-visible:outline-zinc-900"
+      class="inline-flex h-full cursor-pointer items-center justify-center px-2.5 text-xs font-medium transition-colors focus-visible:outline-2 focus-visible:outline-offset-[-2px] focus-visible:outline-zinc-900"
       :class="[
         props.mono ? 'font-mono tabular-nums' : '',
         index > 0 ? 'border-l border-zinc-900' : '',

@@ -99,7 +99,7 @@ function handleViewportKeydown(event: KeyboardEvent, currentIndex: number): void
     </svg>
 
     <div
-      class="flex shrink-0 flex-wrap items-center justify-between gap-2 border-b border-zinc-900 bg-white px-4 py-2 lg:px-6"
+      class="flex shrink-0 flex-wrap items-center justify-between gap-2 border-b border-zinc-900 bg-white px-4 py-2 sm:px-5"
     >
       <div class="flex items-center gap-2">
         <span class="hidden font-mono text-xs font-medium text-zinc-700 lg:inline">
@@ -115,7 +115,7 @@ function handleViewportKeydown(event: KeyboardEvent, currentIndex: number): void
           data-testid="a11y-sim-toggle"
           :aria-expanded="isSimPanelOpen"
           aria-controls="preview-a11y-sim-panel"
-          class="inline-flex min-h-8 cursor-pointer items-center gap-1.5 border border-zinc-900 px-2.5 py-1 font-mono text-xs font-medium transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-zinc-900"
+          class="inline-flex h-9 cursor-pointer items-center gap-1.5 border border-zinc-900 px-2.5 font-mono text-xs font-medium transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-zinc-900"
           :class="
             isSimPanelOpen ? 'bg-zinc-900 text-white' : 'bg-white text-zinc-900 hover:bg-zinc-100'
           "
@@ -142,7 +142,7 @@ function handleViewportKeydown(event: KeyboardEvent, currentIndex: number): void
         <div
           role="radiogroup"
           aria-label="預覽視角切換"
-          class="hidden min-w-[168px] grid-cols-2 border border-zinc-900 bg-white lg:grid"
+          class="hidden h-9 min-w-[168px] grid-cols-2 border border-zinc-900 bg-white lg:grid"
         >
           <button
             v-for="(option, index) in VIEWPORT_OPTIONS"
@@ -153,7 +153,7 @@ function handleViewportKeydown(event: KeyboardEvent, currentIndex: number): void
             :data-testid="`viewport-option-${option.id}`"
             :aria-checked="viewport === option.id"
             :tabindex="viewport === option.id ? 0 : -1"
-            class="inline-flex w-full cursor-pointer items-center justify-center gap-1.5 px-3 py-1.5 font-mono text-xs font-medium transition-colors focus-visible:outline-2 focus-visible:outline-offset-[-2px] focus-visible:outline-zinc-900"
+            class="inline-flex h-full w-full cursor-pointer items-center justify-center gap-1.5 px-3 font-mono text-xs font-medium transition-colors focus-visible:outline-2 focus-visible:outline-offset-[-2px] focus-visible:outline-zinc-900"
             :class="[
               index > 0 ? 'border-l border-zinc-900' : '',
               viewport === option.id
@@ -180,7 +180,7 @@ function handleViewportKeydown(event: KeyboardEvent, currentIndex: number): void
       data-testid="a11y-sim-panel"
       role="group"
       aria-label="無障礙檢視模擬（僅影響預覽，不改變 Token）"
-      class="flex shrink-0 flex-wrap items-center gap-x-4 gap-y-2 border-b border-zinc-900 bg-zinc-50 px-4 py-2 lg:px-6"
+      class="flex shrink-0 flex-wrap items-center gap-x-4 gap-y-2 border-b border-zinc-900 bg-zinc-50 px-4 py-2 sm:px-5"
       @keydown.esc="handleSimPanelEscape"
     >
       <div class="flex items-center gap-2">
@@ -213,7 +213,7 @@ function handleViewportKeydown(event: KeyboardEvent, currentIndex: number): void
         data-testid="a11y-spacing-toggle"
         :aria-pressed="simulation.textSpacingStress"
         title="WCAG 1.4.12 文字間距壓力測試：行高 1.5、段距 2em、字距 0.12em、詞距 0.16em"
-        class="min-h-8 cursor-pointer border border-zinc-900 px-2.5 py-1 text-xs font-medium transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-zinc-900"
+        class="inline-flex h-9 cursor-pointer items-center justify-center border border-zinc-900 px-2.5 text-xs font-medium transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-zinc-900"
         :class="
           simulation.textSpacingStress
             ? 'bg-zinc-900 text-white'
@@ -228,7 +228,7 @@ function handleViewportKeydown(event: KeyboardEvent, currentIndex: number): void
         type="button"
         data-testid="a11y-sim-reset"
         :disabled="activeSimCount === 0"
-        class="ml-auto min-h-8 border px-2.5 py-1 text-xs font-medium transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-zinc-900"
+        class="ml-auto inline-flex h-9 items-center justify-center border px-2.5 text-xs font-medium transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-zinc-900"
         :class="
           activeSimCount > 0
             ? 'cursor-pointer border-zinc-900 bg-white text-zinc-900 hover:bg-zinc-100'

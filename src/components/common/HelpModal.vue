@@ -257,10 +257,13 @@ onBeforeUnmount(() => {
       >
         <div class="min-w-0">
           <h2 id="help-modal-title" class="text-sm font-semibold text-zinc-900">
-            使用說明與快捷鍵
+            使用說明<span class="hidden md:inline">與快捷鍵</span>
           </h2>
           <p id="help-modal-description" class="mt-0.5 text-xs text-zinc-600">
-            TokenBridge 快速上手步驟、WCAG 檢核機制與鍵盤操作速查。
+            <span class="hidden md:inline"
+              >TokenBridge 快速上手步驟、WCAG 檢核機制與鍵盤操作速查。</span
+            >
+            <span class="md:hidden">TokenBridge 快速上手步驟與 WCAG 檢核機制。</span>
           </p>
         </div>
 
@@ -368,8 +371,9 @@ onBeforeUnmount(() => {
         </section>
 
         <section
+          data-testid="help-shortcuts-section"
           aria-labelledby="help-shortcuts-heading"
-          class="space-y-3 border-t border-zinc-200 pt-4"
+          class="hidden space-y-3 border-t border-zinc-200 pt-4 md:block"
         >
           <div class="flex items-center justify-between gap-2">
             <div class="flex items-center gap-2">
@@ -410,11 +414,13 @@ onBeforeUnmount(() => {
       <div
         class="flex shrink-0 flex-wrap items-center justify-between gap-2.5 border-t border-zinc-900 px-4 py-3 sm:px-5"
       >
-        <p class="text-xs text-zinc-600">按 Esc 或點擊遮罩即可關閉</p>
+        <p data-testid="help-modal-footer-hint" class="text-xs text-zinc-600">
+          <span class="hidden md:inline">按 Esc 或</span>點擊遮罩即可關閉
+        </p>
         <button
           type="button"
           data-testid="help-modal-close-btn"
-          class="cursor-pointer bg-zinc-900 px-4 py-2 text-xs font-medium text-white transition-colors hover:bg-zinc-800 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-zinc-900"
+          class="inline-flex h-9 cursor-pointer items-center justify-center border border-zinc-900 bg-zinc-900 px-4 text-xs font-medium text-white transition-colors hover:bg-zinc-800 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-zinc-900"
           @click="emit('close')"
         >
           關閉

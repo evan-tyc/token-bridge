@@ -4,6 +4,7 @@ import { computed, nextTick, onBeforeUnmount, ref, watch } from 'vue';
 import type { DesignTokenConfig, ExportFormat } from '@/types/tokens';
 import { copyTextToClipboard } from '@/utils/clipboard';
 import { downloadTextFile } from '@/utils/fileDownload';
+import { acquireBodyScrollLock } from '@/utils/scroll';
 import { buildShareUrl } from '@/utils/shareUrl';
 import { EXPORT_FORMATS, formatTokenExport, getExportFormatMeta } from '@/utils/tokenExport';
 
@@ -36,10 +37,12 @@ const justCopiedShare = ref(false);
 const shareCopyError = ref<string | null>(null);
 const shareBaseHref = ref<string>('');
 const dialogRef = ref<HTMLDivElement | null>(null);
+const bodyRef = ref<HTMLDivElement | null>(null);
 const tabRefs = ref<Array<HTMLButtonElement | null>>([]);
 let previousFocused: HTMLElement | null = null;
 let copiedResetTimer: ReturnType<typeof setTimeout> | null = null;
 let shareCopiedResetTimer: ReturnType<typeof setTimeout> | null = null;
+let releaseScrollLock: (() => void) | null = null;
 let isKeydownBound = false;
 
 const activeFormatMeta = computed(() => getExportFormatMeta(activeFormat.value));
@@ -115,10 +118,17 @@ function unbindKeydown(): void {
   }
 }
 
+function releaseBodyLock(): void {
+  if (releaseScrollLock) {
+    releaseScrollLock();
+    releaseScrollLock = null;
+  }
+}
+
 function focusTabByFormat(format: ExportFormat): void {
   const index = EXPORT_FORMATS.findIndex((item) => item.id === format);
   if (index >= 0) {
-    tabRefs.value[index]?.focus();
+    tabRefs.value[index]?.focus({ preventScroll: true });
   }
 }
 
@@ -131,13 +141,20 @@ watch(
       previousFocused =
         document.activeElement instanceof HTMLElement ? document.activeElement : null;
       bindKeydown();
+      if (!releaseScrollLock) {
+        releaseScrollLock = acquireBodyScrollLock();
+      }
       await nextTick();
       if (!props.open) {
         return;
       }
+      if (bodyRef.value) {
+        bodyRef.value.scrollTop = 0;
+      }
       focusTabByFormat(activeFormat.value);
     } else if (wasOpen) {
       unbindKeydown();
+      releaseBodyLock();
       clearCopiedTimer();
       clearShareCopiedTimer();
       justCopied.value = false;
@@ -145,8 +162,11 @@ watch(
       downloadError.value = null;
       justCopiedShare.value = false;
       shareCopyError.value = null;
-      previousFocused?.focus();
+      const target = previousFocused;
       previousFocused = null;
+      if (target?.isConnected) {
+        target.focus({ preventScroll: true });
+      }
     }
   },
   { immediate: true },
@@ -161,8 +181,10 @@ watch(activeFormat, () => {
 
 onBeforeUnmount(() => {
   unbindKeydown();
+  releaseBodyLock();
   clearCopiedTimer();
   clearShareCopiedTimer();
+  previousFocused = null;
 });
 
 function setTabRef(index: number, el: unknown): void {
@@ -261,7 +283,7 @@ function handleDownload(): void {
 <template>
   <div
     v-if="open"
-    class="fixed inset-0 z-50 flex items-center justify-center bg-zinc-900/50 p-4"
+    class="fixed inset-0 z-50 flex items-center justify-center overscroll-contain bg-zinc-900/50 p-3 sm:p-4"
     @click.self="emit('close')"
   >
     <div
@@ -269,16 +291,17 @@ function handleDownload(): void {
       role="dialog"
       aria-modal="true"
       aria-labelledby="export-modal-title"
-      class="flex max-h-[calc(100dvh-2rem)] w-full max-w-2xl flex-col overscroll-contain border border-zinc-900 bg-white text-zinc-900 shadow-lg"
+      aria-describedby="export-modal-description"
+      class="flex max-h-[calc(100dvh-1.5rem)] w-full max-w-2xl flex-col overflow-hidden overscroll-contain border border-zinc-900 bg-white text-zinc-900 shadow-lg sm:max-h-[calc(100dvh-2rem)]"
     >
       <div
-        class="flex shrink-0 items-center justify-between gap-3 border-b border-zinc-900 px-5 py-3.5"
+        class="flex shrink-0 items-center justify-between gap-3 border-b border-zinc-900 px-4 py-3.5 sm:px-5"
       >
-        <div>
+        <div class="min-w-0">
           <h2 id="export-modal-title" class="text-sm font-semibold text-zinc-900">
             匯出與分享設計變數
           </h2>
-          <p class="mt-0.5 text-xs text-zinc-600">
+          <p id="export-modal-description" class="mt-0.5 text-xs text-zinc-600">
             複製免登入配色分享連結，或匯出 4 種標準格式（含 9 個設計變數）。
           </p>
         </div>
@@ -286,14 +309,18 @@ function handleDownload(): void {
         <button
           type="button"
           aria-label="關閉匯出視窗"
-          class="cursor-pointer border border-transparent p-1.5 text-zinc-600 transition-colors hover:border-zinc-900 hover:text-zinc-900 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-zinc-900"
+          class="inline-flex h-9 w-9 shrink-0 cursor-pointer items-center justify-center border border-transparent text-zinc-600 transition-colors hover:border-zinc-900 hover:text-zinc-900 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-zinc-900"
           @click="emit('close')"
         >
           <X class="h-4 w-4" aria-hidden="true" />
         </button>
       </div>
 
-      <div class="min-h-0 flex-1 space-y-4 overflow-y-auto overscroll-contain p-5">
+      <div
+        ref="bodyRef"
+        data-testid="export-modal-body"
+        class="min-h-0 flex-1 space-y-4 overflow-y-auto overscroll-contain p-4 sm:p-5"
+      >
         <section
           aria-labelledby="share-url-heading"
           class="border border-zinc-900 bg-zinc-50 p-3.5"
@@ -315,14 +342,14 @@ function handleDownload(): void {
               readonly
               aria-label="配色分享連結"
               :value="shareUrl"
-              class="min-w-0 flex-1 border border-zinc-900 bg-white px-2.5 py-1.5 font-mono text-xs text-zinc-900 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-zinc-900"
+              class="h-9 min-w-0 flex-1 border border-zinc-900 bg-white px-2.5 font-mono text-xs text-zinc-900 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-zinc-900"
               @focus="handleShareInputSelect"
               @click="handleShareInputSelect"
             />
             <button
               type="button"
               data-testid="copy-share-url-btn"
-              class="inline-flex shrink-0 cursor-pointer items-center justify-center gap-1.5 border border-zinc-900 bg-zinc-900 px-3 py-1.5 text-xs font-medium text-white transition-colors hover:bg-zinc-800 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-zinc-900"
+              class="inline-flex h-9 shrink-0 cursor-pointer items-center justify-center gap-1.5 border border-zinc-900 bg-zinc-900 px-3 text-xs font-medium text-white transition-colors hover:bg-zinc-800 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-zinc-900"
               @click="handleCopyShareUrl"
             >
               <Check v-if="justCopiedShare" class="h-3.5 w-3.5" aria-hidden="true" />
@@ -354,10 +381,11 @@ function handleDownload(): void {
               :ref="(el) => setTabRef(index, el)"
               type="button"
               role="tab"
+              :title="tab.label"
               :aria-selected="activeFormat === tab.id"
               :aria-controls="`export-panel-${tab.id}`"
               :tabindex="activeFormat === tab.id ? 0 : -1"
-              class="cursor-pointer px-2.5 py-2 text-center font-mono text-xs font-medium transition-colors focus-visible:outline-2 focus-visible:outline-offset-[-2px]"
+              class="inline-flex min-h-9 cursor-pointer items-center justify-center px-2 py-1.5 text-center font-mono text-xs font-medium transition-colors focus-visible:outline-2 focus-visible:outline-offset-[-2px]"
               :class="
                 activeFormat === tab.id
                   ? 'bg-zinc-900 text-white focus-visible:outline-white'
@@ -366,7 +394,8 @@ function handleDownload(): void {
               @click="activeFormat = tab.id"
               @keydown="handleTabKeydown"
             >
-              {{ tab.label }}
+              <span class="hidden md:inline">{{ tab.label }}</span>
+              <span class="md:hidden">{{ tab.shortLabel }}</span>
             </button>
           </div>
 
@@ -403,17 +432,17 @@ function handleDownload(): void {
             role="tabpanel"
             :aria-labelledby="`export-tab-${activeFormat}`"
             tabindex="0"
-            class="max-h-72 overflow-auto border border-zinc-900 bg-zinc-50 p-4 font-mono text-xs leading-relaxed text-zinc-900 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-zinc-900"
+            class="overflow-x-auto border border-zinc-900 bg-zinc-50 p-4 font-mono text-xs leading-relaxed text-zinc-900 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-zinc-900"
           ><code>{{ exportedCode }}</code></pre>
         </div>
       </div>
 
       <div
-        class="flex shrink-0 flex-wrap items-center justify-end gap-2.5 border-t border-zinc-900 px-5 py-3.5"
+        class="flex shrink-0 flex-wrap items-center justify-end gap-2.5 border-t border-zinc-900 px-4 py-3 sm:px-5"
       >
         <button
           type="button"
-          class="cursor-pointer border border-zinc-900 bg-white px-3.5 py-2 text-xs font-medium text-zinc-900 transition-colors hover:bg-zinc-100 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-zinc-900"
+          class="inline-flex h-9 cursor-pointer items-center justify-center border border-zinc-900 bg-white px-3.5 text-xs font-medium text-zinc-900 transition-colors hover:bg-zinc-100 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-zinc-900"
           @click="emit('close')"
         >
           關閉
@@ -422,7 +451,7 @@ function handleDownload(): void {
           type="button"
           data-testid="export-download-btn"
           :title="`下載 ${activeFormatMeta.filename}`"
-          class="inline-flex cursor-pointer items-center gap-2 border border-zinc-900 bg-white px-3.5 py-2 text-xs font-medium text-zinc-900 transition-colors hover:bg-zinc-100 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-zinc-900"
+          class="inline-flex h-9 cursor-pointer items-center justify-center gap-2 border border-zinc-900 bg-white px-3.5 text-xs font-medium text-zinc-900 transition-colors hover:bg-zinc-100 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-zinc-900"
           @click="handleDownload"
         >
           <Download class="h-3.5 w-3.5" aria-hidden="true" />
@@ -431,7 +460,7 @@ function handleDownload(): void {
         <button
           type="button"
           data-testid="export-copy-btn"
-          class="inline-flex cursor-pointer items-center gap-2 bg-zinc-900 px-4 py-2 text-xs font-medium text-white transition-colors hover:bg-zinc-800 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-zinc-900"
+          class="inline-flex h-9 cursor-pointer items-center justify-center gap-2 border border-zinc-900 bg-zinc-900 px-4 text-xs font-medium text-white transition-colors hover:bg-zinc-800 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-zinc-900"
           @click="handleCopy"
         >
           <Check v-if="justCopied" class="h-3.5 w-3.5" aria-hidden="true" />

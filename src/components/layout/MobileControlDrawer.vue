@@ -179,7 +179,7 @@ onBeforeUnmount(() => {
           data-testid="drawer-toggle-expand"
           :aria-expanded="props.expanded"
           :aria-label="props.expanded ? `收合${props.title}抽屜高度` : `展開${props.title}抽屜高度`"
-          class="inline-flex min-h-9 cursor-pointer items-center gap-1 border border-zinc-900 bg-white px-3 py-1.5 font-mono text-xs font-medium text-zinc-900 transition-colors hover:bg-zinc-100 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-zinc-900"
+          class="inline-flex h-9 cursor-pointer items-center gap-1 border border-zinc-900 bg-white px-3 font-mono text-xs font-medium text-zinc-900 transition-colors hover:bg-zinc-100 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-zinc-900"
           @click="emit('toggle-expand')"
         >
           <ChevronDown v-if="props.expanded" class="h-3.5 w-3.5" aria-hidden="true" />
