@@ -10,23 +10,27 @@ const isEmailInvalid = computed(() => !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(emailDr
 
 <template>
   <section
+    data-testid="preview-mini-form"
     aria-labelledby="preview-form-heading"
-    class="border p-4 shadow-xs @lg:p-6"
+    class="border p-[calc(var(--preview-spacing)*4)] @lg:p-[calc(var(--preview-spacing)*6)]"
     style="
       background-color: var(--preview-surface);
       border-color: color-mix(in srgb, var(--preview-text-muted) 22%, transparent);
       border-radius: var(--preview-radius-base);
+      box-shadow: var(--preview-shadow-card);
     "
   >
     <h3
       id="preview-form-heading"
-      class="mb-3 text-[1em] leading-[1.4] font-bold tracking-tight"
+      class="mb-[calc(var(--preview-spacing)*3)] text-[1em] leading-[1.4] font-bold tracking-tight"
       style="color: var(--preview-text-primary)"
     >
       線上審查通知設定
     </h3>
 
-    <div class="space-y-3.5 @lg:space-y-4">
+    <div
+      class="flex flex-col gap-[calc(var(--preview-spacing)*3.5)] @lg:gap-[calc(var(--preview-spacing)*4)]"
+    >
       <div>
         <label
           for="preview-contact-email"
@@ -64,9 +68,11 @@ const isEmailInvalid = computed(() => !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(emailDr
         </p>
       </div>
 
-      <label class="flex cursor-pointer items-start gap-2.5">
+      <label for="preview-privacy-agree" class="flex cursor-pointer items-start gap-2.5">
         <input
+          id="preview-privacy-agree"
           v-model="agreed"
+          name="preview-privacy-agree"
           type="checkbox"
           class="mt-[0.2em] h-[1em] w-[1em] shrink-0 cursor-pointer focus-visible:outline-2 focus-visible:outline-offset-2"
           style="accent-color: var(--preview-primary); outline-color: var(--preview-primary)"

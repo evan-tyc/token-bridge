@@ -48,18 +48,19 @@ const banners = [
   <section
     data-testid="preview-status-banners"
     aria-label="系統狀態提示條示範"
-    class="grid grid-cols-1 gap-2.5"
-    :class="props.singleColumn ? '' : '@2xl:grid-cols-3 @2xl:gap-3'"
+    class="grid grid-cols-1 gap-[calc(var(--preview-spacing)*2.5)]"
+    :class="props.singleColumn ? '' : '@2xl:grid-cols-3 @2xl:gap-[calc(var(--preview-spacing)*3)]'"
   >
     <div
       v-for="banner in banners"
       :key="banner.id"
-      class="relative flex items-start gap-2.5 overflow-hidden border py-2.5 pr-3.5 pl-4 @lg:gap-3 @lg:py-3 @lg:pr-4 @lg:pl-5"
+      class="relative flex items-start gap-[calc(var(--preview-spacing)*2.5)] overflow-hidden border py-[calc(var(--preview-spacing)*2.5)] pr-[calc(var(--preview-spacing)*3.5)] pl-[calc(var(--preview-spacing)*4)] @lg:gap-[calc(var(--preview-spacing)*3)] @lg:py-[calc(var(--preview-spacing)*3)] @lg:pr-[calc(var(--preview-spacing)*4)] @lg:pl-[calc(var(--preview-spacing)*5)]"
       :style="{
         backgroundColor: banner.bgVar,
         borderColor: banner.borderVar,
         color: banner.textVar,
         borderRadius: 'var(--preview-radius-base)',
+        boxShadow: 'var(--preview-shadow-card)',
       }"
     >
       <span

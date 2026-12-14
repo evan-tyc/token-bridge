@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { RotateCcw } from 'lucide-vue-next';
 import { computed } from 'vue';
+import AdvancedTokensPanel from '@/components/controls/AdvancedTokensPanel.vue';
 import ColorHexInput from '@/components/controls/ColorHexInput.vue';
 import FontSizeSegmentedControl from '@/components/controls/FontSizeSegmentedControl.vue';
 import PresetSwatches from '@/components/controls/PresetSwatches.vue';
@@ -206,5 +207,7 @@ function handleApplyDualBgFix(polarity: DualBackgroundPolarity): void {
         />
       </div>
     </section>
+
+    <AdvancedTokensPanel :id-prefix="props.idPrefix" step-number="04" />
   </div>
 </template>

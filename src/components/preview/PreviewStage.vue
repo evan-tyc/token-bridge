@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { ChevronDown, Eye, Monitor, Smartphone } from 'lucide-vue-next';
-import { computed, nextTick, ref } from 'vue';
+import { computed, nextTick, ref, watch } from 'vue';
 import PreviewEventCard from '@/components/preview/PreviewEventCard.vue';
 import PreviewMiniForm from '@/components/preview/PreviewMiniForm.vue';
 import PreviewNavbar from '@/components/preview/PreviewNavbar.vue';
@@ -20,6 +20,7 @@ import {
   resolveVisionFilterCss,
   resolveZoomedFontSizePx,
 } from '@/utils/a11ySimulation';
+import { ensureTokenFontLoaded } from '@/utils/fontLoader';
 
 const VIEWPORT_OPTIONS: ReadonlyArray<{
   id: ViewportPreview;
@@ -42,6 +43,14 @@ const isHighTextZoom = computed(() => simulation.value.textZoom >= 150);
 const visionFilterCss = computed(() => resolveVisionFilterCss(simulation.value.visionFilter));
 const zoomedFontSizePx = computed(() =>
   resolveZoomedFontSizePx(tokenStore.tokens.fontSizeBasePx, simulation.value.textZoom),
+);
+
+watch(
+  () => tokenStore.tokens.fontFamily,
+  (fontId) => {
+    ensureTokenFontLoaded(fontId);
+  },
+  { immediate: true },
 );
 
 function toggleSimPanel(): void {
@@ -317,13 +326,16 @@ function handleViewportKeydown(event: KeyboardEvent, currentIndex: number): void
             :style="{
               backgroundColor: 'var(--preview-background)',
               color: 'var(--preview-text-primary)',
+              fontFamily: 'var(--preview-font-sans)',
               fontSize: `${zoomedFontSizePx}px`,
               filter: visionFilterCss,
             }"
           >
             <PreviewNavbar />
 
-            <div class="space-y-4 p-4 @lg:space-y-5 @lg:p-6">
+            <div
+              class="flex flex-col gap-[calc(var(--preview-spacing)*4)] p-[calc(var(--preview-spacing)*4)] @lg:gap-[calc(var(--preview-spacing)*5)] @lg:p-[calc(var(--preview-spacing)*6)]"
+            >
               <div data-testid="preview-bg-header">
                 <p
                   class="text-[1.125em] leading-[1.35] font-bold tracking-tight"
@@ -342,7 +354,7 @@ function handleViewportKeydown(event: KeyboardEvent, currentIndex: number): void
 
               <div
                 data-testid="preview-cards-grid"
-                class="grid grid-cols-1 gap-4 @lg:gap-5"
+                class="grid grid-cols-1 gap-[calc(var(--preview-spacing)*4)] @lg:gap-[calc(var(--preview-spacing)*5)]"
                 :class="isHighTextZoom ? '' : '@2xl:grid-cols-12 @2xl:items-start'"
               >
                 <div :class="isHighTextZoom ? '' : '@2xl:col-span-7'">

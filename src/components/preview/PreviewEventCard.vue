@@ -4,11 +4,13 @@ const tags = ['創業補助', '開放申請'];
 
 <template>
   <article
-    class="relative overflow-hidden border p-4 pl-5 shadow-xs @lg:p-6 @lg:pl-7"
+    data-testid="preview-event-card"
+    class="relative overflow-hidden border p-[calc(var(--preview-spacing)*4)] pl-[calc(var(--preview-spacing)*5)] @lg:p-[calc(var(--preview-spacing)*6)] @lg:pl-[calc(var(--preview-spacing)*7)]"
     style="
       background-color: var(--preview-surface);
       border-color: color-mix(in srgb, var(--preview-text-muted) 22%, transparent);
       border-radius: var(--preview-radius-base);
+      box-shadow: var(--preview-shadow-card);
     "
   >
     <span
@@ -59,7 +61,7 @@ const tags = ['創業補助', '開放申請'];
     </p>
 
     <div
-      class="mt-4 flex flex-col items-stretch gap-2.5 @lg:mt-5 @lg:flex-row @lg:flex-wrap @lg:items-center @lg:gap-3"
+      class="mt-[calc(var(--preview-spacing)*4)] flex flex-col items-stretch gap-[calc(var(--preview-spacing)*2.5)] @lg:mt-[calc(var(--preview-spacing)*5)] @lg:flex-row @lg:flex-wrap @lg:items-center @lg:gap-[calc(var(--preview-spacing)*3)]"
     >
       <button
         type="button"

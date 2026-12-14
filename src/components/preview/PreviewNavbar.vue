@@ -16,7 +16,7 @@ const searchQuery = ref('');
     "
   >
     <div
-      class="flex flex-col gap-3 px-4 py-3 @lg:flex-row @lg:flex-wrap @lg:items-center @lg:justify-between @lg:gap-4 @lg:px-6 @lg:py-3.5"
+      class="flex flex-col gap-[calc(var(--preview-spacing)*3)] px-[calc(var(--preview-spacing)*4)] py-[calc(var(--preview-spacing)*3)] @lg:flex-row @lg:flex-wrap @lg:items-center @lg:justify-between @lg:gap-[calc(var(--preview-spacing)*4)] @lg:px-[calc(var(--preview-spacing)*6)] @lg:py-[calc(var(--preview-spacing)*3.5)]"
     >
       <div class="flex min-w-0 items-center gap-3">
         <div
@@ -77,7 +77,9 @@ const searchQuery = ref('');
             aria-hidden="true"
           />
           <input
+            id="preview-navbar-search"
             v-model="searchQuery"
+            name="preview-navbar-search"
             type="search"
             aria-label="搜尋補助或活動關鍵字"
             placeholder="搜尋補助或活動關鍵字"
