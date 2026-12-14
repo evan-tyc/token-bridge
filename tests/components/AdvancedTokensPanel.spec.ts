@@ -9,27 +9,21 @@ describe('AdvancedTokensPanel', () => {
     setActivePinia(createPinia());
   });
 
-  it('starts collapsed with summary and expands to allow selecting font, spacing, and shadow with keyboard support', async () => {
+  it('renders style and surface controls expanded by default with click and keyboard support', async () => {
     const store = useTokenStore();
     const wrapper = mount(AdvancedTokensPanel, {
       attachTo: document.body,
     });
 
-    const toggle = wrapper.get('[data-testid="advanced-tokens-toggle"]');
-    expect(toggle.attributes('aria-expanded')).toBe('false');
-    expect(wrapper.find('[data-testid="advanced-tokens-body"]').exists()).toBe(false);
-    expect(wrapper.get('[data-testid="advanced-tokens-summary"]').text()).toContain(
-      '思源黑體 · 標準 · 柔和',
-    );
-
-    await toggle.trigger('click');
-    expect(toggle.attributes('aria-expanded')).toBe('true');
+    expect(wrapper.find('[data-testid="advanced-tokens-toggle"]').exists()).toBe(false);
     expect(wrapper.find('[data-testid="advanced-tokens-body"]').exists()).toBe(true);
+    expect(wrapper.text()).toContain('風格與材質');
+    expect(wrapper.text()).toContain('STYLE');
 
-    const huninnBtn = wrapper.get('[data-testid="advanced-font-option-huninn"]');
-    await huninnBtn.trigger('click');
-    expect(store.tokens.fontFamily).toBe('huninn');
-    expect(huninnBtn.attributes('aria-checked')).toBe('true');
+    const chironBtn = wrapper.get('[data-testid="advanced-font-option-chiron-goround"]');
+    await chironBtn.trigger('click');
+    expect(store.tokens.fontFamily).toBe('chiron-goround');
+    expect(chironBtn.attributes('aria-checked')).toBe('true');
 
     const compactBtn = wrapper.get('[data-testid="advanced-spacing-option-compact"]');
     await compactBtn.trigger('click');
@@ -39,10 +33,25 @@ describe('AdvancedTokensPanel', () => {
     await softShadowBtn.trigger('keydown', { key: 'ArrowRight' });
     expect(store.tokens.shadowElevation).toBe('elevated');
 
-    await toggle.trigger('click');
-    expect(wrapper.get('[data-testid="advanced-tokens-summary"]').text()).toContain(
-      '粉圓體 · 緊湊 · 立體',
-    );
+    wrapper.unmount();
+  });
+
+  it('shows surface separation warning when background and surface lack boundary and resolves via flat switch', async () => {
+    const store = useTokenStore();
+    store.setColor('background', '#FFFFFF');
+    store.setColor('surface', '#FFFFFF');
+
+    const wrapper = mount(AdvancedTokensPanel, {
+      attachTo: document.body,
+    });
+
+    const warning = wrapper.get('[data-testid="surface-separation-warning"]');
+    expect(warning.text()).toContain('邊界區隔較弱');
+
+    await wrapper.get('[data-testid="surface-separation-fix-btn"]').trigger('click');
+    expect(store.tokens.shadowElevation).toBe('flat');
+    expect(wrapper.find('[data-testid="surface-separation-warning"]').exists()).toBe(false);
+
     wrapper.unmount();
   });
 });

@@ -12,18 +12,19 @@ describe('fontLoader', () => {
     expect(document.head.querySelectorAll('link[data-token-font]')).toHaveLength(0);
   });
 
-  it('injects Google Fonts stylesheet link once on demand for Noto Serif TC and Huninn', () => {
+  it('injects Google Fonts stylesheet link once on demand for Noto Serif TC and Chiron GoRound TC', () => {
     expect(ensureTokenFontLoaded('noto-serif-tc')).toBe(true);
     expect(ensureTokenFontLoaded('noto-serif-tc')).toBe(false);
 
-    expect(ensureTokenFontLoaded('huninn')).toBe(true);
-    expect(ensureTokenFontLoaded('huninn')).toBe(false);
+    expect(ensureTokenFontLoaded('chiron-goround')).toBe(true);
+    expect(ensureTokenFontLoaded('chiron-goround')).toBe(false);
 
     const serifLink = document.head.querySelector('link[data-token-font="noto-serif-tc"]');
-    const huninnLink = document.head.querySelector('link[data-token-font="huninn"]');
+    const chironLink = document.head.querySelector('link[data-token-font="chiron-goround"]');
     expect(serifLink?.getAttribute('rel')).toBe('stylesheet');
     expect(serifLink?.getAttribute('href')).toContain('Noto+Serif+TC');
-    expect(huninnLink?.getAttribute('rel')).toBe('stylesheet');
-    expect(huninnLink?.getAttribute('href')).toContain('Huninn');
+    expect(chironLink?.getAttribute('rel')).toBe('stylesheet');
+    expect(chironLink?.getAttribute('href')).toContain('Chiron+GoRound+TC');
+    expect(chironLink?.getAttribute('href')).toContain('wght@400;600;700');
   });
 });

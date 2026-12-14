@@ -47,6 +47,7 @@ const emit = defineEmits<{
         :data-testid="`preset-swatch-${preset.id}`"
         :aria-pressed="props.activePresetId === preset.id"
         :aria-label="`${preset.label} 起手色票`"
+        :title="`${preset.label} · ${preset.tagline}`"
         class="group relative flex h-11 cursor-pointer flex-col overflow-hidden border text-left transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-zinc-900 dark:focus-visible:outline-lava"
         :class="
           props.activePresetId === preset.id

@@ -1,6 +1,7 @@
 import type {
   DesignTokenConfig,
   DualBackgroundConflict,
+  SurfaceSeparationWarning,
   WcagCheckResult,
   WcagPairId,
 } from '@/types/tokens';
@@ -41,6 +42,40 @@ interface WcagPairDefinition {
   pairName: string;
   foregroundHex: string;
   backgroundHex: string;
+}
+
+const DARK_SURFACE_LUMINANCE_THRESHOLD = 0.179;
+
+/** 評估頁面底色與卡片底色在當前表面材質下是否有明確邊界區隔 */
+export function evaluateSurfaceSeparation(
+  config: DesignTokenConfig,
+): SurfaceSeparationWarning | null {
+  if (config.shadowElevation === 'flat') {
+    return null;
+  }
+
+  const ratio = getContrastRatio(config.colors.background, config.colors.surface);
+  const isDarkSurface =
+    getRelativeLuminance(config.colors.surface) < DARK_SURFACE_LUMINANCE_THRESHOLD;
+
+  if (isDarkSurface && ratio < 1.15) {
+    return {
+      ratio,
+      reason: '深色底色與卡片底色明度接近，陰影難以區隔邊界，建議改用「線框」材質或拉開底色層次。',
+      recommendedElevation: 'flat',
+    };
+  }
+
+  if (!isDarkSurface && ratio < 1.02 && config.shadowElevation === 'soft') {
+    return {
+      ratio,
+      reason:
+        '頁面底色與卡片底色幾乎相同，微浮材質的邊界區隔較弱，建議改用「線框」或「立體」材質。',
+      recommendedElevation: 'flat',
+    };
+  }
+
+  return null;
 }
 
 /** 檢核 5 組核心配對的 WCAG 2.1 對比度與 AA / AAA 通過狀態，未通過時附帶 OKLCH 智慧修正建議 */

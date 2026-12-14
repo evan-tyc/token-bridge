@@ -8,6 +8,7 @@ import {
 } from '@/constants/tokens';
 import {
   evaluateDualBackgroundConflict,
+  evaluateSurfaceSeparation,
   evaluateWcagChecks,
   formatContrastRatio,
   getContrastRatio,
@@ -251,5 +252,41 @@ describe('wcag utilities', () => {
         expect(textChecks.every((item) => item.passAA)).toBe(true);
       }
     }
+  });
+
+  it('evaluates surface separation across presets, same-color light surface, and low-contrast dark surface', () => {
+    for (const preset of TOKEN_PRESETS) {
+      const presetConfig = {
+        colors: { ...preset.colors },
+        primaryTextMode: preset.primaryTextMode,
+        radiusPx: preset.radiusPx,
+        fontSizeBasePx: 16,
+        fontFamily: preset.fontFamily,
+        spacingDensity: preset.spacingDensity,
+        shadowElevation: preset.shadowElevation,
+      };
+      expect(evaluateSurfaceSeparation(presetConfig)).toBeNull();
+    }
+
+    const lightSame = createDefaultTokens();
+    lightSame.colors.background = '#FFFFFF';
+    lightSame.colors.surface = '#FFFFFF';
+    lightSame.shadowElevation = 'soft';
+    expect(evaluateSurfaceSeparation(lightSame)?.recommendedElevation).toBe('flat');
+
+    lightSame.shadowElevation = 'elevated';
+    expect(evaluateSurfaceSeparation(lightSame)).toBeNull();
+
+    lightSame.shadowElevation = 'flat';
+    expect(evaluateSurfaceSeparation(lightSame)).toBeNull();
+
+    const darkLowContrast = createDefaultTokens();
+    darkLowContrast.colors.background = '#0F172A';
+    darkLowContrast.colors.surface = '#111827';
+    darkLowContrast.shadowElevation = 'elevated';
+    expect(evaluateSurfaceSeparation(darkLowContrast)?.recommendedElevation).toBe('flat');
+
+    darkLowContrast.shadowElevation = 'flat';
+    expect(evaluateSurfaceSeparation(darkLowContrast)).toBeNull();
   });
 });

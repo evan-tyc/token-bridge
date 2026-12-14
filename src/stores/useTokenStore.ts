@@ -34,7 +34,11 @@ import {
   toPreviewSurfaceSemanticVars,
 } from '@/utils/tokenExport';
 import { clampTokenInt, sanitizeTokenConfig } from '@/utils/tokenSanitizer';
-import { evaluateDualBackgroundConflict, evaluateWcagChecks } from '@/utils/wcag';
+import {
+  evaluateDualBackgroundConflict,
+  evaluateSurfaceSeparation,
+  evaluateWcagChecks,
+} from '@/utils/wcag';
 
 function areColorsEqual(a: DesignTokenConfig['colors'], b: DesignTokenConfig['colors']): boolean {
   return (
@@ -94,6 +98,7 @@ export const useTokenStore = defineStore('tokens', () => {
     toPreviewSurfaceSemanticVars(tokens.value.colors.surface),
   );
   const wcagResults = computed(() => evaluateWcagChecks(tokens.value));
+  const surfaceSeparationWarning = computed(() => evaluateSurfaceSeparation(tokens.value));
   const dualBackgroundConflict = computed<DualBackgroundConflict | null>(() =>
     evaluateDualBackgroundConflict(tokens.value),
   );
@@ -114,7 +119,10 @@ export const useTokenStore = defineStore('tokens', () => {
       (preset) =>
         areColorsEqual(current.colors, preset.colors) &&
         current.primaryTextMode === preset.primaryTextMode &&
-        current.radiusPx === preset.radiusPx,
+        current.radiusPx === preset.radiusPx &&
+        current.fontFamily === preset.fontFamily &&
+        current.spacingDensity === preset.spacingDensity &&
+        current.shadowElevation === preset.shadowElevation,
     );
     return matched ? matched.id : null;
   });
@@ -219,7 +227,7 @@ export const useTokenStore = defineStore('tokens', () => {
     }
     const next = cloneTokens(tokens.value);
     next.shadowElevation = value;
-    commitTokens(next, '調整陰影強度', { coalesceKey: 'shadowElevation' });
+    commitTokens(next, '調整表面材質', { coalesceKey: 'shadowElevation' });
   }
 
   function applyTokensSnapshot(next: DesignTokenConfig, label = '套用樣式快照'): boolean {
@@ -247,9 +255,9 @@ export const useTokenStore = defineStore('tokens', () => {
       primaryTextMode: preset.primaryTextMode,
       radiusPx: preset.radiusPx,
       fontSizeBasePx: tokens.value.fontSizeBasePx,
-      fontFamily: tokens.value.fontFamily,
-      spacingDensity: tokens.value.spacingDensity,
-      shadowElevation: tokens.value.shadowElevation,
+      fontFamily: preset.fontFamily,
+      spacingDensity: preset.spacingDensity,
+      shadowElevation: preset.shadowElevation,
     };
     const applied = commitTokens(next, `套用「${preset.label}」`);
     return applied ? preset : null;
@@ -393,6 +401,7 @@ export const useTokenStore = defineStore('tokens', () => {
     previewCssVars,
     previewSurfaceSemanticVars,
     wcagResults,
+    surfaceSeparationWarning,
     dualBackgroundConflict,
     wcagPassCount,
     wcagFailCount,

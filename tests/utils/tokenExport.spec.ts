@@ -29,7 +29,7 @@ describe('tokenExport utils', () => {
     expect(getExportFormatMeta('stitch').filename).toBe('DESIGN.md');
   });
 
-  it('maps tokens to 13 scoped --preview-* CSS variables including advanced tokens', () => {
+  it('maps tokens to 14 scoped --preview-* CSS variables including advanced tokens', () => {
     const config = createDefaultTokens();
     const vars = toPreviewCssVars(config);
 
@@ -48,10 +48,11 @@ describe('tokenExport utils', () => {
       '--preview-spacing': '4px',
       '--preview-spacing-scale': '1',
       '--preview-shadow-card': '0 1px 2px 0 rgb(15 23 42 / 0.06), 0 1px 3px 0 rgb(15 23 42 / 0.08)',
+      '--preview-border-card': '1px solid rgb(71 85 105 / 0.16)',
     });
   });
 
-  it('formats :root CSS variables block with all 12 standard variables', () => {
+  it('formats :root CSS variables block with all 13 standard variables', () => {
     const config = createDefaultTokens();
     const output = formatRootCssExport(config);
 
@@ -69,16 +70,17 @@ describe('tokenExport utils', () => {
         `  --font-sans: 'Inter', 'Noto Sans TC', 'PingFang TC', 'Microsoft JhengHei', ui-sans-serif, system-ui, sans-serif;\n` +
         `  --spacing: 4px;\n` +
         `  --shadow-card: 0 1px 2px 0 rgb(15 23 42 / 0.06), 0 1px 3px 0 rgb(15 23 42 / 0.08);\n` +
+        `  --border-card: 1px solid rgb(71 85 105 / 0.16);\n` +
         `}`,
     );
   });
 
-  it('formats Tailwind v4 @theme block with all 12 standard variables', () => {
+  it('formats Tailwind v4 @theme block with all 13 standard variables', () => {
     const config = createDefaultTokens();
     config.primaryTextMode = 'dark';
     config.radiusPx = 12;
     config.fontSizeBasePx = 18;
-    config.fontFamily = 'huninn';
+    config.fontFamily = 'chiron-goround';
     config.spacingDensity = 'spacious';
     config.shadowElevation = 'flat';
 
@@ -95,9 +97,10 @@ describe('tokenExport utils', () => {
         `  --color-on-primary: #0F172A;\n` +
         `  --radius-base: 12px;\n` +
         `  --text-base: 18px;\n` +
-        `  --font-sans: 'Huninn', 'Noto Sans TC', 'PingFang TC', ui-sans-serif, sans-serif;\n` +
+        `  --font-sans: 'Chiron GoRound TC', 'Noto Sans TC', 'PingFang TC', ui-sans-serif, sans-serif;\n` +
         `  --spacing: 5px;\n` +
         `  --shadow-card: none;\n` +
+        `  --border-card: 1.5px solid rgb(71 85 105 / 0.42);\n` +
         `}`,
     );
     expect(formatTokenExport(config, 'root')).toBe(formatRootCssExport(config));
@@ -215,12 +218,12 @@ describe('tokenExport utils', () => {
     });
     expect(parsed.spacing.unit).toMatchObject({
       $type: 'number',
-      $value: 3.5,
+      $value: 3,
       $extensions: { 'com.figma.scopes': ['GAP'] },
     });
     expect(parsed.spacing.base).toMatchObject({
       $type: 'number',
-      $value: 14,
+      $value: 12,
       $extensions: { 'com.figma.scopes': ['GAP'] },
     });
     expect(parsed.shadow).toBeUndefined();
@@ -321,7 +324,8 @@ describe('tokenExport utils', () => {
     expect(markdown).toContain(
       ['spacing:', '  unit: 4px', '  sm: 8px', '  md: 16px', '  lg: 24px'].join('\n'),
     );
-    expect(markdown).toContain('`--shadow-card`');
+    expect(markdown).toContain('--shadow-card:');
+    expect(markdown).toContain('--border-card:');
     expect(markdown).toContain(
       ['rounded:', '  sm: 3px', '  DEFAULT: 6px', '  md: 6px', '  lg: 10px', '  full: 9999px'].join(
         '\n',
@@ -359,6 +363,12 @@ describe('tokenExport utils', () => {
 
     expect(conflictMd).toContain('dual-background polarity conflict detected');
     expect(conflictMd).toContain('雙底色明暗基調衝突');
+
+    const flatBoundaryConfig = createDefaultTokens();
+    flatBoundaryConfig.colors.background = '#FFFFFF';
+    flatBoundaryConfig.colors.surface = '#FFFFFF';
+    const boundaryMd = formatStitchDesignMdExport(flatBoundaryConfig);
+    expect(boundaryMd).toContain('表面邊界清晰度提示');
   });
 
   it('derives adaptive high-contrast semantic variables for light and dark surfaces', () => {

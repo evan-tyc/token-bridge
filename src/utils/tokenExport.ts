@@ -8,6 +8,7 @@ import type { DesignTokenConfig, ExportFormat, ExportFormatMeta, WcagPairId } fr
 import { normalizeHexColor, parseHexToRgb } from '@/utils/color';
 import {
   evaluateDualBackgroundConflict,
+  evaluateSurfaceSeparation,
   evaluateWcagChecks,
   formatContrastRatio,
 } from '@/utils/wcag';
@@ -55,6 +56,29 @@ export function getExportFormatMeta(format: ExportFormat): ExportFormatMeta {
   return matched ?? EXPORT_FORMATS[0]!;
 }
 
+/** 依表面材質與卡片表面明暗解析卡片邊框 CSS 宣告 */
+export function resolveCardBorderCss(config: DesignTokenConfig): string {
+  const option = resolveShadowOption(config.shadowElevation);
+  const isDarkSurface = detectDarkSurface(config.colors.surface);
+  const opacity = isDarkSurface ? option.darkBorderOpacity : option.lightBorderOpacity;
+
+  if (opacity <= 0) {
+    return '1px solid transparent';
+  }
+
+  const baseHex =
+    isDarkSurface && option.usePrimaryTextForDarkBorder
+      ? config.colors.textPrimary
+      : config.colors.textMuted;
+  const rgb = parseHexToRgb(normalizeHexColor(baseHex) ?? baseHex);
+
+  if (!rgb) {
+    return `${option.borderWidthPx}px solid transparent`;
+  }
+
+  return `${option.borderWidthPx}px solid rgb(${rgb.r} ${rgb.g} ${rgb.b} / ${opacity})`;
+}
+
 /** 將 Token 設定映射為右欄預覽舞台專用的局部 `--preview-*` CSS 變數 */
 export function toPreviewCssVars(config: DesignTokenConfig): Record<string, string> {
   const fontOption = resolveFontOption(config.fontFamily);
@@ -76,6 +100,7 @@ export function toPreviewCssVars(config: DesignTokenConfig): Record<string, stri
     '--preview-spacing': `${spacingOption.unitPx}px`,
     '--preview-spacing-scale': String(spacingOption.scale),
     '--preview-shadow-card': isDarkSurface ? shadowOption.darkCss : shadowOption.lightCss,
+    '--preview-border-card': resolveCardBorderCss(config),
   };
 }
 
@@ -147,6 +172,7 @@ function buildStandardTokenEntries(config: DesignTokenConfig): Array<[string, st
     ['--font-sans', fontOption.cssStack],
     ['--spacing', `${spacingOption.unitPx}px`],
     ['--shadow-card', shadowCss],
+    ['--border-card', resolveCardBorderCss(config)],
   ];
 }
 
@@ -155,12 +181,12 @@ function formatBlock(selector: string, entries: Array<[string, string]>): string
   return `${selector} {\n${lines.join('\n')}\n}`;
 }
 
-/** 產生標準 `:root` CSS 變數區塊（含 12 個標準變數） */
+/** 產生標準 `:root` CSS 變數區塊（含 13 個標準變數） */
 export function formatRootCssExport(config: DesignTokenConfig): string {
   return formatBlock(':root', buildStandardTokenEntries(config));
 }
 
-/** 產生 Tailwind CSS v4 `@theme` 設定區塊（含 12 個標準變數） */
+/** 產生 Tailwind CSS v4 `@theme` 設定區塊（含 13 個標準變數） */
 export function formatTailwindThemeExport(config: DesignTokenConfig): string {
   return formatBlock('@theme', buildStandardTokenEntries(config));
 }
@@ -436,8 +462,10 @@ export function formatStitchDesignMdExport(config: DesignTokenConfig): string {
   const shadowOption = resolveShadowOption(config.shadowElevation);
   const isDarkSurface = detectDarkSurface(config.colors.surface);
   const shadowCss = isDarkSurface ? shadowOption.darkCss : shadowOption.lightCss;
+  const borderCss = resolveCardBorderCss(config);
   const wcagChecks = evaluateWcagChecks(config);
   const dualConflict = evaluateDualBackgroundConflict(config);
+  const surfaceWarning = evaluateSurfaceSeparation(config);
 
   const totalCount = wcagChecks.length;
   const passedCount = wcagChecks.filter((item) => item.passAA).length;
@@ -475,6 +503,9 @@ export function formatStitchDesignMdExport(config: DesignTokenConfig): string {
   }
   if (dualConflict !== null) {
     overviewNotices.push(`> [WARNING] 雙底色明暗基調衝突：${dualConflict.description}`);
+  }
+  if (surfaceWarning !== null) {
+    overviewNotices.push(`> [WARNING] 表面邊界清晰度提示：${surfaceWarning.reason}`);
   }
 
   const typographyYamlLines = [
@@ -518,7 +549,7 @@ export function formatStitchDesignMdExport(config: DesignTokenConfig): string {
     '',
     '## Overview',
     '',
-    `本規範由 TokenBridge 匯出，包含 7 個語意色彩變數、字體（\`${fontOption.label}\`）、全域基準字級（\`${config.fontSizeBasePx}px\`）、基準圓角（\`${config.radiusPx}px\`）、間距密度（\`${spacingOption.label}\` \`${spacingOption.unitPx}px\`）與卡片陰影（\`${shadowOption.label}\`），可直接供 Google Stitch 視覺解析與 AI 編碼代理實作。`,
+    `本規範由 TokenBridge 匯出，包含 7 個語意色彩變數、字體（\`${fontOption.label}\`）、全域基準字級（\`${config.fontSizeBasePx}px\`）、基準圓角（\`${config.radiusPx}px\`）、間距密度（\`${spacingOption.label}\` \`${spacingOption.unitPx}px\`）與卡片表面材質（\`${shadowOption.label}\`），可直接供 Google Stitch 視覺解析與 AI 編碼代理實作。`,
     '',
     ...overviewNotices,
     '- **核心原則**：高對比可讀性（WCAG 2.1 AA）、元件彈性高度不寫死、顏色必搭配文字或圖示傳達狀態。',
@@ -562,7 +593,7 @@ export function formatStitchDesignMdExport(config: DesignTokenConfig): string {
     '',
     '## Elevation',
     '',
-    `卡片陰影強度為 **${shadowOption.label}**（\`--shadow-card\`，依卡片表面明暗自動適配）：\`${shadowCss}\`。`,
+    `卡片表面材質為 **${shadowOption.label}**（\`${shadowOption.shortHint}\`，依卡片表面明暗自動適配）：\`--border-card: ${borderCss}\`；\`--shadow-card: ${shadowCss}\`。`,
     '',
     '## Accessibility (WCAG 2.1 AA)',
     '',

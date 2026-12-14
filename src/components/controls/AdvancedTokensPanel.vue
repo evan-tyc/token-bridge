@@ -1,9 +1,7 @@
 <script setup lang="ts">
-import { ChevronDown } from 'lucide-vue-next';
-import { computed, ref } from 'vue';
+import { AlertTriangle } from 'lucide-vue-next';
+import { ref } from 'vue';
 import {
-  resolveFontOption,
-  resolveShadowOption,
   resolveSpacingOption,
   TOKEN_FONT_OPTIONS,
   TOKEN_SHADOW_OPTIONS,
@@ -24,7 +22,6 @@ const props = withDefaults(
 );
 
 const tokenStore = useTokenStore();
-const isOpen = ref(false);
 
 const fontRefs = ref<Array<HTMLButtonElement | null>>([]);
 const spacingRefs = ref<Array<HTMLButtonElement | null>>([]);
@@ -33,13 +30,6 @@ const shadowRefs = ref<Array<HTMLButtonElement | null>>([]);
 function scopedId(base: string): string {
   return props.idPrefix ? `${props.idPrefix}-${base}` : base;
 }
-
-const collapsedSummary = computed(() => {
-  const font = resolveFontOption(tokenStore.tokens.fontFamily).shortLabel;
-  const spacing = resolveSpacingOption(tokenStore.tokens.spacingDensity).label;
-  const shadow = resolveShadowOption(tokenStore.tokens.shadowElevation).label;
-  return `${font} · ${spacing} · ${shadow}`;
-});
 
 function setButtonRef(target: Array<HTMLButtonElement | null>, index: number, el: unknown): void {
   target[index] = el instanceof HTMLButtonElement ? el : null;
@@ -96,16 +86,9 @@ function selectShadow(value: TokenShadowElevation): void {
 </script>
 
 <template>
-  <section :aria-labelledby="scopedId('section-advanced-heading')" class="px-4 py-3">
-    <button
-      type="button"
-      data-testid="advanced-tokens-toggle"
-      :aria-expanded="isOpen"
-      :aria-controls="scopedId('advanced-tokens-body')"
-      class="flex w-full cursor-pointer items-center justify-between gap-2 py-0.5 text-left focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-zinc-900 dark:focus-visible:outline-lava"
-      @click="isOpen = !isOpen"
-    >
-      <span class="flex min-w-0 items-center gap-2">
+  <section :aria-labelledby="scopedId('section-advanced-heading')" class="px-4 pt-3.5 pb-5">
+    <div class="mb-2.5 flex items-center justify-between gap-2">
+      <div class="flex items-center gap-2">
         <span
           class="bg-zinc-900 px-1.5 py-0.5 font-mono text-xs font-semibold text-white dark:bg-lava dark:text-lava-ink"
         >
@@ -115,31 +98,16 @@ function selectShadow(value: TokenShadowElevation): void {
           :id="scopedId('section-advanced-heading')"
           class="text-sm font-semibold tracking-wide text-zinc-900 dark:text-zinc-100"
         >
-          進階 Token
+          風格與材質
         </h2>
-      </span>
-
-      <span class="flex min-w-0 items-center gap-1.5">
-        <span
-          v-if="!isOpen"
-          data-testid="advanced-tokens-summary"
-          class="truncate font-mono text-[11px] text-zinc-500 dark:text-gorilla-muted"
-        >
-          {{ collapsedSummary }}
-        </span>
-        <ChevronDown
-          class="h-4 w-4 shrink-0 text-zinc-600 transition-transform motion-reduce:transition-none dark:text-gorilla-muted"
-          :class="isOpen ? 'rotate-180' : ''"
-          aria-hidden="true"
-        />
-      </span>
-    </button>
+      </div>
+      <span class="font-mono text-xs text-zinc-500 dark:text-gorilla-muted">STYLE</span>
+    </div>
 
     <div
-      v-if="isOpen"
       :id="scopedId('advanced-tokens-body')"
       data-testid="advanced-tokens-body"
-      class="mt-3 space-y-3"
+      class="space-y-3"
     >
       <div
         class="space-y-2 border border-zinc-300 bg-white px-3 py-2.5 dark:border-gorilla-border dark:bg-gorilla-recess"
@@ -265,9 +233,9 @@ function selectShadow(value: TokenShadowElevation): void {
             :id="scopedId('advanced-shadow-label')"
             class="text-[13px] font-medium text-zinc-900 dark:text-zinc-100"
           >
-            陰影強度
+            表面材質
           </span>
-          <span class="font-mono text-[11px] text-zinc-500 dark:text-gorilla-muted">ELEVATION</span>
+          <span class="font-mono text-[11px] text-zinc-500 dark:text-gorilla-muted">SURFACE</span>
         </div>
 
         <div
@@ -284,7 +252,7 @@ function selectShadow(value: TokenShadowElevation): void {
             :data-testid="`advanced-shadow-option-${option.id}`"
             :aria-checked="tokenStore.tokens.shadowElevation === option.id"
             :tabindex="tokenStore.tokens.shadowElevation === option.id ? 0 : -1"
-            class="min-h-10 cursor-pointer px-2 text-xs font-medium transition-colors focus-visible:outline-2 focus-visible:outline-offset-[-2px] focus-visible:outline-zinc-900 dark:focus-visible:outline-lava"
+            class="flex min-h-11 cursor-pointer flex-col items-center justify-center px-1.5 py-1 text-center transition-colors focus-visible:outline-2 focus-visible:outline-offset-[-2px] focus-visible:outline-zinc-900 dark:focus-visible:outline-lava"
             :class="[
               index > 0 ? 'border-l border-zinc-300 dark:border-gorilla-border-strong' : '',
               tokenStore.tokens.shadowElevation === option.id
@@ -296,7 +264,40 @@ function selectShadow(value: TokenShadowElevation): void {
               handleRadioGroupKeydown($event, index, TOKEN_SHADOW_OPTIONS, shadowRefs, selectShadow)
             "
           >
-            {{ option.label }}
+            <span class="text-xs font-medium">{{ option.label }}</span>
+            <span
+              class="mt-0.5 text-[10px] leading-tight"
+              :class="
+                tokenStore.tokens.shadowElevation === option.id
+                  ? 'text-zinc-300 dark:text-lava-ink/80'
+                  : 'text-zinc-500 dark:text-gorilla-muted'
+              "
+            >
+              {{ option.shortHint }}
+            </span>
+          </button>
+        </div>
+
+        <div
+          v-if="tokenStore.surfaceSeparationWarning"
+          data-testid="surface-separation-warning"
+          role="note"
+          class="space-y-2 border border-amber-300 bg-amber-50 px-2.5 py-2 text-xs text-amber-950 dark:border-amber-500/40 dark:bg-amber-950/30 dark:text-amber-100"
+        >
+          <p class="flex items-start gap-1.5 leading-relaxed">
+            <AlertTriangle
+              class="mt-0.5 h-3.5 w-3.5 shrink-0 text-amber-700 dark:text-amber-400"
+              aria-hidden="true"
+            />
+            <span>{{ tokenStore.surfaceSeparationWarning.reason }}</span>
+          </p>
+          <button
+            type="button"
+            data-testid="surface-separation-fix-btn"
+            class="inline-flex cursor-pointer items-center border border-amber-800 bg-white px-2.5 py-1 text-[11px] font-semibold text-amber-950 transition-colors hover:bg-amber-100 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-zinc-900 dark:border-amber-400/60 dark:bg-gorilla dark:text-amber-100 dark:hover:bg-gorilla-hover dark:focus-visible:outline-lava"
+            @click="selectShadow('flat')"
+          >
+            切換為線框
           </button>
         </div>
       </div>

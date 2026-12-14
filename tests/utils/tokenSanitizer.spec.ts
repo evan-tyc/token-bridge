@@ -43,18 +43,24 @@ describe('tokenSanitizer', () => {
     });
   });
 
-  it('preserves advanced tokens and rejects invalid advanced token values', () => {
+  it('preserves advanced tokens, maps legacy huninn to chiron-goround, and rejects invalid values', () => {
     const validCustom = sanitizeTokenConfig({
       ...createDefaultTokens(),
-      fontFamily: 'huninn',
+      fontFamily: 'chiron-goround',
       spacingDensity: 'spacious',
       shadowElevation: 'elevated',
     });
     expect(validCustom).toMatchObject({
-      fontFamily: 'huninn',
+      fontFamily: 'chiron-goround',
       spacingDensity: 'spacious',
       shadowElevation: 'elevated',
     });
+
+    const legacyHuninn = sanitizeTokenConfig({
+      ...createDefaultTokens(),
+      fontFamily: 'huninn',
+    });
+    expect(legacyHuninn?.fontFamily).toBe('chiron-goround');
 
     const base = createDefaultTokens();
     expect(sanitizeTokenConfig({ ...base, fontFamily: 'comic-sans' })).toBeNull();

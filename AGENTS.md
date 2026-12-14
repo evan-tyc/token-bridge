@@ -16,7 +16,7 @@
 ## 3. 切版、演算法與無障礙（A11y）原則
 
 - **彈性切版**：預覽元件高度不可寫死；按鈕與導覽列須允許自動換行；行高採用無單位倍數（如 `1.5`）。
-- **作用域隔離與變數命名**：預覽舞台採局部專屬前綴 CSS 變數（如 `--preview-*`）隔離編輯器本體樣式，匯出時再轉為標準 Tailwind v4 `@theme` / `:root` 命名（`--color-primary`、`--color-secondary`、`--color-background`、`--color-surface`、`--color-text-primary`、`--color-text-muted`、`--color-on-primary`、`--radius-base`、`--text-base`、`--font-sans`、`--spacing`、`--shadow-card`）；`secondary` 輔色僅用於非正文承載元素以免繞過 5 組 WCAG 檢核。
+- **作用域隔離與變數命名**：預覽舞台採局部專屬前綴 CSS 變數（如 `--preview-*`）隔離編輯器本體樣式，匯出時再轉為標準 Tailwind v4 `@theme` / `:root` 命名（`--color-primary`、`--color-secondary`、`--color-background`、`--color-surface`、`--color-text-primary`、`--color-text-muted`、`--color-on-primary`、`--radius-base`、`--text-base`、`--font-sans`、`--spacing`、`--shadow-card`、`--border-card`）；`secondary` 輔色僅用於非正文承載元素以免繞過 5 組 WCAG 檢核。
 - **容器查詢與小螢幕 RWD**：桌機（`100%`）與手機（`375px`）預覽切換須使用 Tailwind CSS v4 原生 `@container` 控制排版，不使用 `iframe`。小螢幕（`< lg`）採預覽舞台常駐＋底部半高抽屜（約 `55%` 高度、附展開／收合鈕、新增提案表單改採 Modal 避開虛擬鍵盤、窄螢幕隱藏模擬切換鈕並附提示）。
 - **WCAG 檢核與 OKLCH 一鍵修正**：展開 5 組核心配對；一鍵修正必須使用零外部相依的 OKLCH＋sRGB 色域收斂（Gamut Mapping）二分搜尋與雙底色聯立求解；主色按鈕採漸進式揭露 `primaryTextMode` 並依試算結果採智慧優先級（僅紅燈時揭露，切換字色可過 AA 才推薦切換，否則僅推 OKLCH 調色；主色異動須同步重驗防呆）。
 - **互動防呆與鍵盤操作**：套用起手色票／他人提案／一鍵修正須提供極簡復原（Undo）保護草稿；提案庫提供手動重整與切回前景／開抽屜 15 秒節流同步（不覆蓋左欄草稿）。控制滑桿、半高抽屜、提案卡片與匯出彈窗須支援 `Tab`、方向鍵、`Enter` 與 `Esc`，並保留清晰 Focus Ring。
