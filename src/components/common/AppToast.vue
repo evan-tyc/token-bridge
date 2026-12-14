@@ -32,10 +32,10 @@ const emit = defineEmits<{
     <div
       v-if="props.message"
       role="status"
-      class="pointer-events-auto flex w-full max-w-[calc(100vw-1.5rem)] items-center justify-between gap-2 border border-zinc-900 bg-zinc-900 px-3 py-2 text-[13px] font-medium text-white shadow-md sm:w-auto sm:max-w-md sm:gap-3 sm:px-4 sm:py-2.5"
+      class="pointer-events-auto flex w-full max-w-[calc(100vw-1.5rem)] items-center justify-between gap-2 border border-zinc-900 bg-zinc-900 px-3 py-2 text-[13px] font-medium text-white shadow-md sm:w-auto sm:max-w-md sm:gap-3 sm:px-4 sm:py-2.5 dark:border-lava dark:bg-gorilla-canvas dark:text-zinc-100"
     >
       <div class="flex min-w-0 items-center gap-2">
-        <Check class="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
+        <Check class="h-3.5 w-3.5 shrink-0 dark:text-lava" aria-hidden="true" />
         <span class="leading-snug">{{ props.message }}</span>
       </div>
 
@@ -44,7 +44,7 @@ const emit = defineEmits<{
           v-if="props.actionLabel"
           type="button"
           data-testid="toast-action-button"
-          class="inline-flex shrink-0 cursor-pointer items-center gap-1 border border-white/60 px-2.5 py-1 text-xs font-semibold text-white transition-colors hover:bg-white hover:text-zinc-900 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-white"
+          class="inline-flex shrink-0 cursor-pointer items-center gap-1 border border-white/60 px-2.5 py-1 text-xs font-semibold text-white transition-colors hover:bg-white hover:text-zinc-900 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-white dark:border-lava dark:text-lava dark:hover:bg-lava dark:hover:text-lava-ink dark:focus-visible:outline-lava"
           @click="emit('action')"
         >
           <RotateCcw class="h-3 w-3" aria-hidden="true" />
@@ -56,7 +56,7 @@ const emit = defineEmits<{
           type="button"
           data-testid="toast-dismiss-button"
           aria-label="關閉提示"
-          class="inline-flex h-7 w-7 cursor-pointer items-center justify-center text-zinc-300 transition-colors hover:bg-white/15 hover:text-white focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-white"
+          class="inline-flex h-7 w-7 cursor-pointer items-center justify-center text-zinc-300 transition-colors hover:bg-white/15 hover:text-white focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-white dark:text-gorilla-muted dark:hover:bg-white/10 dark:hover:text-zinc-100 dark:focus-visible:outline-lava"
           @click="emit('dismiss')"
         >
           <X class="h-3.5 w-3.5" aria-hidden="true" />

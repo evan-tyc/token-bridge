@@ -283,7 +283,7 @@ function handleDownload(): void {
 <template>
   <div
     v-if="open"
-    class="fixed inset-0 z-50 flex items-center justify-center overscroll-contain bg-zinc-900/50 p-3 sm:p-4"
+    class="fixed inset-0 z-50 flex items-center justify-center overscroll-contain bg-zinc-900/50 p-3 sm:p-4 dark:bg-black/70"
     @click.self="emit('close')"
   >
     <div
@@ -292,16 +292,22 @@ function handleDownload(): void {
       aria-modal="true"
       aria-labelledby="export-modal-title"
       aria-describedby="export-modal-description"
-      class="flex max-h-[calc(100dvh-1.5rem)] w-full max-w-2xl flex-col overflow-hidden overscroll-contain border border-zinc-900 bg-white text-zinc-900 shadow-lg sm:max-h-[calc(100dvh-2rem)]"
+      class="flex max-h-[calc(100dvh-1.5rem)] w-full max-w-2xl flex-col overflow-hidden overscroll-contain border border-zinc-900 bg-white text-zinc-900 shadow-lg sm:max-h-[calc(100dvh-2rem)] dark:border-gorilla-border-strong dark:bg-gorilla dark:text-zinc-100"
     >
       <div
-        class="flex shrink-0 items-center justify-between gap-3 border-b border-zinc-900 px-4 py-3.5 sm:px-5"
+        class="flex shrink-0 items-center justify-between gap-3 border-b border-zinc-900 px-4 py-3.5 sm:px-5 dark:border-gorilla-border-strong"
       >
         <div class="min-w-0">
-          <h2 id="export-modal-title" class="text-sm font-semibold text-zinc-900">
+          <h2
+            id="export-modal-title"
+            class="text-sm font-semibold text-zinc-900 dark:text-zinc-100"
+          >
             匯出與分享設計變數
           </h2>
-          <p id="export-modal-description" class="mt-0.5 text-xs text-zinc-600">
+          <p
+            id="export-modal-description"
+            class="mt-0.5 text-xs text-zinc-600 dark:text-gorilla-muted"
+          >
             複製免登入配色分享連結，或匯出 4 種標準格式（含 12 個設計變數）。
           </p>
         </div>
@@ -309,7 +315,7 @@ function handleDownload(): void {
         <button
           type="button"
           aria-label="關閉匯出視窗"
-          class="inline-flex h-9 w-9 shrink-0 cursor-pointer items-center justify-center border border-transparent text-zinc-600 transition-colors hover:border-zinc-900 hover:text-zinc-900 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-zinc-900"
+          class="inline-flex h-9 w-9 shrink-0 cursor-pointer items-center justify-center border border-transparent text-zinc-600 transition-colors hover:border-zinc-900 hover:text-zinc-900 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-zinc-900 dark:text-gorilla-muted dark:hover:border-gorilla-border-strong dark:hover:text-zinc-100 dark:focus-visible:outline-lava"
           @click="emit('close')"
         >
           <X class="h-4 w-4" aria-hidden="true" />
@@ -323,16 +329,21 @@ function handleDownload(): void {
       >
         <section
           aria-labelledby="share-url-heading"
-          class="border border-zinc-900 bg-zinc-50 p-3.5"
+          class="border border-zinc-900 bg-zinc-50 p-3.5 dark:border-gorilla-border-strong dark:bg-gorilla-recess"
         >
           <div class="flex flex-wrap items-center justify-between gap-2">
             <div class="flex items-center gap-1.5">
-              <Link2 class="h-3.5 w-3.5 text-zinc-900" aria-hidden="true" />
-              <h3 id="share-url-heading" class="text-xs font-semibold text-zinc-900">
+              <Link2 class="h-3.5 w-3.5 text-zinc-900 dark:text-lava" aria-hidden="true" />
+              <h3
+                id="share-url-heading"
+                class="text-xs font-semibold text-zinc-900 dark:text-zinc-100"
+              >
                 分享配色連結
               </h3>
             </div>
-            <span class="text-[11px] text-zinc-600">免登入・開啟即套用目前配色</span>
+            <span class="text-[11px] text-zinc-600 dark:text-gorilla-muted"
+              >免登入・開啟即套用目前配色</span
+            >
           </div>
 
           <div class="mt-2.5 flex flex-col gap-2 sm:flex-row">
@@ -342,14 +353,14 @@ function handleDownload(): void {
               readonly
               aria-label="配色分享連結"
               :value="shareUrl"
-              class="h-9 min-w-0 flex-1 border border-zinc-900 bg-white px-2.5 font-mono text-xs text-zinc-900 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-zinc-900"
+              class="h-9 min-w-0 flex-1 border border-zinc-900 bg-white px-2.5 font-mono text-xs text-zinc-900 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-zinc-900 dark:border-gorilla-border-strong dark:bg-gorilla-canvas dark:text-zinc-100 dark:focus-visible:outline-lava"
               @focus="handleShareInputSelect"
               @click="handleShareInputSelect"
             />
             <button
               type="button"
               data-testid="copy-share-url-btn"
-              class="inline-flex h-9 shrink-0 cursor-pointer items-center justify-center gap-1.5 border border-zinc-900 bg-zinc-900 px-3 text-xs font-medium text-white transition-colors hover:bg-zinc-800 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-zinc-900"
+              class="inline-flex h-9 shrink-0 cursor-pointer items-center justify-center gap-1.5 border border-zinc-900 bg-zinc-900 px-3 text-xs font-medium text-white transition-colors hover:bg-zinc-800 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-zinc-900 dark:border-lava dark:bg-lava dark:text-lava-ink dark:hover:bg-lava-hover dark:focus-visible:outline-white"
               @click="handleCopyShareUrl"
             >
               <Check v-if="justCopiedShare" class="h-3.5 w-3.5" aria-hidden="true" />
@@ -362,17 +373,17 @@ function handleDownload(): void {
             v-if="shareCopyError"
             role="alert"
             data-testid="share-copy-error"
-            class="mt-2 border border-red-300 bg-red-50 px-3 py-1.5 text-xs font-medium text-red-700"
+            class="mt-2 border border-red-300 bg-red-50 px-3 py-1.5 text-xs font-medium text-red-700 dark:border-red-800 dark:bg-red-950/60 dark:text-red-300"
           >
             {{ shareCopyError }}
           </p>
         </section>
 
-        <div class="space-y-3 border-t border-zinc-200 pt-4">
+        <div class="space-y-3 border-t border-zinc-200 pt-4 dark:border-gorilla-divider">
           <div
             role="tablist"
             aria-label="選擇匯出格式"
-            class="grid grid-cols-2 gap-px border border-zinc-900 bg-zinc-900 sm:grid-cols-4"
+            class="grid grid-cols-2 gap-px border border-zinc-900 bg-zinc-900 sm:grid-cols-4 dark:border-gorilla-border-strong dark:bg-gorilla-border-strong"
           >
             <button
               v-for="(tab, index) in EXPORT_FORMATS"
@@ -388,8 +399,8 @@ function handleDownload(): void {
               class="inline-flex min-h-9 cursor-pointer items-center justify-center px-2 py-1.5 text-center font-mono text-xs font-medium transition-colors focus-visible:outline-2 focus-visible:outline-offset-[-2px]"
               :class="
                 activeFormat === tab.id
-                  ? 'bg-zinc-900 text-white focus-visible:outline-white'
-                  : 'bg-white text-zinc-700 hover:bg-zinc-100 focus-visible:outline-zinc-900'
+                  ? 'bg-zinc-900 text-white focus-visible:outline-white dark:bg-lava dark:text-lava-ink dark:focus-visible:outline-white'
+                  : 'bg-white text-zinc-700 hover:bg-zinc-100 focus-visible:outline-zinc-900 dark:bg-gorilla-recess dark:text-zinc-200 dark:hover:bg-gorilla-hover dark:focus-visible:outline-lava'
               "
               @click="activeFormat = tab.id"
               @keydown="handleTabKeydown"
@@ -399,11 +410,13 @@ function handleDownload(): void {
             </button>
           </div>
 
-          <div class="flex flex-wrap items-center justify-between gap-2 text-xs text-zinc-600">
+          <div
+            class="flex flex-wrap items-center justify-between gap-2 text-xs text-zinc-600 dark:text-gorilla-muted"
+          >
             <span>{{ activeFormatMeta.label }}</span>
             <span
               data-testid="export-filename"
-              class="border border-zinc-300 bg-zinc-50 px-2 py-0.5 font-mono text-[11px] font-medium text-zinc-800"
+              class="border border-zinc-300 bg-zinc-50 px-2 py-0.5 font-mono text-[11px] font-medium text-zinc-800 dark:border-gorilla-border-strong dark:bg-gorilla-recess dark:text-zinc-200"
             >
               {{ activeFormatMeta.filename }}
             </span>
@@ -413,7 +426,7 @@ function handleDownload(): void {
             v-if="copyError"
             role="alert"
             data-testid="export-copy-error"
-            class="border border-red-300 bg-red-50 px-3 py-2 text-xs font-medium text-red-700"
+            class="border border-red-300 bg-red-50 px-3 py-2 text-xs font-medium text-red-700 dark:border-red-800 dark:bg-red-950/60 dark:text-red-300"
           >
             {{ copyError }}
           </p>
@@ -422,7 +435,7 @@ function handleDownload(): void {
             v-if="downloadError"
             role="alert"
             data-testid="export-download-error"
-            class="border border-red-300 bg-red-50 px-3 py-2 text-xs font-medium text-red-700"
+            class="border border-red-300 bg-red-50 px-3 py-2 text-xs font-medium text-red-700 dark:border-red-800 dark:bg-red-950/60 dark:text-red-300"
           >
             {{ downloadError }}
           </p>
@@ -432,17 +445,17 @@ function handleDownload(): void {
             role="tabpanel"
             :aria-labelledby="`export-tab-${activeFormat}`"
             tabindex="0"
-            class="overflow-x-auto border border-zinc-900 bg-zinc-50 p-4 font-mono text-xs leading-relaxed text-zinc-900 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-zinc-900"
+            class="overflow-x-auto border border-zinc-900 bg-zinc-50 p-4 font-mono text-xs leading-relaxed text-zinc-900 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-zinc-900 dark:border-gorilla-border-strong dark:bg-gorilla-canvas dark:text-zinc-100 dark:focus-visible:outline-lava"
           ><code>{{ exportedCode }}</code></pre>
         </div>
       </div>
 
       <div
-        class="flex shrink-0 flex-wrap items-center justify-end gap-2.5 border-t border-zinc-900 px-4 py-3 sm:px-5"
+        class="flex shrink-0 flex-wrap items-center justify-end gap-2.5 border-t border-zinc-900 px-4 py-3 sm:px-5 dark:border-gorilla-border-strong"
       >
         <button
           type="button"
-          class="inline-flex h-9 cursor-pointer items-center justify-center border border-zinc-900 bg-white px-3.5 text-xs font-medium text-zinc-900 transition-colors hover:bg-zinc-100 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-zinc-900"
+          class="inline-flex h-9 cursor-pointer items-center justify-center border border-zinc-900 bg-white px-3.5 text-xs font-medium text-zinc-900 transition-colors hover:bg-zinc-100 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-zinc-900 dark:border-gorilla-border-strong dark:bg-gorilla-recess dark:text-zinc-100 dark:hover:bg-gorilla-hover dark:focus-visible:outline-lava"
           @click="emit('close')"
         >
           關閉
@@ -451,7 +464,7 @@ function handleDownload(): void {
           type="button"
           data-testid="export-download-btn"
           :title="`下載 ${activeFormatMeta.filename}`"
-          class="inline-flex h-9 cursor-pointer items-center justify-center gap-2 border border-zinc-900 bg-white px-3.5 text-xs font-medium text-zinc-900 transition-colors hover:bg-zinc-100 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-zinc-900"
+          class="inline-flex h-9 cursor-pointer items-center justify-center gap-2 border border-zinc-900 bg-white px-3.5 text-xs font-medium text-zinc-900 transition-colors hover:bg-zinc-100 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-zinc-900 dark:border-gorilla-border-strong dark:bg-gorilla-recess dark:text-zinc-100 dark:hover:bg-gorilla-hover dark:focus-visible:outline-lava"
           @click="handleDownload"
         >
           <Download class="h-3.5 w-3.5" aria-hidden="true" />
@@ -460,7 +473,7 @@ function handleDownload(): void {
         <button
           type="button"
           data-testid="export-copy-btn"
-          class="inline-flex h-9 cursor-pointer items-center justify-center gap-2 border border-zinc-900 bg-zinc-900 px-4 text-xs font-medium text-white transition-colors hover:bg-zinc-800 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-zinc-900"
+          class="inline-flex h-9 cursor-pointer items-center justify-center gap-2 border border-zinc-900 bg-zinc-900 px-4 text-xs font-medium text-white transition-colors hover:bg-zinc-800 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-zinc-900 dark:border-lava dark:bg-lava dark:text-lava-ink dark:hover:bg-lava-hover dark:focus-visible:outline-white"
           @click="handleCopy"
         >
           <Check v-if="justCopied" class="h-3.5 w-3.5" aria-hidden="true" />

@@ -52,9 +52,11 @@ function handleInput(event: Event): void {
 </script>
 
 <template>
-  <div class="space-y-1.5 border border-zinc-300 bg-white px-3 py-2.5 select-none">
+  <div
+    class="space-y-1.5 border border-zinc-300 bg-white px-3 py-2.5 select-none dark:border-gorilla-border dark:bg-gorilla-recess"
+  >
     <div class="flex items-center justify-between gap-2">
-      <label :for="id" class="text-[13px] font-medium text-zinc-900">
+      <label :for="id" class="text-[13px] font-medium text-zinc-900 dark:text-zinc-100">
         {{ props.label }}
       </label>
       <div class="flex items-center gap-2.5">
@@ -66,11 +68,11 @@ function handleInput(event: Event): void {
           class="shrink-0 overflow-visible"
           aria-hidden="true"
         >
-          <path :d="cadFillPath" fill="#f4f4f5" />
+          <path :d="cadFillPath" class="fill-zinc-100 dark:fill-gorilla-canvas" />
           <path
             d="M 2 26 L 2 2 L 26 2"
             fill="none"
-            stroke="#d4d4d8"
+            class="stroke-zinc-300 dark:stroke-gorilla-border-strong"
             stroke-width="1"
             stroke-dasharray="2 2"
           />
@@ -78,13 +80,13 @@ function handleInput(event: Event): void {
             data-testid="radius-cad-arc"
             :d="cadArcPath"
             fill="none"
-            stroke="#18181b"
+            class="stroke-zinc-900 dark:stroke-lava"
             stroke-width="2"
             stroke-linecap="square"
           />
         </svg>
         <span
-          class="w-11 text-right font-mono text-[13px] font-semibold text-zinc-900 tabular-nums"
+          class="w-11 text-right font-mono text-[13px] font-semibold text-zinc-900 tabular-nums dark:text-zinc-100"
         >
           {{ props.modelValue }}{{ props.unit }}
         </span>
@@ -101,7 +103,9 @@ function handleInput(event: Event): void {
       :style="{ '--slider-progress': progressPercent }"
       @input="handleInput"
     />
-    <div class="flex justify-between font-mono text-xs leading-none text-zinc-500 tabular-nums">
+    <div
+      class="flex justify-between font-mono text-xs leading-none text-zinc-500 tabular-nums dark:text-gorilla-muted"
+    >
       <span>{{ props.min }}{{ props.unit }}</span>
       <span>{{ props.max }}{{ props.unit }}</span>
     </div>

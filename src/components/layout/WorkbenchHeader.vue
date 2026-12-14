@@ -1,6 +1,7 @@
 <script setup lang="ts">
-import { CircleHelp, Code2, RotateCcw, RotateCw } from 'lucide-vue-next';
+import { CircleHelp, Code2, Moon, RotateCcw, RotateCw, Sun } from 'lucide-vue-next';
 import { computed } from 'vue';
+import type { WorkbenchTheme } from '@/types/tokens';
 
 const props = withDefaults(
   defineProps<{
@@ -12,6 +13,7 @@ const props = withDefaults(
     undoLabel?: string | null;
     redoLabel?: string | null;
     canReset?: boolean;
+    workbenchTheme?: WorkbenchTheme;
   }>(),
   {
     wcagPassCount: 5,
@@ -22,12 +24,14 @@ const props = withDefaults(
     undoLabel: null,
     redoLabel: null,
     canReset: false,
+    workbenchTheme: 'light',
   },
 );
 
 const emit = defineEmits<{
   'open-help': [];
   'open-export': [];
+  'toggle-theme': [];
   undo: [];
   redo: [];
   reset: [];
@@ -55,24 +59,33 @@ const redoTitle = computed(() =>
 const redoAriaLabel = computed(() =>
   props.canRedo && props.redoLabel ? `重做：${props.redoLabel}` : '重做',
 );
+
+const isDarkTheme = computed(() => props.workbenchTheme === 'dark');
+const themeToggleLabel = computed(() =>
+  isDarkTheme.value ? '切換為工作台淺色主題' : '切換為工作台深色主題',
+);
 </script>
 
 <template>
   <header
-    class="flex shrink-0 flex-wrap items-center justify-between gap-2 border-b border-zinc-900 bg-white px-4 py-2.5 sm:gap-3 sm:px-5 sm:py-3"
+    class="flex shrink-0 flex-wrap items-center justify-between gap-2 border-b border-zinc-900 bg-white px-4 py-2.5 sm:gap-3 sm:px-5 sm:py-3 dark:border-gorilla-border-strong dark:bg-gorilla"
   >
     <div class="flex min-w-0 items-center gap-2.5 sm:gap-3">
       <div
-        class="flex h-7 w-7 shrink-0 items-center justify-center border border-zinc-900 bg-zinc-900 text-white"
+        class="flex h-7 w-7 shrink-0 items-center justify-center border border-zinc-900 bg-zinc-900 text-white dark:border-lava dark:bg-lava dark:text-lava-ink"
         aria-hidden="true"
       >
         <span class="font-mono text-xs font-semibold tracking-tighter">TB</span>
       </div>
       <div class="flex min-w-0 items-baseline gap-x-2">
-        <h1 class="truncate text-sm font-semibold tracking-tight text-zinc-900">
+        <h1 class="truncate text-sm font-semibold tracking-tight text-zinc-900 dark:text-zinc-100">
           TokenBridge<span class="hidden sm:inline"> 設計對齊工作台</span>
         </h1>
-        <span class="hidden shrink-0 font-mono text-xs text-zinc-500 sm:inline">v1.1</span>
+        <span
+          class="hidden shrink-0 font-mono text-xs text-zinc-500 sm:inline dark:text-gorilla-muted"
+        >
+          v1.1
+        </span>
       </div>
     </div>
 
@@ -80,11 +93,11 @@ const redoAriaLabel = computed(() =>
       <button
         type="button"
         data-testid="header-wcag-badge"
-        class="hidden h-9 cursor-pointer items-center gap-1.5 border px-2.5 font-mono text-xs font-semibold tabular-nums transition-opacity hover:opacity-90 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-zinc-900 lg:inline-flex"
+        class="hidden h-9 cursor-pointer items-center gap-1.5 border px-2.5 font-mono text-xs font-semibold tabular-nums transition-opacity hover:opacity-90 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-zinc-900 lg:inline-flex dark:focus-visible:outline-lava"
         :class="
           props.wcagFailCount > 0
-            ? 'border-red-700 bg-red-700 text-white'
-            : 'border-emerald-800 bg-emerald-800 text-white'
+            ? 'border-red-700 bg-red-700 text-white dark:border-red-500 dark:bg-red-600'
+            : 'border-emerald-800 bg-emerald-800 text-white dark:border-emerald-600 dark:bg-emerald-700'
         "
         title="跳至無障礙檢核"
         @click="emit('focus-wcag')"
@@ -94,8 +107,12 @@ const redoAriaLabel = computed(() =>
       </button>
 
       <div
-        class="inline-flex h-9 shrink-0 items-stretch border bg-white"
-        :class="props.canUndo || props.canRedo ? 'border-zinc-900' : 'border-zinc-300'"
+        class="inline-flex h-9 shrink-0 items-stretch border bg-white dark:bg-gorilla-recess"
+        :class="
+          props.canUndo || props.canRedo
+            ? 'border-zinc-900 dark:border-gorilla-border-strong'
+            : 'border-zinc-300 dark:border-gorilla-divider'
+        "
       >
         <button
           type="button"
@@ -103,11 +120,11 @@ const redoAriaLabel = computed(() =>
           :disabled="!props.canUndo"
           :title="undoTitle"
           :aria-label="undoAriaLabel"
-          class="inline-flex h-full w-9 items-center justify-center gap-1 text-xs font-medium transition-colors focus-visible:outline-2 focus-visible:outline-offset-[-2px] focus-visible:outline-zinc-900 sm:w-auto sm:px-2.5"
+          class="inline-flex h-full w-9 items-center justify-center gap-1 text-xs font-medium transition-colors focus-visible:outline-2 focus-visible:outline-offset-[-2px] focus-visible:outline-zinc-900 sm:w-auto sm:px-2.5 dark:focus-visible:outline-lava"
           :class="
             props.canUndo
-              ? 'cursor-pointer bg-white text-zinc-900 hover:bg-zinc-100'
-              : 'cursor-not-allowed bg-zinc-50 text-zinc-400'
+              ? 'cursor-pointer bg-white text-zinc-900 hover:bg-zinc-100 dark:bg-gorilla-recess dark:text-zinc-100 dark:hover:bg-gorilla-hover'
+              : 'cursor-not-allowed bg-zinc-50 text-zinc-400 dark:bg-gorilla-disabled dark:text-zinc-500'
           "
           @click="emit('undo')"
         >
@@ -121,12 +138,14 @@ const redoAriaLabel = computed(() =>
           :disabled="!props.canRedo"
           :title="redoTitle"
           :aria-label="redoAriaLabel"
-          class="inline-flex h-full w-9 items-center justify-center gap-1 border-l text-xs font-medium transition-colors focus-visible:outline-2 focus-visible:outline-offset-[-2px] focus-visible:outline-zinc-900 sm:w-auto sm:px-2.5"
+          class="inline-flex h-full w-9 items-center justify-center gap-1 border-l text-xs font-medium transition-colors focus-visible:outline-2 focus-visible:outline-offset-[-2px] focus-visible:outline-zinc-900 sm:w-auto sm:px-2.5 dark:focus-visible:outline-lava"
           :class="[
-            props.canUndo || props.canRedo ? 'border-zinc-900' : 'border-zinc-300',
+            props.canUndo || props.canRedo
+              ? 'border-zinc-900 dark:border-gorilla-border-strong'
+              : 'border-zinc-300 dark:border-gorilla-divider',
             props.canRedo
-              ? 'cursor-pointer bg-white text-zinc-900 hover:bg-zinc-100'
-              : 'cursor-not-allowed bg-zinc-50 text-zinc-400',
+              ? 'cursor-pointer bg-white text-zinc-900 hover:bg-zinc-100 dark:bg-gorilla-recess dark:text-zinc-100 dark:hover:bg-gorilla-hover'
+              : 'cursor-not-allowed bg-zinc-50 text-zinc-400 dark:bg-gorilla-disabled dark:text-zinc-500',
           ]"
           @click="emit('redo')"
         >
@@ -140,11 +159,11 @@ const redoAriaLabel = computed(() =>
         data-testid="header-reset-btn"
         :disabled="!props.canReset"
         title="重設為預設色票與設定"
-        class="hidden h-9 items-center border px-2.5 text-xs font-medium transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-zinc-900 md:inline-flex"
+        class="hidden h-9 items-center border px-2.5 text-xs font-medium transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-zinc-900 md:inline-flex dark:focus-visible:outline-lava"
         :class="
           props.canReset
-            ? 'cursor-pointer border-zinc-900 bg-white text-zinc-900 hover:bg-zinc-100'
-            : 'cursor-not-allowed border-zinc-300 bg-zinc-50 text-zinc-400'
+            ? 'cursor-pointer border-zinc-900 bg-white text-zinc-900 hover:bg-zinc-100 dark:border-gorilla-border-strong dark:bg-gorilla-recess dark:text-zinc-100 dark:hover:bg-gorilla-hover'
+            : 'cursor-not-allowed border-zinc-300 bg-zinc-50 text-zinc-400 dark:border-gorilla-divider dark:bg-gorilla-disabled dark:text-zinc-500'
         "
         @click="emit('reset')"
       >
@@ -153,11 +172,24 @@ const redoAriaLabel = computed(() =>
 
       <button
         type="button"
+        data-testid="header-theme-toggle-btn"
+        :aria-pressed="isDarkTheme"
+        :aria-label="themeToggleLabel"
+        :title="themeToggleLabel"
+        class="inline-flex h-9 w-9 shrink-0 cursor-pointer items-center justify-center border border-zinc-900 bg-white text-zinc-900 transition-colors hover:bg-zinc-100 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-zinc-900 dark:border-gorilla-border-strong dark:bg-gorilla-recess dark:text-lava dark:hover:border-lava dark:hover:bg-gorilla-hover dark:focus-visible:outline-lava"
+        @click="emit('toggle-theme')"
+      >
+        <Sun v-if="isDarkTheme" class="h-4 w-4 shrink-0" aria-hidden="true" />
+        <Moon v-else class="h-4 w-4 shrink-0" aria-hidden="true" />
+      </button>
+
+      <button
+        type="button"
         data-testid="header-help-btn"
         aria-label="使用說明與快捷鍵"
         title="使用說明與快捷鍵 (?)"
         aria-haspopup="dialog"
-        class="inline-flex h-9 w-9 shrink-0 cursor-pointer items-center justify-center border border-zinc-900 bg-white text-zinc-900 transition-colors hover:bg-zinc-100 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-zinc-900"
+        class="inline-flex h-9 w-9 shrink-0 cursor-pointer items-center justify-center border border-zinc-900 bg-white text-zinc-900 transition-colors hover:bg-zinc-100 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-zinc-900 dark:border-gorilla-border-strong dark:bg-gorilla-recess dark:text-zinc-100 dark:hover:bg-gorilla-hover dark:focus-visible:outline-lava"
         @click="emit('open-help')"
       >
         <CircleHelp class="h-4 w-4 shrink-0" aria-hidden="true" />
@@ -166,7 +198,7 @@ const redoAriaLabel = computed(() =>
       <button
         type="button"
         data-testid="header-export-btn"
-        class="inline-flex h-9 shrink-0 cursor-pointer items-center gap-1.5 border border-zinc-900 bg-zinc-900 px-2.5 text-xs font-medium text-white transition-colors hover:bg-zinc-800 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-zinc-900 sm:gap-2 sm:px-3.5 sm:text-[13px]"
+        class="inline-flex h-9 shrink-0 cursor-pointer items-center gap-1.5 border border-zinc-900 bg-zinc-900 px-2.5 text-xs font-medium text-white transition-colors hover:bg-zinc-800 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-zinc-900 sm:gap-2 sm:px-3.5 sm:text-[13px] dark:border-lava dark:bg-lava dark:text-lava-ink dark:hover:bg-lava-hover dark:focus-visible:outline-white"
         @click="emit('open-export')"
       >
         <Code2 class="h-4 w-4 shrink-0" aria-hidden="true" />

@@ -12,6 +12,7 @@ import WorkbenchHeader from '@/components/layout/WorkbenchHeader.vue';
 import PreviewStage from '@/components/preview/PreviewStage.vue';
 import { useBookmarkStore } from '@/stores/useBookmarkStore';
 import { useTokenStore } from '@/stores/useTokenStore';
+import { useWorkbenchThemeStore } from '@/stores/useWorkbenchThemeStore';
 import type {
   ExportFormat,
   LocalColorBookmark,
@@ -37,6 +38,7 @@ interface ToastState {
 
 const tokenStore = useTokenStore();
 const bookmarkStore = useBookmarkStore();
+const themeStore = useWorkbenchThemeStore();
 const activeControlTab = ref<WorkbenchControlTab>('controls');
 const isExportOpen = ref(false);
 const isHelpOpen = ref(false);
@@ -424,7 +426,9 @@ defineExpose({ showToast });
 </script>
 
 <template>
-  <div class="workbench-app-shell flex min-h-screen flex-col bg-white text-zinc-900">
+  <div
+    class="workbench-app-shell flex min-h-screen flex-col bg-white text-zinc-900 dark:bg-gorilla dark:text-zinc-100"
+  >
     <WorkbenchHeader
       :wcag-pass-count="tokenStore.wcagPassCount"
       :wcag-total-count="wcagTotalCount"
@@ -434,8 +438,10 @@ defineExpose({ showToast });
       :undo-label="tokenStore.nextUndoLabel"
       :redo-label="tokenStore.nextRedoLabel"
       :can-reset="!tokenStore.isDefaultTokens"
+      :workbench-theme="themeStore.theme"
       @open-help="openHelpModal"
       @open-export="openExportModal"
+      @toggle-theme="themeStore.toggleTheme()"
       @undo="handleUndo"
       @redo="handleRedo"
       @reset="handleReset"
@@ -447,7 +453,7 @@ defineExpose({ showToast });
     >
       <aside
         ref="desktopAsideRef"
-        class="hidden border-b border-zinc-900 bg-white lg:block lg:min-h-0 lg:overflow-x-hidden lg:overflow-y-auto lg:overscroll-contain lg:border-r lg:border-b-0 lg:[scrollbar-gutter:stable]"
+        class="hidden border-b border-zinc-900 bg-white lg:block lg:min-h-0 lg:overflow-x-hidden lg:overflow-y-auto lg:overscroll-contain lg:border-r lg:border-b-0 lg:[scrollbar-gutter:stable] dark:border-gorilla-border-strong dark:bg-gorilla"
       >
         <ControlPanelTabs
           v-model="activeControlTab"
@@ -497,16 +503,16 @@ defineExpose({ showToast });
     <div
       data-testid="mobile-bottom-action-bar"
       :inert="isDrawerOpen"
-      class="fixed inset-x-0 bottom-0 z-30 border-t border-zinc-900 bg-white px-3 py-2.5 pb-[max(0.625rem,env(safe-area-inset-bottom,0px))] lg:hidden"
+      class="fixed inset-x-0 bottom-0 z-30 border-t border-zinc-900 bg-white px-3 py-2.5 pb-[max(0.625rem,env(safe-area-inset-bottom,0px))] lg:hidden dark:border-gorilla-border-strong dark:bg-gorilla"
     >
-      <div class="flex border border-zinc-900 bg-zinc-900">
+      <div class="flex border border-zinc-900 bg-zinc-900 dark:border-lava dark:bg-lava">
         <button
           ref="mobileTriggerRef"
           type="button"
           data-testid="mobile-drawer-trigger"
           :aria-expanded="isDrawerOpen"
           aria-controls="mobile-control-drawer"
-          class="flex min-h-11 flex-1 cursor-pointer items-center gap-2 bg-zinc-900 px-3.5 py-2 text-xs font-medium text-white transition-colors hover:bg-zinc-800 focus-visible:outline-2 focus-visible:outline-offset-[-2px] focus-visible:outline-white"
+          class="flex min-h-11 flex-1 cursor-pointer items-center gap-2 bg-zinc-900 px-3.5 py-2 text-xs font-medium text-white transition-colors hover:bg-zinc-800 focus-visible:outline-2 focus-visible:outline-offset-[-2px] focus-visible:outline-white dark:bg-lava dark:text-lava-ink dark:hover:bg-lava-hover dark:focus-visible:outline-white"
           @click="openMobileDrawer"
         >
           <SlidersHorizontal class="h-4 w-4 shrink-0" aria-hidden="true" />
@@ -519,9 +525,11 @@ defineExpose({ showToast });
           data-testid="mobile-wcag-badge"
           aria-label="開啟抽屜並跳至無障礙檢核"
           title="開啟並跳至無障礙檢核"
-          class="inline-flex min-h-11 shrink-0 cursor-pointer items-center border-l border-white/25 px-3 py-2 font-mono text-xs font-semibold tabular-nums transition-opacity hover:opacity-90 focus-visible:outline-2 focus-visible:outline-offset-[-2px] focus-visible:outline-white"
+          class="inline-flex min-h-11 shrink-0 cursor-pointer items-center border-l border-white/25 px-3 py-2 font-mono text-xs font-semibold tabular-nums transition-opacity hover:opacity-90 focus-visible:outline-2 focus-visible:outline-offset-[-2px] focus-visible:outline-white dark:border-lava-ink/25"
           :class="
-            tokenStore.wcagFailCount > 0 ? 'bg-red-700 text-white' : 'bg-emerald-800 text-white'
+            tokenStore.wcagFailCount > 0
+              ? 'bg-red-700 text-white dark:bg-red-600'
+              : 'bg-emerald-800 text-white dark:bg-emerald-700'
           "
           @click="openMobileDrawerAtWcag"
         >

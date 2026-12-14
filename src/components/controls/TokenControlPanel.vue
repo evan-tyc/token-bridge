@@ -102,7 +102,9 @@ function handleApplyDualBgFix(polarity: DualBackgroundPolarity): void {
 </script>
 
 <template>
-  <div class="divide-y divide-zinc-200 bg-white text-zinc-900">
+  <div
+    class="divide-y divide-zinc-200 bg-white text-zinc-900 dark:divide-gorilla-divider dark:bg-gorilla dark:text-zinc-100"
+  >
     <PresetSwatches
       :presets="TOKEN_PRESETS"
       :active-preset-id="tokenStore.activePresetId"
@@ -116,11 +118,11 @@ function handleApplyDualBgFix(polarity: DualBackgroundPolarity): void {
         data-testid="mobile-reset-btn"
         :disabled="!props.canReset"
         title="重設為預設色票與設定"
-        class="inline-flex h-9 w-full items-center justify-center gap-1.5 border text-xs font-medium transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-zinc-900"
+        class="inline-flex h-9 w-full items-center justify-center gap-1.5 border text-xs font-medium transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-zinc-900 dark:focus-visible:outline-lava"
         :class="
           props.canReset
-            ? 'cursor-pointer border-zinc-900 bg-white text-zinc-900 hover:bg-zinc-100'
-            : 'cursor-not-allowed border-zinc-300 bg-zinc-50 text-zinc-400'
+            ? 'cursor-pointer border-zinc-900 bg-white text-zinc-900 hover:bg-zinc-100 dark:border-gorilla-border-strong dark:bg-gorilla-recess dark:text-zinc-100 dark:hover:bg-gorilla-hover'
+            : 'cursor-not-allowed border-zinc-300 bg-zinc-50 text-zinc-400 dark:border-gorilla-divider dark:bg-gorilla-disabled dark:text-zinc-500'
         "
         @click="emit('reset')"
       >
@@ -132,17 +134,19 @@ function handleApplyDualBgFix(polarity: DualBackgroundPolarity): void {
     <section :aria-labelledby="scopedId('section-colors-heading')" class="@container px-4 py-3.5">
       <div class="mb-2.5 flex items-center justify-between gap-2">
         <div class="flex items-center gap-2">
-          <span class="bg-zinc-900 px-1.5 py-0.5 font-mono text-xs font-semibold text-white">
+          <span
+            class="bg-zinc-900 px-1.5 py-0.5 font-mono text-xs font-semibold text-white dark:bg-lava dark:text-lava-ink"
+          >
             01
           </span>
           <h2
             :id="scopedId('section-colors-heading')"
-            class="text-sm font-semibold tracking-wide text-zinc-900"
+            class="text-sm font-semibold tracking-wide text-zinc-900 dark:text-zinc-100"
           >
             色彩配置
           </h2>
         </div>
-        <span class="font-mono text-xs text-zinc-500">6 TOKENS</span>
+        <span class="font-mono text-xs text-zinc-500 dark:text-gorilla-muted">6 TOKENS</span>
       </div>
 
       <div class="grid grid-cols-1 gap-2.5 @[20rem]:grid-cols-2 lg:grid-cols-2">
@@ -174,17 +178,19 @@ function handleApplyDualBgFix(polarity: DualBackgroundPolarity): void {
     <section :aria-labelledby="scopedId('section-scale-heading')" class="px-4 py-3.5">
       <div class="mb-2.5 flex items-center justify-between gap-2">
         <div class="flex items-center gap-2">
-          <span class="bg-zinc-900 px-1.5 py-0.5 font-mono text-xs font-semibold text-white">
+          <span
+            class="bg-zinc-900 px-1.5 py-0.5 font-mono text-xs font-semibold text-white dark:bg-lava dark:text-lava-ink"
+          >
             03
           </span>
           <h2
             :id="scopedId('section-scale-heading')"
-            class="text-sm font-semibold tracking-wide text-zinc-900"
+            class="text-sm font-semibold tracking-wide text-zinc-900 dark:text-zinc-100"
           >
             圓角與字級
           </h2>
         </div>
-        <span class="font-mono text-xs text-zinc-500">SCALE</span>
+        <span class="font-mono text-xs text-zinc-500 dark:text-gorilla-muted">SCALE</span>
       </div>
 
       <div class="space-y-3">

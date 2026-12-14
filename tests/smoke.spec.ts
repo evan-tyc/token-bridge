@@ -4,6 +4,7 @@ import { createPinia } from 'pinia';
 import App from '@/App.vue';
 import { createDefaultTokens, TOKEN_PRESETS } from '@/constants/tokens';
 import { useTokenStore } from '@/stores/useTokenStore';
+import { WORKBENCH_THEME_STORAGE_KEY } from '@/stores/useWorkbenchThemeStore';
 import { encodeTokensToShareParam } from '@/utils/shareUrl';
 
 describe('App', () => {
@@ -31,6 +32,8 @@ describe('App', () => {
     }
     window.history.replaceState(null, '', '/');
     window.localStorage.clear();
+    document.documentElement.classList.remove('dark');
+    delete document.documentElement.dataset.workbenchTheme;
   });
 
   it('renders v1.0 workbench sections, swatches, segmented font size, WCAG summary, and 4 preview components', async () => {
@@ -870,6 +873,41 @@ describe('App', () => {
     expect(wrapper.get('[role="status"]').text()).toContain('已套用書籤「青藍初版」');
     await wrapper.get('[data-testid="toast-action-button"]').trigger('click');
     expect(tokenStore.tokens.colors.primary).toBe('#C2410C');
+
+    wrapper.unmount();
+  });
+
+  it('toggles workbench dark theme independently of preview tokens and Undo history', async () => {
+    const pinia = createPinia();
+    const wrapper = mount(App, {
+      attachTo: document.body,
+      global: {
+        plugins: [pinia],
+      },
+    });
+    const tokenStore = useTokenStore(pinia);
+    const frame = wrapper.get('[data-testid="preview-viewport-frame"]');
+    const initialBg = frame.attributes('style');
+    expect(initialBg).toContain('--preview-background: #F8FAFC');
+
+    const themeBtn = wrapper.get('[data-testid="header-theme-toggle-btn"]');
+    expect(themeBtn.attributes('aria-pressed')).toBe('false');
+    expect(document.documentElement.classList.contains('dark')).toBe(false);
+
+    await themeBtn.trigger('click');
+    await wrapper.vm.$nextTick();
+
+    expect(themeBtn.attributes('aria-pressed')).toBe('true');
+    expect(document.documentElement.classList.contains('dark')).toBe(true);
+    expect(window.localStorage.getItem(WORKBENCH_THEME_STORAGE_KEY)).toBe('dark');
+    expect(tokenStore.canUndo).toBe(false);
+    expect(frame.attributes('style')).toContain('--preview-background: #F8FAFC');
+
+    await themeBtn.trigger('click');
+    await wrapper.vm.$nextTick();
+    expect(themeBtn.attributes('aria-pressed')).toBe('false');
+    expect(document.documentElement.classList.contains('dark')).toBe(false);
+    expect(window.localStorage.getItem(WORKBENCH_THEME_STORAGE_KEY)).toBe('light');
 
     wrapper.unmount();
   });

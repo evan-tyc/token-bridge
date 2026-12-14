@@ -61,12 +61,19 @@ function handleKeydown(event: KeyboardEvent, currentIndex: number): void {
 </script>
 
 <template>
-  <div class="space-y-2 border border-zinc-300 bg-white px-3 py-2.5">
+  <div
+    class="space-y-2 border border-zinc-300 bg-white px-3 py-2.5 dark:border-gorilla-border dark:bg-gorilla-recess"
+  >
     <div class="flex items-center justify-between gap-2">
-      <span :id="`${props.id}-label`" class="text-[13px] font-medium text-zinc-900">
+      <span
+        :id="`${props.id}-label`"
+        class="text-[13px] font-medium text-zinc-900 dark:text-zinc-100"
+      >
         {{ props.label }}
       </span>
-      <span class="w-12 text-right font-mono text-[13px] font-semibold text-zinc-900 tabular-nums">
+      <span
+        class="w-12 text-right font-mono text-[13px] font-semibold text-zinc-900 tabular-nums dark:text-zinc-100"
+      >
         {{ props.modelValue }}px
       </span>
     </div>
@@ -74,7 +81,7 @@ function handleKeydown(event: KeyboardEvent, currentIndex: number): void {
     <div
       role="radiogroup"
       :aria-labelledby="`${props.id}-label`"
-      class="grid grid-cols-5 border border-zinc-300 bg-white"
+      class="grid grid-cols-5 border border-zinc-300 bg-white dark:border-gorilla-border-strong dark:bg-gorilla"
     >
       <button
         v-for="(option, index) in props.options"
@@ -85,12 +92,12 @@ function handleKeydown(event: KeyboardEvent, currentIndex: number): void {
         :aria-checked="option === props.modelValue"
         :aria-label="`${option} px`"
         :tabindex="option === props.modelValue ? 0 : -1"
-        class="min-h-10 cursor-pointer font-mono text-[13px] font-medium tabular-nums transition-colors focus-visible:outline-2 focus-visible:outline-offset-[-2px] focus-visible:outline-zinc-900"
+        class="min-h-10 cursor-pointer font-mono text-[13px] font-medium tabular-nums transition-colors focus-visible:outline-2 focus-visible:outline-offset-[-2px] focus-visible:outline-zinc-900 dark:focus-visible:outline-lava"
         :class="[
-          index > 0 ? 'border-l border-zinc-300' : '',
+          index > 0 ? 'border-l border-zinc-300 dark:border-gorilla-border-strong' : '',
           option === props.modelValue
-            ? 'bg-zinc-900 text-white focus-visible:outline-white'
-            : 'bg-white text-zinc-800 hover:bg-zinc-100',
+            ? 'bg-zinc-900 text-white focus-visible:outline-white dark:bg-lava dark:text-lava-ink dark:focus-visible:outline-white'
+            : 'bg-white text-zinc-800 hover:bg-zinc-100 dark:bg-gorilla dark:text-zinc-200 dark:hover:bg-gorilla-hover',
         ]"
         @click="selectByIndex(index)"
         @keydown="handleKeydown($event, index)"

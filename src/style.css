@@ -1,16 +1,36 @@
 @import 'tailwindcss';
 
+@custom-variant dark (&:where(.dark, .dark *));
+
 @theme {
   --font-sans:
     'Inter', 'Noto Sans TC', 'PingFang TC', 'Microsoft JhengHei', ui-sans-serif, system-ui,
     sans-serif;
   --font-mono: 'JetBrains Mono', ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+
+  --color-lava: #f27d16;
+  --color-lava-hover: #ff8f2b;
+  --color-lava-ink: #161616;
+  --color-gorilla: #333333;
+  --color-gorilla-canvas: #242424;
+  --color-gorilla-recess: #292929;
+  --color-gorilla-hover: #3e3e3e;
+  --color-gorilla-border: #4a4a4a;
+  --color-gorilla-border-strong: #5c5c5c;
+  --color-gorilla-divider: #424242;
+  --color-gorilla-disabled: #2b2b2b;
+  --color-gorilla-muted: #a8a8a8;
 }
 
 .workbench-dot-grid {
   background-color: #f4f4f5;
   background-image: radial-gradient(#d4d4d8 1px, transparent 1px);
   background-size: 16px 16px;
+}
+
+.dark .workbench-dot-grid {
+  background-color: #242424;
+  background-image: radial-gradient(#4a4a4a 1px, transparent 1px);
 }
 
 /* WCAG 1.4.12 文字間距壓力測試（僅作用於預覽受控內容層） */
@@ -31,11 +51,24 @@
   margin-bottom: 2em !important;
 }
 
+:root {
+  color-scheme: light;
+}
+
+:root.dark {
+  color-scheme: dark;
+}
+
 body {
   background-color: #ffffff;
   color: #18181b;
   font-family: var(--font-sans);
   -webkit-font-smoothing: antialiased;
+}
+
+.dark body {
+  background-color: #333333;
+  color: #f5f5f5;
 }
 
 .console-slider {
@@ -121,6 +154,54 @@ body {
   transform: scale(1.18);
   background-color: #18181b;
   box-shadow: 0 0 0 4px rgb(24 24 27 / 0.18);
+}
+
+.dark .console-slider:focus-visible {
+  outline-color: #f27d16;
+}
+
+.dark .console-slider::-webkit-slider-runnable-track {
+  background: linear-gradient(
+    to right,
+    #f27d16 var(--slider-progress, 0%),
+    #4a4a4a var(--slider-progress, 0%)
+  );
+}
+
+.dark .console-slider::-webkit-slider-thumb {
+  background-color: #292929;
+  border-color: #f27d16;
+}
+
+.dark .console-slider:hover::-webkit-slider-thumb {
+  box-shadow: 0 0 0 3px rgb(242 125 22 / 0.22);
+}
+
+.dark .console-slider:active::-webkit-slider-thumb {
+  background-color: #f27d16;
+  box-shadow: 0 0 0 4px rgb(242 125 22 / 0.34);
+}
+
+.dark .console-slider::-moz-range-track {
+  background-color: #4a4a4a;
+}
+
+.dark .console-slider::-moz-range-progress {
+  background-color: #f27d16;
+}
+
+.dark .console-slider::-moz-range-thumb {
+  background-color: #292929;
+  border-color: #f27d16;
+}
+
+.dark .console-slider:hover::-moz-range-thumb {
+  box-shadow: 0 0 0 3px rgb(242 125 22 / 0.22);
+}
+
+.dark .console-slider:active::-moz-range-thumb {
+  background-color: #f27d16;
+  box-shadow: 0 0 0 4px rgb(242 125 22 / 0.34);
 }
 
 .mobile-drawer-half {

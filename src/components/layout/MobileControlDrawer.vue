@@ -4,9 +4,9 @@ import { nextTick, onBeforeUnmount, ref, watch } from 'vue';
 import { scrollElementInsideContainer } from '@/utils/scroll';
 
 const BADGE_TONE_CLASS_MAP: Record<'success' | 'danger' | 'neutral', string> = {
-  danger: 'bg-red-700 text-white',
-  success: 'bg-emerald-800 text-white',
-  neutral: 'bg-zinc-900 text-white',
+  danger: 'bg-red-700 text-white dark:bg-red-600',
+  success: 'bg-emerald-800 text-white dark:bg-emerald-700',
+  neutral: 'bg-zinc-900 text-white dark:bg-lava dark:text-lava-ink',
 };
 
 const props = withDefaults(
@@ -173,16 +173,16 @@ onBeforeUnmount(() => {
     aria-modal="false"
     :aria-labelledby="`${props.drawerId}-title`"
     :data-testid="props.drawerId"
-    class="fixed inset-x-0 bottom-0 z-40 flex flex-col border-t-2 border-zinc-900 bg-white shadow-2xl transition-[height] duration-200 motion-reduce:transition-none lg:hidden"
+    class="fixed inset-x-0 bottom-0 z-40 flex flex-col border-t-2 border-zinc-900 bg-white shadow-2xl transition-[height] duration-200 motion-reduce:transition-none lg:hidden dark:border-lava dark:bg-gorilla"
     :class="props.expanded ? 'mobile-drawer-expanded' : 'mobile-drawer-half'"
   >
     <div
-      class="flex shrink-0 items-center justify-between gap-2 border-b border-zinc-900 bg-zinc-50 px-3.5 py-2.5"
+      class="flex shrink-0 items-center justify-between gap-2 border-b border-zinc-900 bg-zinc-50 px-3.5 py-2.5 dark:border-gorilla-border-strong dark:bg-gorilla-recess"
     >
       <div class="flex min-w-0 items-center gap-2">
         <h2
           :id="`${props.drawerId}-title`"
-          class="text-[13px] font-semibold tracking-wide text-zinc-900"
+          class="text-[13px] font-semibold tracking-wide text-zinc-900 dark:text-zinc-100"
         >
           {{ props.title }}
         </h2>
@@ -192,7 +192,7 @@ onBeforeUnmount(() => {
           data-testid="drawer-badge"
           aria-label="跳至無障礙檢核"
           title="跳至無障礙檢核"
-          class="inline-flex cursor-pointer items-center px-2 py-1 font-mono text-[11px] font-semibold tabular-nums transition-opacity hover:opacity-90 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-zinc-900"
+          class="inline-flex cursor-pointer items-center px-2 py-1 font-mono text-[11px] font-semibold tabular-nums transition-opacity hover:opacity-90 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-zinc-900 dark:focus-visible:outline-lava"
           :class="BADGE_TONE_CLASS_MAP[props.badgeTone]"
           @click="emit('badge-click')"
         >
@@ -207,7 +207,7 @@ onBeforeUnmount(() => {
           data-testid="drawer-toggle-expand"
           :aria-expanded="props.expanded"
           :aria-label="props.expanded ? `收合${props.title}抽屜高度` : `展開${props.title}抽屜高度`"
-          class="inline-flex h-9 cursor-pointer items-center gap-1 border border-zinc-900 bg-white px-3 font-mono text-xs font-medium text-zinc-900 transition-colors hover:bg-zinc-100 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-zinc-900"
+          class="inline-flex h-9 cursor-pointer items-center gap-1 border border-zinc-900 bg-white px-3 font-mono text-xs font-medium text-zinc-900 transition-colors hover:bg-zinc-100 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-zinc-900 dark:border-gorilla-border-strong dark:bg-gorilla dark:text-zinc-100 dark:hover:bg-gorilla-hover dark:focus-visible:outline-lava"
           @click="emit('toggle-expand')"
         >
           <ChevronDown v-if="props.expanded" class="h-3.5 w-3.5" aria-hidden="true" />
@@ -219,7 +219,7 @@ onBeforeUnmount(() => {
           type="button"
           data-testid="drawer-close-button"
           :aria-label="`關閉${props.title}抽屜`"
-          class="inline-flex h-9 w-9 cursor-pointer items-center justify-center border border-zinc-900 bg-white text-zinc-900 transition-colors hover:bg-zinc-100 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-zinc-900"
+          class="inline-flex h-9 w-9 cursor-pointer items-center justify-center border border-zinc-900 bg-white text-zinc-900 transition-colors hover:bg-zinc-100 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-zinc-900 dark:border-gorilla-border-strong dark:bg-gorilla dark:text-zinc-100 dark:hover:bg-gorilla-hover dark:focus-visible:outline-lava"
           @click="emit('close')"
         >
           <X class="h-4 w-4" aria-hidden="true" />

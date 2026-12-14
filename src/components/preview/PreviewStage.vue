@@ -116,13 +116,17 @@ function handleViewportKeydown(event: KeyboardEvent, currentIndex: number): void
     </svg>
 
     <div
-      class="flex shrink-0 flex-wrap items-center justify-between gap-2 border-b border-zinc-900 bg-white px-4 py-2 sm:px-5"
+      class="flex shrink-0 flex-wrap items-center justify-between gap-2 border-b border-zinc-900 bg-white px-4 py-2 sm:px-5 dark:border-gorilla-border-strong dark:bg-gorilla"
     >
       <div class="flex items-center gap-2">
-        <span class="hidden font-mono text-xs font-medium text-zinc-700 lg:inline">
+        <span
+          class="hidden font-mono text-xs font-medium text-zinc-700 lg:inline dark:text-zinc-300"
+        >
           即時預覽 · {{ viewport === 'desktop' ? '桌機寬幅' : '手機 375px' }}
         </span>
-        <span class="font-mono text-xs font-medium text-zinc-700 lg:hidden">即時預覽</span>
+        <span class="font-mono text-xs font-medium text-zinc-700 lg:hidden dark:text-zinc-300">
+          即時預覽
+        </span>
       </div>
 
       <div class="flex items-center gap-2">
@@ -132,9 +136,11 @@ function handleViewportKeydown(event: KeyboardEvent, currentIndex: number): void
           data-testid="a11y-sim-toggle"
           :aria-expanded="isSimPanelOpen"
           aria-controls="preview-a11y-sim-panel"
-          class="inline-flex h-9 cursor-pointer items-center gap-1.5 border border-zinc-900 px-2.5 font-mono text-xs font-medium transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-zinc-900"
+          class="inline-flex h-9 cursor-pointer items-center gap-1.5 border border-zinc-900 px-2.5 font-mono text-xs font-medium transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-zinc-900 dark:border-gorilla-border-strong dark:focus-visible:outline-lava"
           :class="
-            isSimPanelOpen ? 'bg-zinc-900 text-white' : 'bg-white text-zinc-900 hover:bg-zinc-100'
+            isSimPanelOpen
+              ? 'bg-zinc-900 text-white dark:border-lava dark:bg-lava dark:text-lava-ink dark:focus-visible:outline-white'
+              : 'bg-white text-zinc-900 hover:bg-zinc-100 dark:bg-gorilla-recess dark:text-zinc-100 dark:hover:bg-gorilla-hover'
           "
           @click="toggleSimPanel"
         >
@@ -144,7 +150,11 @@ function handleViewportKeydown(event: KeyboardEvent, currentIndex: number): void
             v-if="activeSimCount > 0"
             data-testid="a11y-sim-active-count"
             class="inline-flex min-w-4 items-center justify-center px-1 font-mono text-[11px] leading-4 font-semibold tabular-nums"
-            :class="isSimPanelOpen ? 'bg-white text-zinc-900' : 'bg-zinc-900 text-white'"
+            :class="
+              isSimPanelOpen
+                ? 'bg-white text-zinc-900 dark:bg-lava-ink dark:text-lava'
+                : 'bg-zinc-900 text-white dark:bg-lava dark:text-lava-ink'
+            "
           >
             {{ activeSimCount }}
           </span>
@@ -159,7 +169,7 @@ function handleViewportKeydown(event: KeyboardEvent, currentIndex: number): void
         <div
           role="radiogroup"
           aria-label="預覽視角切換"
-          class="hidden h-9 min-w-[168px] grid-cols-2 border border-zinc-900 bg-white lg:grid"
+          class="hidden h-9 min-w-[168px] grid-cols-2 border border-zinc-900 bg-white lg:grid dark:border-gorilla-border-strong dark:bg-gorilla-recess"
         >
           <button
             v-for="(option, index) in VIEWPORT_OPTIONS"
@@ -170,12 +180,12 @@ function handleViewportKeydown(event: KeyboardEvent, currentIndex: number): void
             :data-testid="`viewport-option-${option.id}`"
             :aria-checked="viewport === option.id"
             :tabindex="viewport === option.id ? 0 : -1"
-            class="inline-flex h-full w-full cursor-pointer items-center justify-center gap-1.5 px-3 font-mono text-xs font-medium transition-colors focus-visible:outline-2 focus-visible:outline-offset-[-2px] focus-visible:outline-zinc-900"
+            class="inline-flex h-full w-full cursor-pointer items-center justify-center gap-1.5 px-3 font-mono text-xs font-medium transition-colors focus-visible:outline-2 focus-visible:outline-offset-[-2px] focus-visible:outline-zinc-900 dark:focus-visible:outline-lava"
             :class="[
-              index > 0 ? 'border-l border-zinc-900' : '',
+              index > 0 ? 'border-l border-zinc-900 dark:border-gorilla-border-strong' : '',
               viewport === option.id
-                ? 'bg-zinc-900 text-white focus-visible:outline-white'
-                : 'bg-white text-zinc-700 hover:bg-zinc-100',
+                ? 'bg-zinc-900 text-white focus-visible:outline-white dark:bg-lava dark:text-lava-ink dark:focus-visible:outline-white'
+                : 'bg-white text-zinc-700 hover:bg-zinc-100 dark:bg-gorilla-recess dark:text-zinc-200 dark:hover:bg-gorilla-hover',
             ]"
             @click="selectViewport(option.id)"
             @keydown="handleViewportKeydown($event, index)"
@@ -186,7 +196,10 @@ function handleViewportKeydown(event: KeyboardEvent, currentIndex: number): void
         </div>
       </div>
 
-      <p data-testid="viewport-narrow-hint" class="w-full text-xs text-zinc-600 lg:hidden">
+      <p
+        data-testid="viewport-narrow-hint"
+        class="w-full text-xs text-zinc-600 lg:hidden dark:text-gorilla-muted"
+      >
         於較寬螢幕開啟可切換桌機／手機雙視角
       </p>
     </div>
@@ -197,13 +210,13 @@ function handleViewportKeydown(event: KeyboardEvent, currentIndex: number): void
       data-testid="a11y-sim-panel"
       role="group"
       aria-label="無障礙檢視模擬（僅影響預覽，不改變 Token）"
-      class="flex shrink-0 flex-col gap-2 border-b border-zinc-900 bg-zinc-50 px-4 py-2.5 sm:px-5 lg:flex-row lg:flex-wrap lg:items-center lg:gap-x-4 lg:gap-y-2 lg:py-2"
+      class="flex shrink-0 flex-col gap-2 border-b border-zinc-900 bg-zinc-50 px-4 py-2.5 sm:px-5 lg:flex-row lg:flex-wrap lg:items-center lg:gap-x-4 lg:gap-y-2 lg:py-2 dark:border-gorilla-border-strong dark:bg-gorilla-recess"
       @keydown.esc="handleSimPanelEscape"
     >
       <div data-testid="a11y-sim-row-vision" class="flex w-full items-center gap-2 lg:w-auto">
         <span
           id="preview-sim-vision-label"
-          class="w-14 shrink-0 font-mono text-xs font-semibold whitespace-nowrap text-zinc-600 lg:w-auto"
+          class="w-14 shrink-0 font-mono text-xs font-semibold whitespace-nowrap text-zinc-600 lg:w-auto dark:text-gorilla-muted"
         >
           視覺
         </span>
@@ -219,7 +232,7 @@ function handleViewportKeydown(event: KeyboardEvent, currentIndex: number): void
       <div data-testid="a11y-sim-row-zoom" class="flex w-full items-center gap-2 lg:w-auto">
         <span
           id="preview-sim-zoom-label"
-          class="w-14 shrink-0 font-mono text-xs font-semibold whitespace-nowrap text-zinc-600 lg:w-auto"
+          class="w-14 shrink-0 font-mono text-xs font-semibold whitespace-nowrap text-zinc-600 lg:w-auto dark:text-gorilla-muted"
         >
           文字縮放
         </span>
@@ -242,11 +255,11 @@ function handleViewportKeydown(event: KeyboardEvent, currentIndex: number): void
           data-testid="a11y-spacing-toggle"
           :aria-pressed="simulation.textSpacingStress"
           title="WCAG 1.4.12 文字間距壓力測試：行高 1.5、段距 2em、字距 0.12em、詞距 0.16em"
-          class="inline-flex h-9 w-full cursor-pointer items-center justify-center border border-zinc-900 px-2.5 text-xs font-medium transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-zinc-900 lg:w-auto"
+          class="inline-flex h-9 w-full cursor-pointer items-center justify-center border border-zinc-900 px-2.5 text-xs font-medium transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-zinc-900 lg:w-auto dark:border-gorilla-border-strong dark:focus-visible:outline-lava"
           :class="
             simulation.textSpacingStress
-              ? 'bg-zinc-900 text-white'
-              : 'bg-white text-zinc-700 hover:bg-zinc-100'
+              ? 'bg-zinc-900 text-white dark:border-lava dark:bg-lava dark:text-lava-ink dark:focus-visible:outline-white'
+              : 'bg-white text-zinc-700 hover:bg-zinc-100 dark:bg-gorilla dark:text-zinc-200 dark:hover:bg-gorilla-hover'
           "
           @click="simulation.textSpacingStress = !simulation.textSpacingStress"
         >
@@ -257,11 +270,11 @@ function handleViewportKeydown(event: KeyboardEvent, currentIndex: number): void
           type="button"
           data-testid="a11y-sim-reset"
           :disabled="activeSimCount === 0"
-          class="inline-flex h-9 w-full items-center justify-center border px-2.5 text-xs font-medium transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-zinc-900 lg:ml-auto lg:w-auto"
+          class="inline-flex h-9 w-full items-center justify-center border px-2.5 text-xs font-medium transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-zinc-900 lg:ml-auto lg:w-auto dark:focus-visible:outline-lava"
           :class="
             activeSimCount > 0
-              ? 'cursor-pointer border-zinc-900 bg-white text-zinc-900 hover:bg-zinc-100'
-              : 'cursor-not-allowed border-zinc-300 bg-zinc-50 text-zinc-400'
+              ? 'cursor-pointer border-zinc-900 bg-white text-zinc-900 hover:bg-zinc-100 dark:border-gorilla-border-strong dark:bg-gorilla dark:text-zinc-100 dark:hover:bg-gorilla-hover'
+              : 'cursor-not-allowed border-zinc-300 bg-zinc-50 text-zinc-400 dark:border-gorilla-divider dark:bg-gorilla-disabled dark:text-zinc-500'
           "
           @click="resetSimulation"
         >
@@ -279,27 +292,27 @@ function handleViewportKeydown(event: KeyboardEvent, currentIndex: number): void
       <div
         data-testid="preview-viewport-frame"
         :data-viewport="viewport"
-        class="@container mx-auto flex w-full flex-col overflow-hidden border border-zinc-900/25 shadow-md ring-1 ring-zinc-900/10 transition-[max-width] duration-200 motion-reduce:transition-none lg:min-h-0 lg:max-h-full"
+        class="@container mx-auto flex w-full flex-col overflow-hidden border border-zinc-900/25 shadow-md ring-1 ring-zinc-900/10 transition-[max-width] duration-200 motion-reduce:transition-none lg:min-h-0 lg:max-h-full dark:border-gorilla-border-strong dark:ring-black/30"
         :class="
           viewport === 'mobile'
-            ? 'max-w-4xl lg:max-w-[375px] lg:rounded-[18px] lg:border-[6px] lg:border-zinc-900 lg:shadow-xl'
+            ? 'max-w-4xl lg:max-w-[375px] lg:rounded-[18px] lg:border-[6px] lg:border-zinc-900 lg:shadow-xl dark:lg:border-gorilla-border-strong'
             : 'max-w-4xl'
         "
         :style="[tokenStore.previewCssVars, tokenStore.previewSurfaceSemanticVars]"
       >
         <div
           data-testid="preview-demo-chrome"
-          class="flex shrink-0 items-center justify-between gap-2 border-b border-zinc-200 bg-zinc-100 px-3 py-2 text-xs text-zinc-700"
+          class="flex shrink-0 items-center justify-between gap-2 border-b border-zinc-200 bg-zinc-100 px-3 py-2 text-xs text-zinc-700 dark:border-gorilla-divider dark:bg-gorilla-recess dark:text-zinc-300"
           style="font-size: 12px"
         >
           <div class="flex shrink-0 items-center gap-1.5" aria-hidden="true">
-            <span class="h-2.5 w-2.5 rounded-full bg-zinc-300" />
-            <span class="h-2.5 w-2.5 rounded-full bg-zinc-300" />
-            <span class="h-2.5 w-2.5 rounded-full bg-zinc-300" />
+            <span class="h-2.5 w-2.5 rounded-full bg-zinc-300 dark:bg-gorilla-border-strong" />
+            <span class="h-2.5 w-2.5 rounded-full bg-zinc-300 dark:bg-gorilla-border-strong" />
+            <span class="h-2.5 w-2.5 rounded-full bg-zinc-300 dark:bg-gorilla-border-strong" />
           </div>
 
           <div
-            class="min-w-0 truncate border border-zinc-300 bg-white px-2.5 py-0.5 text-[11px] font-medium text-zinc-600"
+            class="min-w-0 truncate border border-zinc-300 bg-white px-2.5 py-0.5 text-[11px] font-medium text-zinc-600 dark:border-gorilla-border dark:bg-gorilla dark:text-zinc-200"
           >
             <span class="hidden @lg:inline">示範預覽 · 虛構公部門介面（非官方網站）</span>
             <span class="@lg:hidden">示範預覽 · 虛構介面（非官網）</span>
@@ -307,7 +320,7 @@ function handleViewportKeydown(event: KeyboardEvent, currentIndex: number): void
 
           <span
             data-testid="preview-demo-viewport-label"
-            class="shrink-0 font-mono text-[11px] font-medium text-zinc-500 tabular-nums"
+            class="shrink-0 font-mono text-[11px] font-medium text-zinc-500 tabular-nums dark:text-gorilla-muted"
           >
             <span class="hidden lg:inline">{{ viewport === 'mobile' ? '375px' : '寬幅' }}</span>
             <span class="lg:hidden">自適應</span>

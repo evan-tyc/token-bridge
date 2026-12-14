@@ -21,6 +21,7 @@ export type TokenSpacingDensity = 'compact' | 'comfortable' | 'spacious';
 export type TokenShadowElevation = 'flat' | 'soft' | 'elevated';
 export type ExportFormat = 'root' | 'tailwind' | 'dtcg' | 'stitch';
 export type WorkbenchControlTab = 'controls' | 'bookmarks';
+export type WorkbenchTheme = 'light' | 'dark';
 
 export interface TokenFontOption {
   id: TokenFontFamilyId;
