@@ -68,7 +68,7 @@ const themeToggleLabel = computed(() =>
 
 <template>
   <header
-    class="flex shrink-0 flex-wrap items-center justify-between gap-2 border-b border-zinc-900 bg-white px-4 py-2.5 sm:gap-3 sm:px-5 sm:py-3 dark:border-gorilla-border-strong dark:bg-gorilla"
+    class="flex shrink-0 items-center justify-between gap-2 border-b border-zinc-900 bg-white px-3 py-2.5 sm:gap-3 sm:px-5 sm:py-3 dark:border-gorilla-border-strong dark:bg-gorilla"
   >
     <div class="flex min-w-0 items-center gap-2.5 sm:gap-3">
       <div
@@ -78,7 +78,9 @@ const themeToggleLabel = computed(() =>
         <span class="font-mono text-xs font-semibold tracking-tighter">TB</span>
       </div>
       <div class="flex min-w-0 items-baseline gap-x-2">
-        <h1 class="truncate text-sm font-semibold tracking-tight text-zinc-900 dark:text-zinc-100">
+        <h1
+          class="sr-only text-sm font-semibold tracking-tight text-zinc-900 sm:not-sr-only sm:truncate dark:text-zinc-100"
+        >
           TokenBridge<span class="hidden sm:inline"> 設計對齊工作台</span>
         </h1>
         <span
@@ -89,7 +91,7 @@ const themeToggleLabel = computed(() =>
       </div>
     </div>
 
-    <div class="flex shrink-0 flex-wrap items-center gap-1.5 sm:gap-2">
+    <div class="flex shrink-0 items-center gap-1.5 sm:gap-2">
       <button
         type="button"
         data-testid="header-wcag-badge"
@@ -202,7 +204,7 @@ const themeToggleLabel = computed(() =>
         @click="emit('open-export')"
       >
         <Code2 class="h-4 w-4 shrink-0" aria-hidden="true" />
-        <span>匯出<span class="hidden min-[400px]:inline">／分享</span></span>
+        <span>匯出<span class="hidden sm:inline">／分享</span></span>
       </button>
     </div>
   </header>

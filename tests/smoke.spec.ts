@@ -911,4 +911,20 @@ describe('App', () => {
 
     wrapper.unmount();
   });
+
+  it('keeps header single-row on narrow screens by hiding brand text visually below sm', () => {
+    const wrapper = mount(App, {
+      global: {
+        plugins: [createPinia()],
+      },
+    });
+
+    const header = wrapper.get('header');
+    expect(header.classes()).not.toContain('flex-wrap');
+    const title = header.get('h1');
+    expect(title.classes()).toContain('sr-only');
+    expect(title.classes()).toContain('sm:not-sr-only');
+
+    wrapper.unmount();
+  });
 });
