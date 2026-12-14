@@ -140,7 +140,7 @@ function selectShadow(value: TokenShadowElevation): void {
             class="flex min-h-10 cursor-pointer flex-col items-start justify-center border px-2.5 py-1.5 text-left transition-colors focus-visible:outline-2 focus-visible:outline-offset-[-2px] focus-visible:outline-zinc-900 dark:focus-visible:outline-lava"
             :class="
               tokenStore.tokens.fontFamily === option.id
-                ? 'border-zinc-900 bg-zinc-900 text-white focus-visible:outline-white dark:border-lava dark:bg-lava dark:text-lava-ink dark:focus-visible:outline-white'
+                ? 'border-zinc-900 bg-zinc-900 text-white focus-visible:outline-white dark:border-lava dark:bg-lava dark:text-lava-ink dark:focus-visible:outline-lava-ink'
                 : 'border-zinc-300 bg-white text-zinc-800 hover:bg-zinc-100 dark:border-gorilla-border-strong dark:bg-gorilla dark:text-zinc-200 dark:hover:bg-gorilla-hover'
             "
             @click="selectFont(option.id)"
@@ -196,7 +196,7 @@ function selectShadow(value: TokenShadowElevation): void {
             :class="[
               index > 0 ? 'border-l border-zinc-300 dark:border-gorilla-border-strong' : '',
               tokenStore.tokens.spacingDensity === option.id
-                ? 'bg-zinc-900 text-white focus-visible:outline-white dark:bg-lava dark:text-lava-ink dark:focus-visible:outline-white'
+                ? 'bg-zinc-900 text-white focus-visible:outline-white dark:bg-lava dark:text-lava-ink dark:focus-visible:outline-lava-ink'
                 : 'bg-white text-zinc-800 hover:bg-zinc-100 dark:bg-gorilla dark:text-zinc-200 dark:hover:bg-gorilla-hover',
             ]"
             @click="selectSpacing(option.id)"
@@ -256,7 +256,7 @@ function selectShadow(value: TokenShadowElevation): void {
             :class="[
               index > 0 ? 'border-l border-zinc-300 dark:border-gorilla-border-strong' : '',
               tokenStore.tokens.shadowElevation === option.id
-                ? 'bg-zinc-900 text-white focus-visible:outline-white dark:bg-lava dark:text-lava-ink dark:focus-visible:outline-white'
+                ? 'bg-zinc-900 text-white focus-visible:outline-white dark:bg-lava dark:text-lava-ink dark:focus-visible:outline-lava-ink'
                 : 'bg-white text-zinc-800 hover:bg-zinc-100 dark:bg-gorilla dark:text-zinc-200 dark:hover:bg-gorilla-hover',
             ]"
             @click="selectShadow(option.id)"

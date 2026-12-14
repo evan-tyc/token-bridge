@@ -184,7 +184,7 @@ function handleViewportKeydown(event: KeyboardEvent, currentIndex: number): void
             :class="[
               index > 0 ? 'border-l border-zinc-900 dark:border-gorilla-border-strong' : '',
               viewport === option.id
-                ? 'bg-zinc-900 text-white focus-visible:outline-white dark:bg-lava dark:text-lava-ink dark:focus-visible:outline-white'
+                ? 'bg-zinc-900 text-white focus-visible:outline-white dark:bg-lava dark:text-lava-ink dark:focus-visible:outline-lava-ink'
                 : 'bg-white text-zinc-700 hover:bg-zinc-100 dark:bg-gorilla-recess dark:text-zinc-200 dark:hover:bg-gorilla-hover',
             ]"
             @click="selectViewport(option.id)"

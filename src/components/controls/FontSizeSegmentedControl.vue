@@ -96,7 +96,7 @@ function handleKeydown(event: KeyboardEvent, currentIndex: number): void {
         :class="[
           index > 0 ? 'border-l border-zinc-300 dark:border-gorilla-border-strong' : '',
           option === props.modelValue
-            ? 'bg-zinc-900 text-white focus-visible:outline-white dark:bg-lava dark:text-lava-ink dark:focus-visible:outline-white'
+            ? 'bg-zinc-900 text-white focus-visible:outline-white dark:bg-lava dark:text-lava-ink dark:focus-visible:outline-lava-ink'
             : 'bg-white text-zinc-800 hover:bg-zinc-100 dark:bg-gorilla dark:text-zinc-200 dark:hover:bg-gorilla-hover',
         ]"
         @click="selectByIndex(index)"

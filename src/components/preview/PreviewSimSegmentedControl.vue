@@ -82,7 +82,7 @@ function handleKeydown(event: KeyboardEvent, currentIndex: number): void {
         props.mono ? 'font-mono tabular-nums' : '',
         index > 0 ? 'border-l border-zinc-900 dark:border-gorilla-border-strong' : '',
         option.value === props.modelValue
-          ? 'bg-zinc-900 text-white focus-visible:outline-white dark:bg-lava dark:text-lava-ink dark:focus-visible:outline-white'
+          ? 'bg-zinc-900 text-white focus-visible:outline-white dark:bg-lava dark:text-lava-ink dark:focus-visible:outline-lava-ink'
           : 'bg-white text-zinc-700 hover:bg-zinc-100 dark:bg-gorilla dark:text-zinc-200 dark:hover:bg-gorilla-hover',
       ]"
       @click="selectByIndex(index)"

@@ -72,7 +72,7 @@ const themeToggleLabel = computed(() =>
   >
     <div class="flex min-w-0 items-center gap-2.5 sm:gap-3">
       <div
-        class="flex h-7 w-7 shrink-0 items-center justify-center border border-zinc-900 bg-zinc-900 text-white dark:border-lava dark:bg-lava dark:text-lava-ink"
+        class="flex h-7 w-7 shrink-0 items-center justify-center border border-brand bg-brand text-brand-ink"
         aria-hidden="true"
       >
         <span class="font-mono text-xs font-semibold tracking-tighter">TB</span>

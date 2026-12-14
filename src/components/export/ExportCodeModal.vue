@@ -399,7 +399,7 @@ function handleDownload(): void {
               class="inline-flex min-h-9 cursor-pointer items-center justify-center px-2 py-1.5 text-center font-mono text-xs font-medium transition-colors focus-visible:outline-2 focus-visible:outline-offset-[-2px]"
               :class="
                 activeFormat === tab.id
-                  ? 'bg-zinc-900 text-white focus-visible:outline-white dark:bg-lava dark:text-lava-ink dark:focus-visible:outline-white'
+                  ? 'bg-zinc-900 text-white focus-visible:outline-white dark:bg-lava dark:text-lava-ink dark:focus-visible:outline-lava-ink'
                   : 'bg-white text-zinc-700 hover:bg-zinc-100 focus-visible:outline-zinc-900 dark:bg-gorilla-recess dark:text-zinc-200 dark:hover:bg-gorilla-hover dark:focus-visible:outline-lava'
               "
               @click="activeFormat = tab.id"
