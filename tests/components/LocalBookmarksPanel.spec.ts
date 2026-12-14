@@ -1,0 +1,61 @@
+import { mount } from '@vue/test-utils';
+import { createPinia, setActivePinia } from 'pinia';
+import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import LocalBookmarksPanel from '@/components/controls/LocalBookmarksPanel.vue';
+import { useBookmarkStore } from '@/stores/useBookmarkStore';
+import { useTokenStore } from '@/stores/useTokenStore';
+
+describe('LocalBookmarksPanel', () => {
+  beforeEach(() => {
+    window.localStorage.clear();
+    setActivePinia(createPinia());
+  });
+
+  afterEach(() => {
+    window.localStorage.clear();
+  });
+
+  it('renders empty state, saves custom-named bookmark safely via text interpolation, and emits actions', async () => {
+    const tokenStore = useTokenStore();
+    const bookmarkStore = useBookmarkStore();
+    const wrapper = mount(LocalBookmarksPanel);
+
+    expect(wrapper.find('[data-testid="bookmarks-empty-state"]').exists()).toBe(true);
+    expect(wrapper.get('[data-testid="bookmarks-count-badge"]').text()).toBe('0 / 12');
+
+    // Verify XSS payload is escaped as plain text
+    await wrapper.get('#bookmark-name-input').setValue('<img src=x onerror=alert(1)>');
+    await wrapper.get('[data-testid="bookmark-save-btn"]').trigger('submit');
+    await wrapper.vm.$nextTick();
+
+    expect(bookmarkStore.bookmarks).toHaveLength(1);
+    expect(wrapper.find('[data-testid="bookmarks-empty-state"]').exists()).toBe(false);
+    expect(wrapper.get('[data-testid="bookmark-card"]').text()).toContain(
+      '<img src=x onerror=alert(1)>',
+    );
+    expect(wrapper.find('img').exists()).toBe(false);
+
+    // Save second bookmark with darker primary and pin as unique final
+    tokenStore.setColor('primary', '#15803D');
+    await wrapper.get('#bookmark-name-input').setValue('松綠版本');
+    await wrapper.get('[data-testid="bookmark-save-btn"]').trigger('submit');
+    await wrapper.vm.$nextTick();
+
+    const cards = wrapper.findAll('[data-testid="bookmark-card"]');
+    expect(cards).toHaveLength(2);
+
+    await cards[1]!.get('[data-testid="bookmark-like-btn"]').trigger('click');
+    await cards[1]!.get('[data-testid="bookmark-final-btn"]').trigger('click');
+    await cards[1]!.get('[data-testid="bookmark-apply-btn"]').trigger('click');
+
+    expect(wrapper.emitted('saved')).toHaveLength(2);
+    expect(wrapper.emitted('toggled-like')).toHaveLength(1);
+    expect(wrapper.emitted('toggled-final')).toHaveLength(1);
+    expect(wrapper.emitted('applied')).toHaveLength(1);
+    expect(wrapper.get('[data-testid="bookmark-final-badge"]').text()).toBe('唯一定案');
+
+    await wrapper.findAll('[data-testid="bookmark-delete-btn"]')[0]!.trigger('click');
+    expect(bookmarkStore.bookmarks).toHaveLength(1);
+    expect(wrapper.emitted('removed')).toHaveLength(1);
+  });
+});

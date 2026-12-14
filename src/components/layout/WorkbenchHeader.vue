@@ -72,7 +72,7 @@ const redoAriaLabel = computed(() =>
         <h1 class="truncate text-sm font-semibold tracking-tight text-zinc-900">
           TokenBridge<span class="hidden sm:inline"> 設計對齊工作台</span>
         </h1>
-        <span class="hidden shrink-0 font-mono text-xs text-zinc-500 sm:inline">v1.0</span>
+        <span class="hidden shrink-0 font-mono text-xs text-zinc-500 sm:inline">v1.1</span>
       </div>
     </div>
 

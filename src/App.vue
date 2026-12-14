@@ -1,15 +1,25 @@
 <script setup lang="ts">
 import { SlidersHorizontal } from 'lucide-vue-next';
-import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue';
+import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue';
 import AppToast from '@/components/common/AppToast.vue';
 import HelpModal from '@/components/common/HelpModal.vue';
+import ControlPanelTabs from '@/components/controls/ControlPanelTabs.vue';
+import LocalBookmarksPanel from '@/components/controls/LocalBookmarksPanel.vue';
 import TokenControlPanel from '@/components/controls/TokenControlPanel.vue';
 import ExportCodeModal from '@/components/export/ExportCodeModal.vue';
 import MobileControlDrawer from '@/components/layout/MobileControlDrawer.vue';
 import WorkbenchHeader from '@/components/layout/WorkbenchHeader.vue';
 import PreviewStage from '@/components/preview/PreviewStage.vue';
+import { useBookmarkStore } from '@/stores/useBookmarkStore';
 import { useTokenStore } from '@/stores/useTokenStore';
-import type { ExportFormat, TokenColorKey, TokenPreset, WcagFixOutcome } from '@/types/tokens';
+import type {
+  ExportFormat,
+  LocalColorBookmark,
+  TokenColorKey,
+  TokenPreset,
+  WcagFixOutcome,
+  WorkbenchControlTab,
+} from '@/types/tokens';
 import { scrollElementInsideContainer } from '@/utils/scroll';
 import { clearShareParamFromLocation, parseShareTokensFromSearch } from '@/utils/shareUrl';
 import { getExportFormatMeta } from '@/utils/tokenExport';
@@ -26,6 +36,8 @@ interface ToastState {
 }
 
 const tokenStore = useTokenStore();
+const bookmarkStore = useBookmarkStore();
+const activeControlTab = ref<WorkbenchControlTab>('controls');
 const isExportOpen = ref(false);
 const isHelpOpen = ref(false);
 const isDrawerOpen = ref(false);
@@ -226,7 +238,9 @@ function pulseWcagAnchor(): void {
   }, 800);
 }
 
-function handleFocusWcag(): void {
+async function handleFocusWcag(): Promise<void> {
+  activeControlTab.value = 'controls';
+  await nextTick();
   const asideEl = desktopAsideRef.value;
   const heading = document.getElementById('section-wcag-heading');
   if (!asideEl || !heading) {
@@ -313,6 +327,38 @@ function handleWcagFixed(outcome: WcagFixOutcome): void {
   showUndoToast(outcome.message);
 }
 
+function handleBookmarkSaved(bookmark: LocalColorBookmark): void {
+  showToast(`已儲存書籤「${bookmark.name}」`);
+}
+
+function handleBookmarkApplied(bookmark: LocalColorBookmark): void {
+  if (tokenStore.applyTokensSnapshot(bookmark.tokens, `套用書籤「${bookmark.name}」`)) {
+    showUndoToast(`已套用書籤「${bookmark.name}」`);
+  } else {
+    showToast(`目前配色已與「${bookmark.name}」相同`);
+  }
+}
+
+function handleBookmarkToggledLike(bookmark: LocalColorBookmark): void {
+  showToast(bookmark.liked ? `已標記喜愛「${bookmark.name}」` : `已取消喜愛「${bookmark.name}」`);
+}
+
+function handleBookmarkToggledFinal(bookmark: LocalColorBookmark): void {
+  showToast(
+    bookmark.isFinal
+      ? `已將「${bookmark.name}」設為唯一定案並置頂`
+      : `已取消「${bookmark.name}」唯一定案`,
+  );
+}
+
+function handleBookmarkRemoved(bookmark: LocalColorBookmark): void {
+  showToast(`已刪除書籤「${bookmark.name}」`);
+}
+
+function handleBookmarkLimitReached(): void {
+  showToast('已達 12 筆書籤上限，請先刪除舊書籤後再儲存。', { durationMs: 3200 });
+}
+
 function openMobileDrawer(): void {
   lastDrawerTriggerEl.value = mobileTriggerRef.value;
   pendingDrawerAnchorId.value = null;
@@ -320,13 +366,16 @@ function openMobileDrawer(): void {
 }
 
 function openMobileDrawerAtWcag(): void {
+  activeControlTab.value = 'controls';
   lastDrawerTriggerEl.value = mobileWcagTriggerRef.value;
   pendingDrawerAnchorId.value = 'mobile-drawer-section-wcag-heading';
   isDrawerOpen.value = true;
   pulseWcagAnchor();
 }
 
-function handleMobileDrawerWcagAnchor(): void {
+async function handleMobileDrawerWcagAnchor(): Promise<void> {
+  activeControlTab.value = 'controls';
+  await nextTick();
   if (mobileDrawerRef.value?.scrollToElementById('mobile-drawer-section-wcag-heading')) {
     pulseWcagAnchor();
   }
@@ -400,12 +449,36 @@ defineExpose({ showToast });
         ref="desktopAsideRef"
         class="hidden border-b border-zinc-900 bg-white lg:block lg:min-h-0 lg:overflow-x-hidden lg:overflow-y-auto lg:overscroll-contain lg:border-r lg:border-b-0 lg:[scrollbar-gutter:stable]"
       >
-        <TokenControlPanel
-          :highlighted-keys="highlightedColorKeys"
-          :wcag-anchored="isWcagAnchored"
-          @preset-applied="handlePresetApplied"
-          @wcag-fixed="handleWcagFixed"
+        <ControlPanelTabs
+          v-model="activeControlTab"
+          :bookmark-count="bookmarkStore.bookmarks.length"
+          class="sticky top-0 z-10"
         />
+
+        <div
+          v-if="activeControlTab === 'controls'"
+          id="tabpanel-controls"
+          role="tabpanel"
+          aria-labelledby="tab-controls"
+        >
+          <TokenControlPanel
+            :highlighted-keys="highlightedColorKeys"
+            :wcag-anchored="isWcagAnchored"
+            @preset-applied="handlePresetApplied"
+            @wcag-fixed="handleWcagFixed"
+          />
+        </div>
+
+        <div v-else id="tabpanel-bookmarks" role="tabpanel" aria-labelledby="tab-bookmarks">
+          <LocalBookmarksPanel
+            @saved="handleBookmarkSaved"
+            @applied="handleBookmarkApplied"
+            @toggled-like="handleBookmarkToggledLike"
+            @toggled-final="handleBookmarkToggledFinal"
+            @removed="handleBookmarkRemoved"
+            @limit-reached="handleBookmarkLimitReached"
+          />
+        </div>
       </aside>
       <main
         class="flex min-h-0 min-w-0 flex-col"
@@ -473,16 +546,48 @@ defineExpose({ showToast });
       @badge-click="handleMobileDrawerWcagAnchor"
       @scroll-target-handled="pendingDrawerAnchorId = null"
     >
-      <TokenControlPanel
+      <ControlPanelTabs
+        v-model="activeControlTab"
+        :bookmark-count="bookmarkStore.bookmarks.length"
         id-prefix="mobile-drawer"
-        :highlighted-keys="highlightedColorKeys"
-        :wcag-anchored="isWcagAnchored"
-        :show-mobile-reset="true"
-        :can-reset="!tokenStore.isDefaultTokens"
-        @preset-applied="handlePresetApplied"
-        @wcag-fixed="handleWcagFixed"
-        @reset="handleReset"
+        test-id-prefix="mobile-drawer-tab"
+        class="sticky top-0 z-10"
       />
+
+      <div
+        v-if="activeControlTab === 'controls'"
+        id="mobile-drawer-tabpanel-controls"
+        role="tabpanel"
+        aria-labelledby="mobile-drawer-tab-controls"
+      >
+        <TokenControlPanel
+          id-prefix="mobile-drawer"
+          :highlighted-keys="highlightedColorKeys"
+          :wcag-anchored="isWcagAnchored"
+          :show-mobile-reset="true"
+          :can-reset="!tokenStore.isDefaultTokens"
+          @preset-applied="handlePresetApplied"
+          @wcag-fixed="handleWcagFixed"
+          @reset="handleReset"
+        />
+      </div>
+
+      <div
+        v-else
+        id="mobile-drawer-tabpanel-bookmarks"
+        role="tabpanel"
+        aria-labelledby="mobile-drawer-tab-bookmarks"
+      >
+        <LocalBookmarksPanel
+          id-prefix="mobile-drawer"
+          @saved="handleBookmarkSaved"
+          @applied="handleBookmarkApplied"
+          @toggled-like="handleBookmarkToggledLike"
+          @toggled-final="handleBookmarkToggledFinal"
+          @removed="handleBookmarkRemoved"
+          @limit-reached="handleBookmarkLimitReached"
+        />
+      </div>
     </MobileControlDrawer>
 
     <ExportCodeModal

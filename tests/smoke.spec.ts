@@ -2,7 +2,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import { mount } from '@vue/test-utils';
 import { createPinia } from 'pinia';
 import App from '@/App.vue';
-import { TOKEN_PRESETS } from '@/constants/tokens';
+import { createDefaultTokens, TOKEN_PRESETS } from '@/constants/tokens';
 import { useTokenStore } from '@/stores/useTokenStore';
 import { encodeTokensToShareParam } from '@/utils/shareUrl';
 
@@ -30,6 +30,7 @@ describe('App', () => {
       Reflect.deleteProperty(URL, 'revokeObjectURL');
     }
     window.history.replaceState(null, '', '/');
+    window.localStorage.clear();
   });
 
   it('renders v1.0 workbench sections, swatches, segmented font size, WCAG summary, and 4 preview components', async () => {
@@ -41,7 +42,12 @@ describe('App', () => {
 
     const text = wrapper.text();
     expect(text).toContain('TokenBridge 設計對齊工作台');
-    expect(text).toContain('v1.0');
+    expect(text).toContain('v1.1');
+    expect(wrapper.get('#preview-navbar-search').attributes('name')).toBe('preview-navbar-search');
+    expect(wrapper.get('#preview-privacy-agree').attributes('type')).toBe('checkbox');
+    expect(wrapper.get('label[for="preview-privacy-agree"]').text()).toContain(
+      '我已閱讀並同意個人資料蒐集聲明',
+    );
     expect(text).toContain('匯出／分享');
     expect(text).toContain('基準色卡');
     expect(text).toContain('群青');
@@ -540,6 +546,7 @@ describe('App', () => {
     vi.useFakeTimers();
     const midnight = TOKEN_PRESETS.find((preset) => preset.id === 'midnight')!;
     const sharedConfig = {
+      ...createDefaultTokens(),
       colors: { ...midnight.colors },
       primaryTextMode: midnight.primaryTextMode,
       radiusPx: midnight.radiusPx,
@@ -627,10 +634,10 @@ describe('App', () => {
 
     await wrapper.get('[data-testid="copy-share-url-btn"]').trigger('click');
     expect(writeText).toHaveBeenCalledTimes(1);
-    expect(writeText.mock.calls[0]?.[0]).toContain('?t=v1.C2410C.');
+    expect(writeText.mock.calls[0]?.[0]).toContain('?t=v2.C2410C.');
     expect(wrapper.get('[role="status"]').text()).toContain('已複製分享配色連結');
 
-    const tabs = wrapper.findAll('[role="tab"]');
+    const tabs = wrapper.findAll('[aria-label="選擇匯出格式"] [role="tab"]');
     await tabs[2]!.trigger('click');
     await wrapper.get('[data-testid="export-download-btn"]').trigger('click');
     expect(wrapper.get('[role="status"]').text()).toContain('已下載 tokens.json');
@@ -821,6 +828,49 @@ describe('App', () => {
 
     expect(wrapper.find('[data-testid="mobile-control-drawer"]').exists()).toBe(false);
     expect(bottomBar.attributes('inert')).toBeUndefined();
+    wrapper.unmount();
+  });
+
+  it('switches between controls and bookmarks tabs, saves/applies bookmarks with Undo, and auto-switches back on WCAG focus', async () => {
+    const pinia = createPinia();
+    const wrapper = mount(App, {
+      attachTo: document.body,
+      global: {
+        plugins: [pinia],
+      },
+    });
+    const tokenStore = useTokenStore(pinia);
+
+    await wrapper.get('[data-testid="sidebar-tab-bookmarks"]').trigger('click');
+    await wrapper.vm.$nextTick();
+    expect(wrapper.find('[data-testid="bookmarks-empty-state"]').exists()).toBe(true);
+
+    await wrapper.get('#bookmark-name-input').setValue('青藍初版');
+    await wrapper.get('[data-testid="bookmark-save-btn"]').trigger('click');
+    await wrapper.vm.$nextTick();
+    expect(wrapper.findAll('[data-testid="bookmark-card"]')).toHaveLength(1);
+    expect(wrapper.get('[data-testid="sidebar-tab-bookmarks"]').text()).toContain('1');
+
+    // Switch back to controls, apply terracotta, then switch to bookmarks and apply saved bookmark
+    await wrapper.get('[data-testid="header-wcag-badge"]').trigger('click');
+    await wrapper.vm.$nextTick();
+    expect(wrapper.get('[data-testid="sidebar-tab-controls"]').attributes('aria-selected')).toBe(
+      'true',
+    );
+
+    await wrapper.get('[data-testid="preset-swatch-terracotta"]').trigger('click');
+    expect(tokenStore.tokens.colors.primary).toBe('#C2410C');
+
+    await wrapper.get('[data-testid="sidebar-tab-bookmarks"]').trigger('click');
+    await wrapper.vm.$nextTick();
+    await wrapper.get('[data-testid="bookmark-apply-btn"]').trigger('click');
+    await wrapper.vm.$nextTick();
+
+    expect(tokenStore.tokens.colors.primary).toBe('#1D4ED8');
+    expect(wrapper.get('[role="status"]').text()).toContain('已套用書籤「青藍初版」');
+    await wrapper.get('[data-testid="toast-action-button"]').trigger('click');
+    expect(tokenStore.tokens.colors.primary).toBe('#C2410C');
+
     wrapper.unmount();
   });
 });
