@@ -72,15 +72,31 @@ describe('useBookmarkStore', () => {
     expect(rehydrated.sortedBookmarks[0]?.id).toBe(res2.bookmark.id);
     expect(rehydrated.sortedBookmarks[0]?.isFinal).toBe(true);
 
-    // Removing bookmark removes it from storage as well
-    rehydrated.removeBookmark(res2.bookmark.id);
+    // Pinned final bookmark cannot be deleted until unpinned
+    const lockedRes = rehydrated.removeBookmark(res2.bookmark.id);
+    expect(lockedRes.status).toBe('locked');
+    expect(rehydrated.bookmarks).toHaveLength(2);
+
+    rehydrated.toggleFinal(res2.bookmark.id);
+    const removedRes = rehydrated.removeBookmark(res2.bookmark.id);
+    expect(removedRes.status).toBe('removed');
+    if (removedRes.status !== 'removed') {
+      return;
+    }
     expect(rehydrated.bookmarks).toHaveLength(1);
     const storedRaw = window.localStorage.getItem(LOCAL_BOOKMARKS_STORAGE_KEY);
     expect(storedRaw).not.toBeNull();
     expect(JSON.parse(storedRaw!)).toHaveLength(1);
+
+    // Restoring deleted bookmark brings it back at the original index
+    const restoredRes = rehydrated.restoreBookmark(removedRes.bookmark, removedRes.index);
+    expect(restoredRes.status).toBe('restored');
+    expect(rehydrated.bookmarks).toHaveLength(2);
+    expect(rehydrated.bookmarks[removedRes.index]?.id).toBe(res2.bookmark.id);
+    expect(rehydrated.restoreBookmark(removedRes.bookmark, 0)).toEqual({ status: 'exists' });
   });
 
-  it('enforces MAX_LOCAL_BOOKMARKS limit and recovers gracefully from corrupt storage', () => {
+  it('enforces MAX_LOCAL_BOOKMARKS limit on save and restore, and recovers gracefully from corrupt storage', () => {
     window.localStorage.setItem(LOCAL_BOOKMARKS_STORAGE_KEY, '{corrupt-json');
     setActivePinia(createPinia());
     const store = useBookmarkStore();
@@ -93,6 +109,19 @@ describe('useBookmarkStore', () => {
     }
     expect(store.isAtLimit).toBe(true);
     expect(store.saveBookmark(tokens, '溢出')).toEqual({ status: 'limit' });
+    expect(
+      store.restoreBookmark(
+        {
+          id: 'extra-bm',
+          name: '額外書籤',
+          tokens,
+          liked: false,
+          isFinal: false,
+          createdAt: new Date().toISOString(),
+        },
+        0,
+      ),
+    ).toEqual({ status: 'limit' });
 
     store.clearAll();
     expect(store.bookmarks).toEqual([]);

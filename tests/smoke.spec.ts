@@ -927,4 +927,100 @@ describe('App', () => {
 
     wrapper.unmount();
   });
+
+  it('runs desktop 4-step interactive tour from HelpModal, switches tabs cleanly, and restores state without mutating tokens', async () => {
+    const pinia = createPinia();
+    const wrapper = mount(App, {
+      attachTo: document.body,
+      global: {
+        plugins: [pinia],
+      },
+    });
+    const tokenStore = useTokenStore(pinia);
+
+    // Switch sidebar to bookmarks tab first
+    await wrapper.get('[data-testid="sidebar-tab-bookmarks"]').trigger('click');
+    expect(wrapper.find('#tabpanel-bookmarks').exists()).toBe(true);
+
+    // Open HelpModal -> click start tour
+    await wrapper.get('[data-testid="header-help-btn"]').trigger('click');
+    await wrapper.vm.$nextTick();
+    await wrapper.get('[data-testid="help-start-tour-btn"]').trigger('click');
+    await wrapper.vm.$nextTick();
+    await wrapper.vm.$nextTick();
+
+    // Tour Step 1 switches left sidebar back to controls without touching tokens/history
+    expect(wrapper.find('[data-testid="tour-overlay"]').exists()).toBe(true);
+    expect(wrapper.get('[data-testid="tour-step-counter"]').text()).toBe('步驟 1 / 4');
+    expect(wrapper.find('#tabpanel-controls').exists()).toBe(true);
+
+    // Walk through Step 2, 3, 4 and finish
+    await wrapper.get('[data-testid="tour-next-btn"]').trigger('click');
+    await wrapper.vm.$nextTick();
+    expect(wrapper.get('[data-testid="tour-step-counter"]').text()).toBe('步驟 2 / 4');
+
+    await wrapper.get('[data-testid="tour-next-btn"]').trigger('click');
+    await wrapper.vm.$nextTick();
+    expect(wrapper.get('[data-testid="tour-step-counter"]').text()).toBe('步驟 3 / 4');
+
+    await wrapper.get('[data-testid="tour-next-btn"]').trigger('click');
+    await wrapper.vm.$nextTick();
+    expect(wrapper.get('[data-testid="tour-step-counter"]').text()).toBe('步驟 4 / 4');
+
+    await wrapper.get('[data-testid="tour-next-btn"]').trigger('click');
+    await wrapper.vm.$nextTick();
+
+    expect(wrapper.find('[data-testid="tour-overlay"]').exists()).toBe(false);
+    expect(wrapper.find('#tabpanel-bookmarks').exists()).toBe(true);
+    expect(wrapper.get('[role="status"]').text()).toContain('已完成 4 步工作台導覽');
+    expect(tokenStore.canUndo).toBe(false);
+    expect(tokenStore.isDefaultTokens).toBe(true);
+
+    wrapper.unmount();
+  });
+
+  it('protects pinned final bookmark, requires 2-step delete confirm, and restores deleted bookmark via 5s Toast without touching token Undo', async () => {
+    const pinia = createPinia();
+    const wrapper = mount(App, {
+      attachTo: document.body,
+      global: {
+        plugins: [pinia],
+      },
+    });
+    const tokenStore = useTokenStore(pinia);
+
+    await wrapper.get('[data-testid="sidebar-tab-bookmarks"]').trigger('click');
+    await wrapper.vm.$nextTick();
+
+    await wrapper.get('#bookmark-name-input').setValue('保護測試書籤');
+    await wrapper.get('[data-testid="bookmark-save-btn"]').trigger('click');
+    await wrapper.vm.$nextTick();
+
+    // Pin -> delete button disabled
+    await wrapper.get('[data-testid="bookmark-final-btn"]').trigger('click');
+    await wrapper.vm.$nextTick();
+    expect(wrapper.get('[data-testid="bookmark-delete-btn"]').attributes('disabled')).toBeDefined();
+
+    // Unpin -> 2-step delete -> 5s Undo Toast -> click restore
+    await wrapper.get('[data-testid="bookmark-final-btn"]').trigger('click');
+    await wrapper.vm.$nextTick();
+    const deleteBtn = wrapper.get('[data-testid="bookmark-delete-btn"]');
+    await deleteBtn.trigger('click');
+    expect(deleteBtn.attributes('data-confirming')).toBe('true');
+    expect(wrapper.findAll('[data-testid="bookmark-card"]')).toHaveLength(1);
+
+    await deleteBtn.trigger('click');
+    await wrapper.vm.$nextTick();
+    expect(wrapper.findAll('[data-testid="bookmark-card"]')).toHaveLength(0);
+    expect(wrapper.get('[role="status"]').text()).toContain('已刪除書籤「保護測試書籤」');
+
+    await wrapper.get('[data-testid="toast-action-button"]').trigger('click');
+    await wrapper.vm.$nextTick();
+    expect(wrapper.findAll('[data-testid="bookmark-card"]')).toHaveLength(1);
+    expect(wrapper.get('[data-testid="bookmark-card"]').text()).toContain('保護測試書籤');
+    expect(wrapper.get('[role="status"]').text()).toContain('已復原書籤「保護測試書籤」');
+    expect(tokenStore.canUndo).toBe(false);
+
+    wrapper.unmount();
+  });
 });
