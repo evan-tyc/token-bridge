@@ -38,6 +38,7 @@ describe('LocalBookmarksPanel', () => {
     expect(wrapper.find('img').exists()).toBe(false);
 
     // Save second bookmark with darker primary and pin as unique final
+    vi.advanceTimersByTime(10);
     tokenStore.setColor('primary', '#15803D');
     await wrapper.get('#bookmark-name-input').setValue('松綠版本');
     await wrapper.get('[data-testid="bookmark-save-btn"]').trigger('submit');
