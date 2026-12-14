@@ -54,4 +54,19 @@ describe('AppToast', () => {
     await wrapper.setProps({ message: '已套用新配色' });
     expect(wrapper.get('[role="status"]').text()).toContain('已套用新配色');
   });
+
+  it('renders countdown progress bar only when durationMs is positive', async () => {
+    const wrapper = mount(AppToast, {
+      props: {
+        message: '已套用預設',
+        toastKey: 1,
+        durationMs: 2400,
+      },
+    });
+
+    expect(wrapper.find('[data-testid="toast-progress-bar"]').exists()).toBe(true);
+
+    await wrapper.setProps({ durationMs: null });
+    expect(wrapper.find('[data-testid="toast-progress-bar"]').exists()).toBe(false);
+  });
 });

@@ -171,6 +171,12 @@ export interface DualBackgroundFixOutcome {
 
 export type WcagFixOutcome = WcagPairFixOutcome | DualBackgroundFixOutcome;
 
+export interface WcagFixAnimationEvent {
+  nonce: number;
+  prevRatios: Readonly<Record<WcagPairId, number>>;
+  prevPassAA: Readonly<Record<WcagPairId, boolean>>;
+}
+
 export interface TokenHistoryEntry {
   snapshot: DesignTokenConfig;
   label: string;

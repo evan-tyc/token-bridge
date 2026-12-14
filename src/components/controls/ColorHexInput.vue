@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { onBeforeUnmount, ref, watch } from 'vue';
 import { normalizeFullHexColor, normalizeHexColor } from '@/utils/color';
+import { animateSwatchFlash, killTweens } from '@/utils/motion';
 
 const props = withDefaults(
   defineProps<{
@@ -24,6 +25,8 @@ const draft = ref(props.modelValue);
 const isFocused = ref(false);
 const invalidNotice = ref<string | null>(null);
 const textInputRef = ref<HTMLInputElement | null>(null);
+const cardRef = ref<HTMLDivElement | null>(null);
+const swatchRef = ref<HTMLLabelElement | null>(null);
 let invalidTimer: ReturnType<typeof setTimeout> | null = null;
 
 function clearInvalidTimer(): void {
@@ -53,8 +56,23 @@ watch(
   },
 );
 
+watch(
+  () => props.highlighted,
+  (isHighlighted, wasHighlighted) => {
+    if (isHighlighted && !wasHighlighted) {
+      animateSwatchFlash(cardRef.value, swatchRef.value);
+    }
+  },
+);
+
 onBeforeUnmount(() => {
   clearInvalidTimer();
+  if (cardRef.value) {
+    killTweens(cardRef.value);
+  }
+  if (swatchRef.value) {
+    killTweens(swatchRef.value);
+  }
 });
 
 function handlePickerInput(event: Event): void {
@@ -117,7 +135,8 @@ function handleEscape(): void {
 
 <template>
   <div
-    class="border bg-white transition-colors dark:bg-gorilla-recess"
+    ref="cardRef"
+    class="relative overflow-hidden border bg-white transition-colors dark:bg-gorilla-recess"
     :class="
       props.highlighted
         ? 'border-zinc-900 bg-amber-50/40 ring-2 ring-zinc-900/25 dark:border-lava dark:bg-lava/15 dark:ring-lava/35'
@@ -141,6 +160,7 @@ function handleEscape(): void {
       class="flex items-center gap-2 px-2.5 py-1.5 focus-within:ring-2 focus-within:ring-zinc-900 focus-within:ring-offset-1 dark:focus-within:ring-lava dark:focus-within:ring-offset-gorilla"
     >
       <label
+        ref="swatchRef"
         :for="`${id}-picker`"
         class="relative block h-8 w-8 shrink-0 cursor-pointer border border-zinc-400 has-[:focus-visible]:ring-2 has-[:focus-visible]:ring-zinc-900 has-[:focus-visible]:ring-offset-1 lg:h-7 lg:w-7 dark:border-gorilla-border-strong dark:has-[:focus-visible]:ring-lava dark:has-[:focus-visible]:ring-offset-gorilla"
         :style="{ backgroundColor: modelValue }"

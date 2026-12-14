@@ -54,6 +54,7 @@ const banners = [
     <div
       v-for="banner in banners"
       :key="banner.id"
+      :data-preview-flip="`banner-${banner.id}`"
       class="relative flex items-start gap-[calc(var(--preview-spacing)*2.5)] overflow-hidden border py-[calc(var(--preview-spacing)*2.5)] pr-[calc(var(--preview-spacing)*3.5)] pl-[calc(var(--preview-spacing)*4)] @lg:gap-[calc(var(--preview-spacing)*3)] @lg:py-[calc(var(--preview-spacing)*3)] @lg:pr-[calc(var(--preview-spacing)*4)] @lg:pl-[calc(var(--preview-spacing)*5)]"
       :style="{
         backgroundColor: banner.bgVar,

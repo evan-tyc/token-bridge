@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { ChevronDown, Eye, Monitor, Smartphone } from 'lucide-vue-next';
-import { computed, nextTick, ref, watch } from 'vue';
+import { computed, nextTick, onBeforeUnmount, ref, watch } from 'vue';
 import PreviewEventCard from '@/components/preview/PreviewEventCard.vue';
 import PreviewMiniForm from '@/components/preview/PreviewMiniForm.vue';
 import PreviewNavbar from '@/components/preview/PreviewNavbar.vue';
@@ -21,6 +21,12 @@ import {
   resolveZoomedFontSizePx,
 } from '@/utils/a11ySimulation';
 import { ensureTokenFontLoaded } from '@/utils/fontLoader';
+import {
+  animateDeviceChassisMorph,
+  clearMotionProps,
+  killTweens,
+  shouldAnimate,
+} from '@/utils/motion';
 
 const VIEWPORT_OPTIONS: ReadonlyArray<{
   id: ViewportPreview;
@@ -33,7 +39,9 @@ const VIEWPORT_OPTIONS: ReadonlyArray<{
 
 const tokenStore = useTokenStore();
 const viewport = ref<ViewportPreview>('desktop');
+const viewportFrameRef = ref<HTMLDivElement | null>(null);
 const optionRefs = ref<Array<HTMLButtonElement | null>>([]);
+let activeMorphTimeline: ReturnType<typeof animateDeviceChassisMorph> = null;
 
 const isSimPanelOpen = ref(false);
 const simulation = ref<PreviewA11ySimulationState>(createDefaultA11ySimulation());
@@ -72,11 +80,80 @@ function setOptionRef(index: number, el: unknown): void {
   optionRefs.value[index] = el instanceof HTMLButtonElement ? el : null;
 }
 
-function selectViewport(next: ViewportPreview, focusIndex?: number): void {
+async function selectViewport(next: ViewportPreview, focusIndex?: number): Promise<void> {
+  if (next === viewport.value) {
+    if (focusIndex !== undefined) {
+      optionRefs.value[focusIndex]?.focus();
+    }
+    return;
+  }
+
+  const isDesktop =
+    typeof window !== 'undefined' &&
+    typeof window.matchMedia === 'function' &&
+    window.matchMedia('(min-width: 1024px)').matches;
+  const frameEl = viewportFrameRef.value;
+
+  if (!isDesktop || !frameEl || !shouldAnimate()) {
+    viewport.value = next;
+    if (focusIndex !== undefined) {
+      optionRefs.value[focusIndex]?.focus();
+    }
+    return;
+  }
+
+  const cardEls = Array.from(frameEl.querySelectorAll<HTMLElement>('[data-preview-flip]'));
+  const prevAccentEls = Array.from(frameEl.querySelectorAll<HTMLElement>('[data-preview-accent]'));
+  if (activeMorphTimeline) {
+    activeMorphTimeline.kill();
+    activeMorphTimeline = null;
+    clearMotionProps(frameEl, 'width,maxWidth,borderRadius,borderWidth');
+    clearMotionProps([...cardEls, ...prevAccentEls], 'transform,opacity');
+  }
+
+  const fromRect = frameEl.getBoundingClientRect();
+  const computed =
+    typeof window.getComputedStyle === 'function' ? window.getComputedStyle(frameEl) : null;
+  const fromWidth = fromRect.width;
+  const fromRadius = computed ? Number.parseFloat(computed.borderTopLeftRadius) || 0 : 0;
+  const fromBorder = computed ? Number.parseFloat(computed.borderTopWidth) || 1 : 1;
+
   viewport.value = next;
   if (focusIndex !== undefined) {
     optionRefs.value[focusIndex]?.focus();
   }
+
+  await nextTick();
+  if (!viewportFrameRef.value || fromWidth <= 0) {
+    return;
+  }
+
+  const targetFrame = viewportFrameRef.value;
+  const toWidth = targetFrame.getBoundingClientRect().width;
+  if (toWidth <= 0) {
+    return;
+  }
+
+  const nextCardEls = Array.from(targetFrame.querySelectorAll<HTMLElement>('[data-preview-flip]'));
+  const nextAccentEls = Array.from(
+    targetFrame.querySelectorAll<HTMLElement>('[data-preview-accent]'),
+  );
+
+  activeMorphTimeline = animateDeviceChassisMorph({
+    frameEl: targetFrame,
+    cardEls: nextCardEls,
+    accentEls: nextAccentEls,
+    fromWidth,
+    toWidth,
+    fromRadius,
+    toRadius: next === 'mobile' ? 18 : 0,
+    fromBorder,
+    toBorder: next === 'mobile' ? 6 : 1,
+    toMobile: next === 'mobile',
+    onComplete: () => {
+      activeMorphTimeline = null;
+    },
+  });
 }
 
 function handleViewportKeydown(event: KeyboardEvent, currentIndex: number): void {
@@ -87,13 +164,23 @@ function handleViewportKeydown(event: KeyboardEvent, currentIndex: number): void
   const nextIndex = currentIndex === 0 ? 1 : 0;
   const nextOption = VIEWPORT_OPTIONS[nextIndex];
   if (nextOption) {
-    selectViewport(nextOption.id, nextIndex);
+    void selectViewport(nextOption.id, nextIndex);
   }
 }
+
+onBeforeUnmount(() => {
+  if (activeMorphTimeline) {
+    activeMorphTimeline.kill();
+    activeMorphTimeline = null;
+  }
+  if (viewportFrameRef.value) {
+    killTweens(viewportFrameRef.value);
+  }
+});
 </script>
 
 <template>
-  <div class="flex min-h-0 flex-1 flex-col">
+  <div data-tour-target="preview" class="flex min-h-0 flex-1 flex-col">
     <svg
       aria-hidden="true"
       focusable="false"
@@ -290,9 +377,10 @@ function handleViewportKeydown(event: KeyboardEvent, currentIndex: number): void
       <h2 class="sr-only">即時介面預覽</h2>
 
       <div
+        ref="viewportFrameRef"
         data-testid="preview-viewport-frame"
         :data-viewport="viewport"
-        class="@container mx-auto flex w-full flex-col overflow-hidden border border-zinc-900/25 shadow-md ring-1 ring-zinc-900/10 transition-[max-width] duration-200 motion-reduce:transition-none lg:min-h-0 lg:max-h-full dark:border-gorilla-border-strong dark:ring-black/30"
+        class="@container mx-auto flex w-full flex-col overflow-hidden border border-zinc-900/25 shadow-md ring-1 ring-zinc-900/10 lg:mx-0 lg:min-h-0 lg:max-h-full dark:border-gorilla-border-strong dark:ring-black/30"
         :class="
           viewport === 'mobile'
             ? 'max-w-4xl lg:max-w-[375px] lg:rounded-[18px] lg:border-[6px] lg:border-zinc-900 lg:shadow-xl dark:lg:border-gorilla-border-strong'
@@ -300,6 +388,16 @@ function handleViewportKeydown(event: KeyboardEvent, currentIndex: number): void
         "
         :style="[tokenStore.previewCssVars, tokenStore.previewSurfaceSemanticVars]"
       >
+        <div
+          v-if="viewport === 'mobile'"
+          data-testid="preview-mobile-notch"
+          data-preview-accent="notch"
+          aria-hidden="true"
+          class="hidden shrink-0 items-center justify-center border-b border-zinc-200 bg-zinc-100 py-1.5 lg:flex dark:border-gorilla-divider dark:bg-gorilla-recess"
+        >
+          <span class="h-1.5 w-14 rounded-full bg-zinc-300 dark:bg-gorilla-border-strong" />
+        </div>
+
         <div
           data-testid="preview-demo-chrome"
           class="flex shrink-0 items-center justify-between gap-2 border-b border-zinc-200 bg-zinc-100 px-3 py-2 text-xs text-zinc-700 dark:border-gorilla-divider dark:bg-gorilla-recess dark:text-zinc-300"
@@ -370,10 +468,13 @@ function handleViewportKeydown(event: KeyboardEvent, currentIndex: number): void
                 class="grid grid-cols-1 gap-[calc(var(--preview-spacing)*4)] @lg:gap-[calc(var(--preview-spacing)*5)]"
                 :class="isHighTextZoom ? '' : '@2xl:grid-cols-12 @2xl:items-start'"
               >
-                <div :class="isHighTextZoom ? '' : '@2xl:col-span-7'">
+                <div
+                  data-preview-flip="event-card"
+                  :class="isHighTextZoom ? '' : '@2xl:col-span-7'"
+                >
                   <PreviewEventCard />
                 </div>
-                <div :class="isHighTextZoom ? '' : '@2xl:col-span-5'">
+                <div data-preview-flip="mini-form" :class="isHighTextZoom ? '' : '@2xl:col-span-5'">
                   <PreviewMiniForm />
                 </div>
               </div>
@@ -392,6 +493,16 @@ function handleViewportKeydown(event: KeyboardEvent, currentIndex: number): void
               </footer>
             </div>
           </div>
+        </div>
+
+        <div
+          v-if="viewport === 'mobile'"
+          data-testid="preview-mobile-home-bar"
+          data-preview-accent="home-bar"
+          aria-hidden="true"
+          class="hidden shrink-0 items-center justify-center border-t border-zinc-200 bg-zinc-100 py-2 lg:flex dark:border-gorilla-divider dark:bg-gorilla-recess"
+        >
+          <span class="h-1 w-24 rounded-full bg-zinc-400/80 dark:bg-gorilla-border-strong" />
         </div>
       </div>
     </div>

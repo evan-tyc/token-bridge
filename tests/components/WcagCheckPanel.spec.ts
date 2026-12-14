@@ -3,7 +3,11 @@ import { mount } from '@vue/test-utils';
 import WcagCheckPanel from '@/components/controls/WcagCheckPanel.vue';
 import { createDefaultTokens } from '@/constants/tokens';
 import type { WcagCheckResult } from '@/types/tokens';
-import { evaluateDualBackgroundConflict, evaluateWcagChecks } from '@/utils/wcag';
+import {
+  evaluateDualBackgroundConflict,
+  evaluateWcagChecks,
+  formatContrastRatio,
+} from '@/utils/wcag';
 import { UNFIXABLE_DUAL_BG_REASON } from '@/utils/wcagAutoFix';
 
 describe('WcagCheckPanel', () => {
@@ -344,5 +348,64 @@ describe('WcagCheckPanel', () => {
     expect(modeBtn.classes()).not.toContain('leading-none');
     expect(colorBtn.classes()).toContain('leading-snug');
     expect(colorBtn.classes()).toContain('flex-wrap');
+  });
+
+  it('updates displayed ratios immediately on non-fix edits and settles cleanly under reduced motion', async () => {
+    const initial = createDefaultTokens();
+    const initialResults = evaluateWcagChecks(initial);
+    const wrapper = mount(WcagCheckPanel, {
+      props: {
+        results: initialResults,
+        passCount: 5,
+        fixAnimation: null,
+      },
+    });
+
+    // Continuous edit without incrementing fixAnimation nonce updates immediately
+    const edited = createDefaultTokens();
+    edited.colors.textPrimary = '#64748B';
+    const editedResults = evaluateWcagChecks(edited);
+    await wrapper.setProps({ results: editedResults, passCount: 3 });
+    expect(wrapper.findAll('[data-testid="wcag-ratio"]')[0]?.text()).toBe(
+      formatContrastRatio(editedResults[0]!.ratio),
+    );
+
+    // Fix event under reduced motion updates immediately without lag
+    const prevMatchMedia = window.matchMedia;
+    window.matchMedia = ((query: string) => ({
+      matches: query === '(prefers-reduced-motion: reduce)',
+      media: query,
+      onchange: null,
+      addListener: () => {},
+      removeListener: () => {},
+      addEventListener: () => {},
+      removeEventListener: () => {},
+      dispatchEvent: () => false,
+    })) as typeof window.matchMedia;
+
+    await wrapper.setProps({
+      results: initialResults,
+      passCount: 5,
+      fixAnimation: {
+        nonce: 1,
+        prevRatios: {
+          textPrimaryOnBackground: 4.6,
+          textPrimaryOnSurface: 4.76,
+          textMutedOnBackground: 7.24,
+          textMutedOnSurface: 7.57,
+          onPrimaryOnPrimary: 6.7,
+        },
+        prevPassAA: {
+          textPrimaryOnBackground: true,
+          textPrimaryOnSurface: true,
+          textMutedOnBackground: true,
+          textMutedOnSurface: true,
+          onPrimaryOnPrimary: true,
+        },
+      },
+    });
+
+    expect(wrapper.findAll('[data-testid="wcag-ratio"]')[0]?.text()).toBe('17.06:1');
+    window.matchMedia = prevMatchMedia;
   });
 });

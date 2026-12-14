@@ -25,6 +25,8 @@ describe('MobileControlDrawer', () => {
     expect(drawer.classes()).toContain('z-40');
     expect(drawer.classes()).not.toContain('z-50');
     expect(drawer.classes().some((cls) => /^h-\[.*d?vh\]$/.test(cls))).toBe(false);
+    expect(wrapper.find('[data-testid="mobile-drawer-backdrop"]').exists()).toBe(true);
+    expect(wrapper.find('[data-testid="drawer-drag-handle"]').exists()).toBe(true);
     expect(wrapper.get('#mobile-control-drawer-title').text()).toBe('調色與檢核');
     expect(wrapper.get('[data-testid="drawer-badge"]').text()).toBe('2 項未通過');
     expect(wrapper.get('[data-testid="drawer-badge"]').classes()).toContain('bg-red-700');

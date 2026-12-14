@@ -310,4 +310,22 @@ describe('PreviewStage', () => {
     expect(cardsGrid.classes()).toContain('@2xl:grid-cols-12');
     expect(banners.classes()).toContain('@2xl:grid-cols-3');
   });
+
+  it('marks Flip targets on preview frame children and drops CSS max-width transition', async () => {
+    const wrapper = mount(PreviewStage, {
+      global: {
+        plugins: [createPinia()],
+      },
+    });
+
+    const frame = wrapper.get('[data-testid="preview-viewport-frame"]');
+    expect(frame.classes()).not.toContain('transition-[max-width]');
+    expect(frame.classes()).toContain('lg:mx-0');
+    expect(wrapper.findAll('[data-preview-flip]')).toHaveLength(5);
+    expect(wrapper.find('[data-testid="preview-mobile-notch"]').exists()).toBe(false);
+
+    await wrapper.get('[data-testid="viewport-option-mobile"]').trigger('click');
+    expect(wrapper.find('[data-testid="preview-mobile-notch"]').exists()).toBe(true);
+    expect(wrapper.find('[data-testid="preview-mobile-home-bar"]').exists()).toBe(true);
+  });
 });
