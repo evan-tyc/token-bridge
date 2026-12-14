@@ -27,9 +27,9 @@ const QUICK_START_STEPS: ReadonlyArray<{
 }> = [
   {
     step: 'STEP 1',
-    title: '套用色票與進階參數',
+    title: '套用起手風格與材質',
     description:
-      '於左欄或手機版「調色與檢核」切換 4 組起手色票、微調 6 色與圓角字級，或展開「04 進階 Token」調整字體、間距與陰影，並於「配色書籤」儲存多組方案比對。',
+      '於左欄或手機版「調色與檢核」切換 4 組起手風格、微調 6 色與圓角字級，並於「04 風格與材質」調整字體、間距與表面材質，或於「配色書籤」儲存多組方案比對。',
   },
   {
     step: 'STEP 2',
@@ -41,7 +41,7 @@ const QUICK_START_STEPS: ReadonlyArray<{
     step: 'STEP 3',
     title: '複製連結或匯出檔案',
     description:
-      '點擊「匯出／分享」複製免登入配色連結，或複製／下載 12 項標準變數（:root、Tailwind v4 @theme、Figma W3C JSON 與 Stitch DESIGN.md）。',
+      '點擊「匯出／分享」複製免登入配色連結，或複製／下載 13 項標準變數（:root、Tailwind v4 @theme、Figma W3C JSON 與 Stitch DESIGN.md）。',
   },
 ];
 
@@ -122,7 +122,7 @@ const KEYBOARD_SHORTCUTS: ReadonlyArray<{
   },
   {
     keys: ['←', '→', 'Home', 'End'],
-    description: '切換控制頁籤、基準字級、進階 Token、無障礙模擬、預覽視角與匯出格式分頁',
+    description: '切換控制頁籤、基準字級、風格與材質、無障礙模擬、預覽視角與匯出格式分頁',
   },
   {
     keys: ['Enter'],

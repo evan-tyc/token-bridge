@@ -73,15 +73,17 @@
 
 ## 4. 後續版本規劃與待開發規格（`v1.1` / `v1.2` / `v2.0`）
 
-### `v1.1`｜進階 Token、本機配色書籤、GSAP 動效與工作台深色主題（`M1`＋`M2` 已上線，`M3`／`M4` 待續）
+### `v1.1`｜風格與材質、本機配色書籤、GSAP 動效與工作台深色主題（`M1`＋`M2` 已上線，`M3`／`M4` 待續）
 
-* **進階 Token（預設折疊 `04` 面板｜`M1` 已完成）**：
-  * **字體（4 選 1）**：系統預設黑體、`Inter` + `Noto Sans TC`（預設）、`Noto Serif TC`、`Huninn` 粉圓體；後兩者採按需動態注入 Google Fonts CSS2（首屏 0 阻塞、離線自動降級）。
-  * **間距密度（3 選 1）**：`compact`（`3.5px` 基準 / `0.875x`）、`comfortable`（`4px` 基準 / `1x`，預設）、`spacious`（`5px` 基準 / `1.25x`）。
-  * **陰影強度（3 選 1）**：`flat`、`soft`（預設）、`elevated`（依 `surface` 明暗自動對應淺／深色陰影階層）。
-  * **匯出與分享契約**：`:root` 與 Tailwind v4 `@theme` 擴充至 12 個標準變數（新增 `--font-sans`、`--spacing`、`--shadow-card`）；Figma JSON 維持原生 Variables Import 0 報錯（新增 `font.sans` string/`FONT_FAMILY` 與 `spacing.unit`、`spacing.base` number/`GAP`，陰影保留於 CSS/`@theme`/`DESIGN.md`）；Stitch `DESIGN.md` 移除 `spacing` 之 `omitted` 標記並補齊字體／間距／陰影段落；`?t=` 統一編碼輸出 `v2`（13 段）並向下相容解碼 `v1`（10 段）。
+* **風格與材質（常駐展開 `04` 面板｜`M1` 已完成）**：
+  * **字體（4 選 1）**：系統預設黑體、`Inter` + `Noto Sans TC`（預設）、`Noto Serif TC`、`Chiron GoRound TC`（昭源環方，支援 `wght@400;600;700` 多字重以消除繁中標題粗體偽粗體模糊，清洗層向下相容舊值 `huninn`）；後兩者採按需動態注入 Google Fonts CSS2（首屏 0 阻塞、離線自動降級）。
+  * **間距密度（3 選 1）**：`compact`（`3px` 基準 / `0.75x`）、`comfortable`（`4px` 基準 / `1x`，預設）、`spacious`（`5px` 基準 / `1.25x`），同步貫穿卡片、按鈕、輸入框與狀態條內距。
+  * **表面材質（3 選 1）**：`flat`（線框：實線邊框・無陰影）、`soft`（微浮：淡框・柔陰影，預設）、`elevated`（立體：無框浮起・深陰影），依 `surface` 明暗自動對應邊框與陰影階層，並內建「表面邊界清晰度檢核」與一鍵切換線框建議。
+  * **4 組起手風格聯動**：`A · 群青`、`B · 赤陶`、`C · 松綠`、`D · 墨夜` 套用時同步帶入各自字體、間距與表面材質，仍支援單步 Undo。
+  * **匯出與分享契約**：`:root` 與 Tailwind v4 `@theme` 擴充至 13 個標準變數（新增 `--font-sans`、`--spacing`、`--shadow-card`、`--border-card`）；Figma JSON 維持原生 Variables Import 0 報錯（新增 `font.sans` string/`FONT_FAMILY` 與 `spacing.unit`、`spacing.base` number/`GAP`，陰影與邊框保留於 CSS/`@theme`/`DESIGN.md`）；Stitch `DESIGN.md` 移除 `spacing` 之 `omitted` 標記並補齊字體／間距／表面材質與邊界清晰度提示段落；`?t=` 統一編碼輸出 `v2`（13 段，圓體短碼維持 `h`）並向下相容解碼 `v1`（10 段）。
+* **手機 Header 單行化**：`< sm` 隱藏品牌字標（保留 `sr-only` 與 `TB` 標誌），工具列維持單行靠右不換行。
 * **本機配色書籤（`localStorage`，上限 12 筆｜`M1` 已完成）**：左欄與手機抽屜頂部採雙頁籤（`調色與檢核`｜`配色書籤`），支援自訂命名存檔、一鍵套用（可 Undo）、愛心標記、設為唯一定案並置頂、刪除，作為 `v1.1` GSAP 第 (3) 點載體並銜接未來 `v2.0` 雲端提案庫。
-* **工作台完整深色主題（`M2` 已完成）**：工作台外殼採用 **Gorilla Fur（`#333333`）＋ Lava Glow（`#F27D16`）** 工業控制台配色搭配純中性深炭點陣畫布（`#242424`），實色強調元件配深炭黑字（`#161616`）守住 WCAG AA 可讀性；初次載入跟隨 `prefers-color-scheme`（`<head>` 同步初始化防閃爍），Header 常駐兩態切換鈕並記憶於 `localStorage`，與預覽 Token、Undo 及 `?t=` 完全解耦。
+* **工作台完整深色主題（`M2` 已完成）**：工作台外殼採用 **Swiss Monochrome 純粹瑞士白墨（面板 `#1A1A1D`、點陣畫布 `#121214`、選中態 `#F4F4F5` 配深炭字 `#111113`）** 無色偏系統避免干擾調色，僅保留 `TB` 品牌標誌（與 favicon）在深淺雙模式統一採標誌橘 `#F27D16` 配深炭黑字 `#161616`；初次載入跟隨 `prefers-color-scheme`（`<head>` 同步初始化防閃爍），Header 常駐兩態切換鈕並記憶於 `localStorage`，與預覽 Token、Undo 及 `?t=` 完全解耦。
 * **GSAP（含 Flip）互動動效與桌機導覽（`M3`／`M4` 待續）**：保留連續調色／滑桿 0 延遲並尊重 `prefers-reduced-motion`，專注 4 大離散轉場：(1) 桌機 ↔ 手機 `375px` 視角切換卡片 Flip 重排、(2) WCAG 一鍵修正後對比度數值滾動＋紅綠燈與色格高亮、(3) 本機配色書籤（及未來 `v2.0` 提案）「設為唯一定案」Flip 置頂＋愛心回饋、(4) 半高抽屜／彈窗／Toast 阻尼進退場；於桌機版（`>= lg`）`?` 說明彈窗內提供「開始 4 步互動導覽」聚光燈引導。（`M1`＋`M2` 完成後於實機畫面確認動效細節並安裝 `gsap`。）
 
 ### `v1.2`｜多版型情境預覽
