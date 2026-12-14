@@ -1,9 +1,12 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import {
+  animateBookmarkPinPromote,
   animateContrastNumber,
   animateCountdownBar,
   animateDotRipple,
   animateHeartToggle,
+  animatePresetCardScan,
+  animatePresetStageScan,
   animatePulse,
   animateRectTo,
   animateSwatchFlash,
@@ -13,6 +16,7 @@ import {
   leaveModal,
   playFlipFrom,
   resolveElement,
+  runCircularThemeTransition,
   shouldAnimate,
   spawnHeartParticles,
 } from '@/utils/motion';
@@ -77,30 +81,128 @@ describe('motion utilities', () => {
     expect(animateHeartToggle(div, true)).toBeNull();
     expect(spawnHeartParticles(div)).toBeNull();
     expect(animateCountdownBar(div, 2400)).toBeNull();
+    expect(animateBookmarkPinPromote(div, div, div)).toBeNull();
+    expect(animatePresetCardScan(div, '#1D4ED8', '#0369A1')).toBeNull();
+    expect(animatePresetStageScan(div, [div], '#1D4ED8', '#0369A1')).toBeNull();
     expect(div.querySelectorAll('[data-motion-temp]')).toHaveLength(0);
 
     div.remove();
   });
 
-  it('creates temporary SVG/DOM nodes for sweep, ripple, and heart particles when motion is enabled', () => {
+  it('creates temporary DOM nodes for sweep, ripple, heart particles, pin promote, and preset scans when motion is enabled', () => {
     mockReducedMotion(false);
     const host = document.createElement('div');
-    document.body.appendChild(host);
+    const card = document.createElement('div');
+    const badge = document.createElement('span');
+    const stage = document.createElement('div');
+    const stageChild = document.createElement('div');
+    stage.appendChild(stageChild);
+    document.body.append(host, card, badge, stage);
 
     const sweep = animateWcagRowSweep(host);
     const ripple = animateDotRipple(host);
     const particles = spawnHeartParticles(host);
+    const pinPromote = animateBookmarkPinPromote(card, badge);
+    const cardScan = animatePresetCardScan(card, '#1D4ED8', '#0369A1');
+    const stageScan = animatePresetStageScan(stage, [stageChild], '#1D4ED8', '#0369A1');
 
     expect(host.querySelector('[data-motion-temp="wcag-sweep"]')).not.toBeNull();
     expect(host.querySelector('[data-motion-temp="dot-ripple"]')).not.toBeNull();
-    const svg = host.querySelector('[data-motion-temp="heart-particles"]');
-    expect(svg).not.toBeNull();
-    expect(svg?.children).toHaveLength(8);
+    expect(host.querySelector('[data-motion-temp="heart-ring"]')).not.toBeNull();
+    const particleGroup = host.querySelector('[data-motion-temp="heart-particles"]');
+    expect(particleGroup).not.toBeNull();
+    expect(particleGroup?.children).toHaveLength(12);
+    expect(card.querySelector('[data-motion-temp="pin-sweep"]')).not.toBeNull();
+    expect(card.querySelector('[data-motion-temp="preset-card-scan"]')).not.toBeNull();
+    expect(stage.querySelector('[data-motion-temp="preset-stage-scan"]')).not.toBeNull();
 
     sweep?.kill();
     ripple?.kill();
     particles?.kill();
+    pinPromote?.kill();
+    cardScan?.kill();
+    stageScan?.kill();
     host.remove();
+    card.remove();
+    badge.remove();
+    stage.remove();
+  });
+
+  it('runs circular view transition when supported and falls back synchronously otherwise', async () => {
+    const applySync = vi.fn();
+    mockReducedMotion(true);
+    expect(runCircularThemeTransition(applySync, { x: 100, y: 40 })).toBe(false);
+    expect(applySync).toHaveBeenCalledTimes(1);
+
+    mockReducedMotion(false);
+    const originalStartVT = Object.getOwnPropertyDescriptor(document, 'startViewTransition');
+    const originalAnimate = Object.getOwnPropertyDescriptor(document.documentElement, 'animate');
+
+    // Fallback when startViewTransition is unavailable
+    Reflect.deleteProperty(document, 'startViewTransition');
+    const applyNoApi = vi.fn();
+    expect(runCircularThemeTransition(applyNoApi, { x: 100, y: 40 })).toBe(false);
+    expect(applyNoApi).toHaveBeenCalledTimes(1);
+
+    // Supported path invokes startViewTransition and element.animate on ::view-transition-new(root)
+    let resolveReady!: () => void;
+    let resolveFinished!: () => void;
+    const ready = new Promise<void>((resolve) => {
+      resolveReady = resolve;
+    });
+    const finished = new Promise<void>((resolve) => {
+      resolveFinished = resolve;
+    });
+
+    const animateMock = vi.fn();
+    const startViewTransitionMock = vi.fn((cb: () => void) => {
+      cb();
+      return { ready, finished };
+    });
+
+    Object.defineProperty(document.documentElement, 'animate', {
+      configurable: true,
+      writable: true,
+      value: animateMock,
+    });
+    Object.defineProperty(document, 'startViewTransition', {
+      configurable: true,
+      writable: true,
+      value: startViewTransitionMock,
+    });
+
+    const applyVT = vi.fn();
+    expect(runCircularThemeTransition(applyVT, { x: 240, y: 32 })).toBe(true);
+    expect(applyVT).toHaveBeenCalledTimes(1);
+    expect(startViewTransitionMock).toHaveBeenCalledTimes(1);
+    expect(document.documentElement.classList.contains('theme-transitioning')).toBe(true);
+
+    resolveReady();
+    await Promise.resolve();
+    await Promise.resolve();
+    expect(animateMock).toHaveBeenCalledTimes(1);
+    expect(animateMock.mock.calls[0]?.[0]).toMatchObject({
+      clipPath: [expect.stringContaining('circle(0px at 240px 32px)'), expect.any(String)],
+    });
+    expect(animateMock.mock.calls[0]?.[1]).toMatchObject({
+      pseudoElement: '::view-transition-new(root)',
+    });
+
+    resolveFinished();
+    await Promise.resolve();
+    await Promise.resolve();
+    expect(document.documentElement.classList.contains('theme-transitioning')).toBe(false);
+
+    if (originalStartVT) {
+      Object.defineProperty(document, 'startViewTransition', originalStartVT);
+    } else {
+      Reflect.deleteProperty(document, 'startViewTransition');
+    }
+    if (originalAnimate) {
+      Object.defineProperty(document.documentElement, 'animate', originalAnimate);
+    } else {
+      Reflect.deleteProperty(document.documentElement, 'animate');
+    }
   });
 
   it('completes contrast number roll synchronously when reduced motion is active', () => {

@@ -22,11 +22,13 @@ describe('FontSizeSegmentedControl', () => {
 
     expect(radios[2]!.attributes('aria-checked')).toBe('true');
     expect(radios[2]!.attributes('tabindex')).toBe('0');
-    expect(radios[2]!.classes()).toContain('bg-zinc-900');
     expect(radios[2]!.classes()).toContain('text-white');
+    const activePill = radios[2]!.get('[data-testid="segmented-active-pill"]');
+    expect(activePill.classes()).toContain('bg-zinc-900');
 
     expect(radios[0]!.attributes('aria-checked')).toBe('false');
     expect(radios[0]!.attributes('tabindex')).toBe('-1');
+    expect(radios[0]!.find('[data-testid="segmented-active-pill"]').exists()).toBe(false);
   });
 
   it('emits update:modelValue on click and keyboard navigation (ArrowRight, ArrowLeft, Home, End)', async () => {

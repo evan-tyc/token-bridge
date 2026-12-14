@@ -64,19 +64,27 @@ onBeforeUnmount(() => {
         v-if="props.message"
         :key="props.toastKey"
         role="status"
-        :initial="{ opacity: 0, y: 24, scale: 0.92 }"
-        :animate="{ opacity: 1, y: 0, scale: 1 }"
+        :initial="{ opacity: 0, y: 36, scale: 0.82, rotate: -1.5 }"
+        :animate="{ opacity: 1, y: 0, scale: 1, rotate: 0 }"
         :exit="{
           opacity: 0,
-          y: 12,
-          scale: 0.95,
-          transition: { duration: 0.14, ease: 'easeIn' },
+          y: 18,
+          scale: 0.88,
+          transition: { duration: 0.15, ease: 'easeIn' },
         }"
         :transition="SPRING_BOUNCY"
         class="pointer-events-auto relative flex w-full max-w-[calc(100vw-1.5rem)] items-center justify-between gap-2 overflow-hidden border border-zinc-900 bg-zinc-900 px-3 py-2 text-[13px] font-medium text-white shadow-md sm:w-auto sm:max-w-md sm:gap-3 sm:px-4 sm:py-2.5 dark:border-lava dark:bg-gorilla-canvas dark:text-zinc-100"
       >
         <div class="flex min-w-0 items-center gap-2">
-          <Check class="h-3.5 w-3.5 shrink-0 dark:text-lava" aria-hidden="true" />
+          <Motion
+            as="span"
+            :initial="{ scale: 0.4, rotate: -45 }"
+            :animate="{ scale: 1, rotate: 0 }"
+            :transition="SPRING_BOUNCY"
+            class="inline-flex shrink-0"
+          >
+            <Check class="h-3.5 w-3.5 shrink-0 dark:text-lava" aria-hidden="true" />
+          </Motion>
           <span class="leading-snug">{{ props.message }}</span>
         </div>
 
@@ -112,7 +120,7 @@ onBeforeUnmount(() => {
           ref="progressBarRef"
           data-testid="toast-progress-bar"
           aria-hidden="true"
-          class="pointer-events-none absolute inset-x-0 bottom-0 h-[2.5px] bg-brand dark:bg-lava"
+          class="pointer-events-none absolute inset-x-0 bottom-0 h-[3px] bg-brand shadow-[0_0_8px_rgba(242,125,22,0.55)] dark:bg-lava dark:shadow-[0_0_8px_rgba(244,244,245,0.45)]"
         />
       </Motion>
     </AnimatePresence>

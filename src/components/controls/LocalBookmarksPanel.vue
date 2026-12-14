@@ -13,8 +13,8 @@ import type { LocalColorBookmark } from '@/types/tokens';
 import {
   SPRING_LAYOUT,
   SPRING_SNAPPY,
+  animateBookmarkPinPromote,
   animateHeartToggle,
-  animatePulse,
   killTweens,
   spawnHeartParticles,
 } from '@/utils/motion';
@@ -50,6 +50,7 @@ const promotedBookmarkId = ref<string | null>(null);
 const confirmingDeleteId = ref<string | null>(null);
 const heartIconRefs = new Map<string, HTMLElement>();
 const heartButtonRefs = new Map<string, HTMLElement>();
+const pinIconRefs = new Map<string, HTMLElement>();
 let promotedTimer: ReturnType<typeof setTimeout> | null = null;
 let confirmDeleteTimer: ReturnType<typeof setTimeout> | null = null;
 
@@ -66,6 +67,14 @@ function setHeartButtonRef(id: string, el: unknown): void {
     heartButtonRefs.set(id, el);
   } else {
     heartButtonRefs.delete(id);
+  }
+}
+
+function setPinRef(id: string, el: unknown): void {
+  if (el instanceof HTMLElement) {
+    pinIconRefs.set(id, el);
+  } else {
+    pinIconRefs.delete(id);
   }
 }
 
@@ -171,7 +180,7 @@ async function handleToggleFinal(id: string): Promise<void> {
     promotedTimer = setTimeout(() => {
       promotedBookmarkId.value = null;
       promotedTimer = null;
-    }, 480);
+    }, 650);
   } else if (promotedBookmarkId.value === id) {
     promotedBookmarkId.value = null;
   }
@@ -180,17 +189,13 @@ async function handleToggleFinal(id: string): Promise<void> {
 
   if (updated.isFinal) {
     const pinnedCard = listRef.value
-      ? Array.from(
+      ? (Array.from(
           listRef.value.querySelectorAll<HTMLElement>('[data-testid="bookmark-card"]'),
-        ).find((el) => el.dataset.bookmarkId === id)
+        ).find((el) => el.dataset.bookmarkId === id) ?? null)
       : null;
     const badgeEl =
       pinnedCard?.querySelector<HTMLElement>('[data-testid="bookmark-final-badge"]') ?? null;
-    animatePulse(badgeEl, {
-      fromScale: 1.45,
-      duration: 0.36,
-      ease: 'back.out(2.4)',
-    });
+    animateBookmarkPinPromote(pinnedCard, badgeEl, pinIconRefs.get(id) ?? null);
 
     if (listSectionRef.value) {
       const scrollContainer = findScrollableAncestor(listSectionRef.value);
@@ -234,8 +239,14 @@ onBeforeUnmount(() => {
   for (const el of heartIconRefs.values()) {
     killTweens(el);
   }
+  for (const el of pinIconRefs.values()) {
+    killTweens(el);
+  }
   for (const btn of heartButtonRefs.values()) {
     btn.querySelectorAll('[data-motion-temp]').forEach((node) => node.remove());
+  }
+  if (listRef.value) {
+    listRef.value.querySelectorAll('[data-motion-temp]').forEach((node) => node.remove());
   }
 });
 </script>
@@ -321,7 +332,7 @@ onBeforeUnmount(() => {
             item.isFinal
               ? 'border-zinc-900 ring-1 ring-zinc-900 dark:border-lava dark:ring-lava'
               : 'border-zinc-300 dark:border-gorilla-border-strong',
-            promotedBookmarkId === item.id ? 'relative z-20 shadow-xl' : 'relative z-0',
+            promotedBookmarkId === item.id ? 'relative z-20 shadow-2xl' : 'relative z-0',
           ]"
         >
           <div class="flex items-start justify-between gap-2">
@@ -420,7 +431,9 @@ onBeforeUnmount(() => {
               "
               @click="handleToggleFinal(item.id)"
             >
-              <Pin class="h-3.5 w-3.5" aria-hidden="true" />
+              <span :ref="(el) => setPinRef(item.id, el)" class="inline-flex">
+                <Pin class="h-3.5 w-3.5" aria-hidden="true" />
+              </span>
             </button>
 
             <Motion

@@ -177,6 +177,13 @@ export interface WcagFixAnimationEvent {
   prevPassAA: Readonly<Record<WcagPairId, boolean>>;
 }
 
+export interface PresetScanAnimationEvent {
+  nonce: number;
+  presetId: TokenPresetId;
+  primaryHex: string;
+  secondaryHex: string;
+}
+
 export interface TokenHistoryEntry {
   snapshot: DesignTokenConfig;
   label: string;

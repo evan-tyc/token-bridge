@@ -19,11 +19,13 @@ import { useWorkbenchThemeStore } from '@/stores/useWorkbenchThemeStore';
 import type {
   ExportFormat,
   LocalColorBookmark,
+  PresetScanAnimationEvent,
   TokenColorKey,
   TokenPreset,
   WcagFixOutcome,
   WorkbenchControlTab,
 } from '@/types/tokens';
+import { runCircularThemeTransition } from '@/utils/motion';
 import { scrollElementInsideContainer } from '@/utils/scroll';
 import { clearShareParamFromLocation, parseShareTokensFromSearch } from '@/utils/shareUrl';
 import { getExportFormatMeta } from '@/utils/tokenExport';
@@ -60,7 +62,9 @@ const pendingDrawerAnchorId = ref<string | null>(null);
 const isWcagAnchored = ref(false);
 const toastState = ref<ToastState | null>(null);
 const highlightedColorKeys = ref<TokenColorKey[]>([]);
+const presetScanEvent = ref<PresetScanAnimationEvent | null>(null);
 const hasActiveShareQueryParam = ref(false);
+let presetScanNonce = 0;
 let toastSequence = 0;
 let toastTimer: ReturnType<typeof setTimeout> | null = null;
 let highlightTimer: ReturnType<typeof setTimeout> | null = null;
@@ -369,7 +373,36 @@ function handleGlobalKeydown(event: KeyboardEvent): void {
 }
 
 function handlePresetApplied(preset: TokenPreset): void {
+  presetScanNonce += 1;
+  presetScanEvent.value = {
+    nonce: presetScanNonce,
+    presetId: preset.id,
+    primaryHex: preset.colors.primary,
+    secondaryHex: preset.colors.secondary,
+  };
   showUndoToast(`已套用「${preset.label}」起手色票`);
+}
+
+function handleToggleTheme(event?: MouseEvent): void {
+  let origin: { x: number; y: number } | undefined;
+  if (event && (event.clientX !== 0 || event.clientY !== 0)) {
+    origin = { x: event.clientX, y: event.clientY };
+  } else if (typeof document !== 'undefined') {
+    const btn =
+      event?.currentTarget instanceof HTMLElement
+        ? event.currentTarget
+        : document.querySelector<HTMLElement>('[data-testid="header-theme-toggle-btn"]');
+    if (btn) {
+      const rect = btn.getBoundingClientRect();
+      if (rect.width > 0 && rect.height > 0) {
+        origin = { x: rect.left + rect.width / 2, y: rect.top + rect.height / 2 };
+      }
+    }
+  }
+
+  runCircularThemeTransition(() => {
+    themeStore.toggleTheme();
+  }, origin);
 }
 
 function handleWcagFixed(outcome: WcagFixOutcome): void {
@@ -514,7 +547,7 @@ defineExpose({ showToast });
         :workbench-theme="themeStore.theme"
         @open-help="openHelpModal"
         @open-export="openExportModal"
-        @toggle-theme="themeStore.toggleTheme()"
+        @toggle-theme="handleToggleTheme"
         @undo="handleUndo"
         @redo="handleRedo"
         @reset="handleReset"
@@ -569,7 +602,7 @@ defineExpose({ showToast });
               : 'pb-[calc(5rem+env(safe-area-inset-bottom,0px))] lg:pb-0'
           "
         >
-          <PreviewStage />
+          <PreviewStage :preset-scan-event="presetScanEvent" />
         </main>
       </div>
 

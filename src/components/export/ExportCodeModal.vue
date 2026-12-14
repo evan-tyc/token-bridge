@@ -1,11 +1,16 @@
 <script setup lang="ts">
 import { Check, Copy, Download, Link2, X } from 'lucide-vue-next';
 import { AnimatePresence, Motion } from 'motion-v';
-import { computed, nextTick, onBeforeUnmount, ref, watch } from 'vue';
+import { computed, nextTick, onBeforeUnmount, ref, useId, watch } from 'vue';
 import type { DesignTokenConfig, ExportFormat } from '@/types/tokens';
 import { copyTextToClipboard } from '@/utils/clipboard';
 import { downloadTextFile } from '@/utils/fileDownload';
-import { SPRING_SNAPPY, animateModalContentStagger, resolveElement } from '@/utils/motion';
+import {
+  SPRING_SEGMENT,
+  SPRING_SNAPPY,
+  animateModalContentStagger,
+  resolveElement,
+} from '@/utils/motion';
 import { acquireBodyScrollLock } from '@/utils/scroll';
 import { buildShareUrl } from '@/utils/shareUrl';
 import { EXPORT_FORMATS, formatTokenExport, getExportFormatMeta } from '@/utils/tokenExport';
@@ -41,6 +46,7 @@ const shareBaseHref = ref<string>('');
 const dialogRef = ref<unknown>(null);
 const bodyRef = ref<HTMLDivElement | null>(null);
 const tabRefs = ref<Array<HTMLButtonElement | null>>([]);
+const exportTabPillLayoutId = `export-format-tabs-${useId()}`;
 let previousFocused: HTMLElement | null = null;
 let copiedResetTimer: ReturnType<typeof setTimeout> | null = null;
 let shareCopiedResetTimer: ReturnType<typeof setTimeout> | null = null;
@@ -294,7 +300,7 @@ function handleDownload(): void {
       :animate="{ opacity: 1 }"
       :exit="{ opacity: 0, pointerEvents: 'none' }"
       :transition="{ duration: 0.16, ease: 'easeOut' }"
-      class="fixed inset-0 z-50 flex items-center justify-center overscroll-contain bg-zinc-900/50 p-3 backdrop-blur-[3px] sm:p-4 dark:bg-black/70"
+      class="fixed inset-0 z-50 flex items-center justify-center overscroll-contain bg-zinc-900/50 p-3 backdrop-blur-[5px] [perspective:1200px] sm:p-4 dark:bg-black/70"
       @click.self="emit('close')"
     >
       <Motion
@@ -303,12 +309,12 @@ function handleDownload(): void {
         aria-modal="true"
         aria-labelledby="export-modal-title"
         aria-describedby="export-modal-description"
-        :initial="{ opacity: 0, y: 28, scale: 0.93 }"
-        :animate="{ opacity: 1, y: 0, scale: 1 }"
+        :initial="{ opacity: 0, y: 48, scale: 0.86, rotateX: 8 }"
+        :animate="{ opacity: 1, y: 0, scale: 1, rotateX: 0 }"
         :exit="{
           opacity: 0,
-          y: 18,
-          scale: 0.96,
+          y: 26,
+          scale: 0.92,
           transition: { duration: 0.16, ease: 'easeIn' },
         }"
         :transition="SPRING_SNAPPY"
@@ -403,7 +409,7 @@ function handleDownload(): void {
             <div
               role="tablist"
               aria-label="選擇匯出格式"
-              class="grid grid-cols-2 gap-px border border-zinc-900 bg-zinc-900 sm:grid-cols-4 dark:border-gorilla-border-strong dark:bg-gorilla-border-strong"
+              class="grid grid-cols-2 border border-zinc-900 bg-white sm:grid-cols-4 dark:border-gorilla-border-strong dark:bg-gorilla-recess"
             >
               <button
                 v-for="(tab, index) in EXPORT_FORMATS"
@@ -416,17 +422,29 @@ function handleDownload(): void {
                 :aria-selected="activeFormat === tab.id"
                 :aria-controls="`export-panel-${tab.id}`"
                 :tabindex="activeFormat === tab.id ? 0 : -1"
-                class="inline-flex min-h-9 cursor-pointer items-center justify-center px-2 py-1.5 text-center font-mono text-xs font-medium transition-colors focus-visible:outline-2 focus-visible:outline-offset-[-2px]"
-                :class="
+                class="relative inline-flex min-h-9 cursor-pointer items-center justify-center overflow-hidden border-zinc-900 px-2 py-1.5 text-center font-mono text-xs font-medium transition-colors focus-visible:outline-2 focus-visible:outline-offset-[-2px] dark:border-gorilla-border-strong"
+                :class="[
+                  index % 2 === 1 ? 'border-l' : '',
+                  index >= 2 ? 'border-t sm:border-t-0' : '',
+                  index > 0 ? 'sm:border-l' : '',
                   activeFormat === tab.id
-                    ? 'bg-zinc-900 text-white focus-visible:outline-white dark:bg-lava dark:text-lava-ink dark:focus-visible:outline-lava-ink'
-                    : 'bg-white text-zinc-700 hover:bg-zinc-100 focus-visible:outline-zinc-900 dark:bg-gorilla-recess dark:text-zinc-200 dark:hover:bg-gorilla-hover dark:focus-visible:outline-lava'
-                "
+                    ? 'text-white focus-visible:outline-white dark:text-lava-ink dark:focus-visible:outline-lava-ink'
+                    : 'text-zinc-700 hover:bg-zinc-100/80 focus-visible:outline-zinc-900 dark:text-zinc-200 dark:hover:bg-gorilla-hover/80 dark:focus-visible:outline-lava',
+                ]"
                 @click="activeFormat = tab.id"
                 @keydown="handleTabKeydown"
               >
-                <span class="hidden md:inline">{{ tab.label }}</span>
-                <span class="md:hidden">{{ tab.shortLabel }}</span>
+                <Motion
+                  v-if="activeFormat === tab.id"
+                  as="span"
+                  :layout-id="exportTabPillLayoutId"
+                  :transition="SPRING_SEGMENT"
+                  data-testid="segmented-active-pill"
+                  aria-hidden="true"
+                  class="pointer-events-none absolute inset-0 z-0 bg-zinc-900 dark:bg-lava"
+                />
+                <span class="relative z-10 hidden md:inline">{{ tab.label }}</span>
+                <span class="relative z-10 md:hidden">{{ tab.shortLabel }}</span>
               </button>
             </div>
 

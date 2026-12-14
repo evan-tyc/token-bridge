@@ -10,6 +10,7 @@ import type {
   WcagPairId,
 } from '@/types/tokens';
 import {
+  animateBadgeStamp,
   animateContrastNumber,
   animateDotRipple,
   animatePulse,
@@ -63,6 +64,7 @@ const activeRatioTweens = new Map<WcagPairId, ReturnType<typeof animateContrastN
 const rowRefs = new Map<WcagPairId, HTMLElement>();
 const dotWrapperRefs = new Map<WcagPairId, HTMLElement>();
 const dotRefs = new Map<WcagPairId, HTMLElement>();
+const ratioRefs = new Map<WcagPairId, HTMLElement>();
 const badgeRefs = new Map<WcagPairId, HTMLElement>();
 let lastHandledNonce = 0;
 
@@ -98,6 +100,14 @@ function setBadgeRef(pairId: WcagPairId, el: unknown): void {
   }
 }
 
+function setRatioRef(pairId: WcagPairId, el: unknown): void {
+  if (el instanceof HTMLElement) {
+    ratioRefs.set(pairId, el);
+  } else {
+    ratioRefs.delete(pairId);
+  }
+}
+
 function getDisplayedRatio(item: WcagCheckResult): number {
   return displayedRatios.value[item.pairId] ?? item.ratio;
 }
@@ -111,7 +121,13 @@ function stopAllAnimations(): void {
     el.querySelectorAll('[data-motion-temp]').forEach((node) => node.remove());
     killTweens(el);
   }
+  for (const el of dotWrapperRefs.values()) {
+    el.querySelectorAll('[data-motion-temp]').forEach((node) => node.remove());
+  }
   for (const el of dotRefs.values()) {
+    killTweens(el);
+  }
+  for (const el of ratioRefs.values()) {
     killTweens(el);
   }
   for (const el of badgeRefs.values()) {
@@ -183,15 +199,16 @@ watch(
         animateWcagRowSweep(rowRefs.get(pairId) ?? null);
         animateDotRipple(dotWrapperRefs.get(pairId) ?? null);
         animatePulse(dotRefs.get(pairId) ?? null, {
-          fromScale: 0.65,
-          duration: 0.42,
-          ease: 'back.out(3)',
+          fromScale: 0.4,
+          duration: 0.48,
+          ease: 'back.out(3.4)',
         });
-        animatePulse(badgeRefs.get(pairId) ?? null, {
-          fromScale: 0.55,
-          duration: 0.42,
-          ease: 'back.out(2.8)',
+        animatePulse(ratioRefs.get(pairId) ?? null, {
+          fromScale: 1.24,
+          duration: 0.44,
+          ease: 'back.out(2.2)',
         });
+        animateBadgeStamp(badgeRefs.get(pairId) ?? null);
       }
     }
   },
@@ -434,6 +451,7 @@ function getBadgeClass(item: WcagCheckResult): string {
           </div>
 
           <span
+            :ref="(el) => setRatioRef(item.pairId, el)"
             data-testid="wcag-ratio"
             class="text-right font-mono text-xs tabular-nums transition-colors @[300px]:text-[13px]"
             :class="

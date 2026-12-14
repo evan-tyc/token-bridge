@@ -1,8 +1,9 @@
 <script setup lang="ts">
 import { CircleHelp, Code2, Moon, RotateCcw, RotateCw, Sun } from 'lucide-vue-next';
+import { AnimatePresence, Motion } from 'motion-v';
 import { computed, onBeforeUnmount, ref, watch } from 'vue';
 import type { WorkbenchTheme } from '@/types/tokens';
-import { animatePulse, killTweens } from '@/utils/motion';
+import { SPRING_SNAPPY, animatePulse, animateWcagRowSweep, killTweens } from '@/utils/motion';
 
 const props = withDefaults(
   defineProps<{
@@ -32,7 +33,7 @@ const props = withDefaults(
 const emit = defineEmits<{
   'open-help': [];
   'open-export': [];
-  'toggle-theme': [];
+  'toggle-theme': [event?: MouseEvent];
   undo: [];
   redo: [];
   reset: [];
@@ -72,10 +73,11 @@ watch(
   () => props.wcagFailCount,
   (nextFail, prevFail) => {
     if (prevFail !== undefined && prevFail > 0 && nextFail === 0) {
+      animateWcagRowSweep(wcagBadgeRef.value);
       animatePulse(wcagBadgeRef.value, {
-        fromScale: 0.8,
-        duration: 0.42,
-        ease: 'back.out(3)',
+        fromScale: 0.72,
+        duration: 0.56,
+        ease: 'elastic.out(1, 0.48)',
       });
     }
   },
@@ -84,6 +86,7 @@ watch(
 onBeforeUnmount(() => {
   if (wcagBadgeRef.value) {
     killTweens(wcagBadgeRef.value);
+    wcagBadgeRef.value.querySelectorAll('[data-motion-temp]').forEach((node) => node.remove());
   }
 });
 </script>
@@ -118,7 +121,7 @@ onBeforeUnmount(() => {
         ref="wcagBadgeRef"
         type="button"
         data-testid="header-wcag-badge"
-        class="hidden h-9 cursor-pointer items-center gap-1.5 border px-2.5 font-mono text-xs font-semibold tabular-nums transition-opacity hover:opacity-90 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-zinc-900 lg:inline-flex dark:focus-visible:outline-lava"
+        class="relative hidden h-9 cursor-pointer items-center gap-1.5 overflow-hidden border px-2.5 font-mono text-xs font-semibold tabular-nums transition-opacity hover:opacity-90 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-zinc-900 lg:inline-flex dark:focus-visible:outline-lava"
         :class="
           props.wcagFailCount > 0
             ? 'border-red-700 bg-red-700 text-white dark:border-red-500 dark:bg-red-600'
@@ -202,11 +205,23 @@ onBeforeUnmount(() => {
           :aria-pressed="isDarkTheme"
           :aria-label="themeToggleLabel"
           :title="themeToggleLabel"
-          class="inline-flex h-9 w-9 shrink-0 cursor-pointer items-center justify-center border border-zinc-900 bg-white text-zinc-900 transition-colors hover:bg-zinc-100 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-zinc-900 dark:border-gorilla-border-strong dark:bg-gorilla-recess dark:text-lava dark:hover:border-lava dark:hover:bg-gorilla-hover dark:focus-visible:outline-lava"
-          @click="emit('toggle-theme')"
+          class="inline-flex h-9 w-9 shrink-0 cursor-pointer items-center justify-center overflow-hidden border border-zinc-900 bg-white text-zinc-900 transition-colors hover:bg-zinc-100 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-zinc-900 dark:border-gorilla-border-strong dark:bg-gorilla-recess dark:text-lava dark:hover:border-lava dark:hover:bg-gorilla-hover dark:focus-visible:outline-lava"
+          @click="emit('toggle-theme', $event)"
         >
-          <Sun v-if="isDarkTheme" class="h-4 w-4 shrink-0" aria-hidden="true" />
-          <Moon v-else class="h-4 w-4 shrink-0" aria-hidden="true" />
+          <AnimatePresence mode="wait" :initial="false">
+            <Motion
+              :key="isDarkTheme ? 'sun' : 'moon'"
+              as="span"
+              :initial="{ rotate: -90, scale: 0.45, opacity: 0 }"
+              :animate="{ rotate: 0, scale: 1, opacity: 1 }"
+              :exit="{ rotate: 90, scale: 0.45, opacity: 0 }"
+              :transition="SPRING_SNAPPY"
+              class="inline-flex"
+            >
+              <Sun v-if="isDarkTheme" class="h-4 w-4 shrink-0" aria-hidden="true" />
+              <Moon v-else class="h-4 w-4 shrink-0" aria-hidden="true" />
+            </Motion>
+          </AnimatePresence>
         </button>
 
         <button
