@@ -28,6 +28,9 @@ describe('useTokenStore', () => {
       primaryTextMode: 'light',
       radiusPx: 6,
       fontSizeBasePx: 16,
+      fontFamily: 'inter-noto-sans',
+      spacingDensity: 'comfortable',
+      shadowElevation: 'soft',
     });
     expect(store.onPrimaryHex).toBe('#FFFFFF');
     expect(store.previewCssVars['--preview-primary']).toBe('#1D4ED8');
@@ -157,6 +160,9 @@ describe('useTokenStore', () => {
       primaryTextMode: store.tokens.primaryTextMode,
       radiusPx: store.tokens.radiusPx,
       fontSizeBasePx: store.tokens.fontSizeBasePx,
+      fontFamily: store.tokens.fontFamily,
+      spacingDensity: store.tokens.spacingDensity,
+      shadowElevation: store.tokens.shadowElevation,
     };
     expect(store.applyTokensSnapshot(snapshot)).toBe(false);
     expect(store.historyRevision).toBe(revisionBeforeNoop);
@@ -330,6 +336,9 @@ describe('useTokenStore', () => {
       primaryTextMode: 'light',
       radiusPx: 6,
       fontSizeBasePx: 16,
+      fontFamily: 'inter-noto-sans',
+      spacingDensity: 'comfortable',
+      shadowElevation: 'soft',
     };
     expect(store.applyTokensSnapshot(unnormalizedDefault)).toBe(false);
     expect(store.canUndo).toBe(false);
@@ -365,6 +374,9 @@ describe('useTokenStore', () => {
       primaryTextMode: 'light',
       radiusPx: 8,
       fontSizeBasePx: 16,
+      fontFamily: 'inter-noto-sans',
+      spacingDensity: 'comfortable',
+      shadowElevation: 'soft',
     };
     expect(store.applyTokensSnapshot(corruptSnapshot)).toBe(false);
     expect(store.tokens.colors.primary).toBe('#C2410C');
@@ -463,6 +475,9 @@ describe('useTokenStore', () => {
       primaryTextMode: 'dark',
       radiusPx: 10,
       fontSizeBasePx: 17,
+      fontFamily: 'huninn',
+      spacingDensity: 'spacious',
+      shadowElevation: 'elevated',
     };
 
     expect(store.hydrateTokens(customTokens)).toBe(true);
@@ -478,5 +493,28 @@ describe('useTokenStore', () => {
     };
     expect(store.hydrateTokens(invalidPayload)).toBe(false);
     expect(store.tokens).toEqual(customTokens);
+  });
+
+  it('updates advanced tokens via Undo/Redo stack and preserves them when applying starter presets', () => {
+    const store = useTokenStore();
+    store.setFontFamily('noto-serif-tc');
+    store.setSpacingDensity('compact');
+    store.setShadowElevation('elevated');
+
+    expect(store.tokens.fontFamily).toBe('noto-serif-tc');
+    expect(store.tokens.spacingDensity).toBe('compact');
+    expect(store.tokens.shadowElevation).toBe('elevated');
+    expect(store.isDefaultTokens).toBe(false);
+
+    store.applyPreset('pine');
+    expect(store.tokens.fontFamily).toBe('noto-serif-tc');
+    expect(store.tokens.spacingDensity).toBe('compact');
+    expect(store.tokens.shadowElevation).toBe('elevated');
+
+    expect(store.undo()?.label).toBe('套用「C · 松綠」');
+    expect(store.undo()?.label).toBe('調整陰影強度');
+    expect(store.tokens.shadowElevation).toBe('soft');
+    expect(store.redo()?.label).toBe('調整陰影強度');
+    expect(store.tokens.shadowElevation).toBe('elevated');
   });
 });

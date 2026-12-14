@@ -1,9 +1,29 @@
-import { FONT_SIZE_RANGE, RADIUS_RANGE } from '@/constants/tokens';
-import type { DesignTokenConfig, PrimaryTextMode, TokenColorKey } from '@/types/tokens';
+import {
+  DEFAULT_FONT_FAMILY,
+  DEFAULT_SHADOW_ELEVATION,
+  DEFAULT_SPACING_DENSITY,
+  FONT_SIZE_RANGE,
+  RADIUS_RANGE,
+  resolveFontOption,
+  resolveShadowOption,
+  resolveSpacingOption,
+  TOKEN_FONT_OPTIONS,
+  TOKEN_SHADOW_OPTIONS,
+  TOKEN_SPACING_OPTIONS,
+} from '@/constants/tokens';
+import type {
+  DesignTokenConfig,
+  PrimaryTextMode,
+  TokenColorKey,
+  TokenFontFamilyId,
+  TokenShadowElevation,
+  TokenSpacingDensity,
+} from '@/types/tokens';
 import { normalizeHexColor } from '@/utils/color';
 
 export const SHARE_QUERY_PARAM = 't';
-export const SHARE_FORMAT_VERSION = 'v1';
+export const SHARE_FORMAT_VERSION = 'v2';
+export const LEGACY_SHARE_FORMAT_VERSION = 'v1';
 
 export type ShareUrlParseResult =
   { status: 'absent' } | { status: 'valid'; tokens: DesignTokenConfig } | { status: 'invalid' };
@@ -69,9 +89,36 @@ function parseStrictIntInRange(
   return parsed;
 }
 
+function parseFontCodeSegment(segment: string | undefined): TokenFontFamilyId | null {
+  if (segment === undefined) {
+    return null;
+  }
+  const normalized = segment.toLowerCase();
+  const matched = TOKEN_FONT_OPTIONS.find((item) => item.shareCode === normalized);
+  return matched ? matched.id : null;
+}
+
+function parseSpacingCodeSegment(segment: string | undefined): TokenSpacingDensity | null {
+  if (segment === undefined) {
+    return null;
+  }
+  const normalized = segment.toLowerCase();
+  const matched = TOKEN_SPACING_OPTIONS.find((item) => item.shareCode === normalized);
+  return matched ? matched.id : null;
+}
+
+function parseShadowCodeSegment(segment: string | undefined): TokenShadowElevation | null {
+  if (segment === undefined) {
+    return null;
+  }
+  const normalized = segment.toLowerCase();
+  const matched = TOKEN_SHADOW_OPTIONS.find((item) => item.shareCode === normalized);
+  return matched ? matched.id : null;
+}
+
 /**
- * 將 DesignTokenConfig 編碼為 10 段點號分隔的分享參數值：
- * `v1.<primary>.<secondary>.<background>.<surface>.<textPrimary>.<textMuted>.<L|D>.<radius>.<fontSize>`
+ * 將 DesignTokenConfig 編碼為 13 段點號分隔的分享參數值：
+ * `v2.<primary>.<secondary>.<background>.<surface>.<textPrimary>.<textMuted>.<L|D>.<radius>.<fontSize>.<fontCode>.<spacingCode>.<shadowCode>`
  */
 export function encodeTokensToShareParam(config: DesignTokenConfig): string {
   const colorSegments = SHARE_COLOR_KEYS.map((key) => encodeColorSegment(config.colors[key], key));
@@ -88,6 +135,9 @@ export function encodeTokensToShareParam(config: DesignTokenConfig): string {
     FONT_SIZE_RANGE.max,
     'fontSizeBasePx',
   );
+  const fontCode = resolveFontOption(config.fontFamily).shareCode;
+  const spacingCode = resolveSpacingOption(config.spacingDensity).shareCode;
+  const shadowCode = resolveShadowOption(config.shadowElevation).shareCode;
 
   return [
     SHARE_FORMAT_VERSION,
@@ -95,16 +145,23 @@ export function encodeTokensToShareParam(config: DesignTokenConfig): string {
     modeSegment,
     String(radius),
     String(fontSize),
+    fontCode,
+    spacingCode,
+    shadowCode,
   ].join('.');
 }
 
 /**
- * 嚴格解碼分享參數值（不靜默 clamp 超界數值、不接受 3 碼簡寫或 `#` 前綴）；格式非法回傳 `null`。
+ * 嚴格解碼分享參數值（支援 `v2` 13 段與向下相容 `v1` 10 段，不靜默 clamp 超界數值）；格式非法回傳 `null`。
  */
 export function decodeShareParamToTokens(rawParam: string): DesignTokenConfig | null {
   const trimmed = rawParam.trim();
   const segments = trimmed.split('.');
-  if (segments.length !== 10 || segments[0] !== SHARE_FORMAT_VERSION) {
+  const version = segments[0];
+
+  const isV1 = version === LEGACY_SHARE_FORMAT_VERSION && segments.length === 10;
+  const isV2 = version === SHARE_FORMAT_VERSION && segments.length === 13;
+  if (!isV1 && !isV2) {
     return null;
   }
 
@@ -133,6 +190,32 @@ export function decodeShareParamToTokens(rawParam: string): DesignTokenConfig | 
     return null;
   }
 
+  if (isV1) {
+    return {
+      colors: {
+        primary,
+        secondary,
+        background,
+        surface,
+        textPrimary,
+        textMuted,
+      },
+      primaryTextMode,
+      radiusPx,
+      fontSizeBasePx,
+      fontFamily: DEFAULT_FONT_FAMILY,
+      spacingDensity: DEFAULT_SPACING_DENSITY,
+      shadowElevation: DEFAULT_SHADOW_ELEVATION,
+    };
+  }
+
+  const fontFamily = parseFontCodeSegment(segments[10]);
+  const spacingDensity = parseSpacingCodeSegment(segments[11]);
+  const shadowElevation = parseShadowCodeSegment(segments[12]);
+  if (!fontFamily || !spacingDensity || !shadowElevation) {
+    return null;
+  }
+
   return {
     colors: {
       primary,
@@ -145,11 +228,14 @@ export function decodeShareParamToTokens(rawParam: string): DesignTokenConfig | 
     primaryTextMode,
     radiusPx,
     fontSizeBasePx,
+    fontFamily,
+    spacingDensity,
+    shadowElevation,
   };
 }
 
 /**
- * 產生包含 `?t=v1....` 的分享網址，保留既有 query 參數（如 `?room=`）與 `#hash`。
+ * 產生包含 `?t=v2....` 的分享網址，保留既有 query 參數（如 `?room=`）與 `#hash`。
  */
 export function buildShareUrl(config: DesignTokenConfig, baseHref?: string): string {
   const href =

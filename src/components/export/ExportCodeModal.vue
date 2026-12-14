@@ -302,7 +302,7 @@ function handleDownload(): void {
             匯出與分享設計變數
           </h2>
           <p id="export-modal-description" class="mt-0.5 text-xs text-zinc-600">
-            複製免登入配色分享連結，或匯出 4 種標準格式（含 9 個設計變數）。
+            複製免登入配色分享連結，或匯出 4 種標準格式（含 12 個設計變數）。
           </p>
         </div>
 

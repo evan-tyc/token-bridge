@@ -172,7 +172,7 @@ describe('ExportCodeModal', () => {
     const inputEl = shareInput.element as HTMLInputElement;
     expect(inputEl.hasAttribute('readonly')).toBe(true);
     expect(inputEl.value).toContain('?room=tb-12345678');
-    expect(inputEl.value).toContain('t=v1.1D4ED8.0369A1.F8FAFC.FFFFFF.0F172A.475569.L.6.16');
+    expect(inputEl.value).toContain('t=v2.1D4ED8.0369A1.F8FAFC.FFFFFF.0F172A.475569.L.6.16.n.m.s');
     expect(inputEl.value).toContain('#preview');
 
     const selectSpy = vi.spyOn(inputEl, 'select');

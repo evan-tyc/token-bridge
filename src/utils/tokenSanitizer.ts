@@ -1,5 +1,21 @@
-import { FONT_SIZE_RANGE, RADIUS_RANGE } from '@/constants/tokens';
-import type { DesignTokenConfig, PrimaryTextMode, TokenColorKey } from '@/types/tokens';
+import {
+  DEFAULT_FONT_FAMILY,
+  DEFAULT_SHADOW_ELEVATION,
+  DEFAULT_SPACING_DENSITY,
+  FONT_SIZE_RANGE,
+  RADIUS_RANGE,
+  TOKEN_FONT_OPTIONS,
+  TOKEN_SHADOW_OPTIONS,
+  TOKEN_SPACING_OPTIONS,
+} from '@/constants/tokens';
+import type {
+  DesignTokenConfig,
+  PrimaryTextMode,
+  TokenColorKey,
+  TokenFontFamilyId,
+  TokenShadowElevation,
+  TokenSpacingDensity,
+} from '@/types/tokens';
 import { normalizeHexColor } from '@/utils/color';
 
 const REQUIRED_COLOR_KEYS: readonly TokenColorKey[] = [
@@ -34,9 +50,42 @@ function sanitizePrimaryTextMode(rawMode: unknown): PrimaryTextMode | null {
   return null;
 }
 
+function sanitizeFontFamily(rawFont: unknown): TokenFontFamilyId | null {
+  if (rawFont === undefined || rawFont === null) {
+    return DEFAULT_FONT_FAMILY;
+  }
+  if (typeof rawFont !== 'string') {
+    return null;
+  }
+  const matched = TOKEN_FONT_OPTIONS.find((item) => item.id === rawFont);
+  return matched ? matched.id : null;
+}
+
+function sanitizeSpacingDensity(rawSpacing: unknown): TokenSpacingDensity | null {
+  if (rawSpacing === undefined || rawSpacing === null) {
+    return DEFAULT_SPACING_DENSITY;
+  }
+  if (typeof rawSpacing !== 'string') {
+    return null;
+  }
+  const matched = TOKEN_SPACING_OPTIONS.find((item) => item.id === rawSpacing);
+  return matched ? matched.id : null;
+}
+
+function sanitizeShadowElevation(rawShadow: unknown): TokenShadowElevation | null {
+  if (rawShadow === undefined || rawShadow === null) {
+    return DEFAULT_SHADOW_ELEVATION;
+  }
+  if (typeof rawShadow !== 'string') {
+    return null;
+  }
+  const matched = TOKEN_SHADOW_OPTIONS.find((item) => item.id === rawShadow);
+  return matched ? matched.id : null;
+}
+
 /**
  * 驗證並正規化外部或快照傳入的 DesignTokenConfig：
- * 統一轉換 6 色為大寫 `#RRGGBB`、夾限 `radiusPx` / `fontSizeBasePx` 並補齊 `primaryTextMode ?? 'light'`；
+ * 統一轉換 6 色為大寫 `#RRGGBB`、夾限 `radiusPx` / `fontSizeBasePx` 並補齊 `primaryTextMode ?? 'light'` 及進階 Token 預設值；
  * 任一必要欄位缺漏或格式非法即回傳 `null`。
  */
 export function sanitizeTokenConfig(raw: unknown): DesignTokenConfig | null {
@@ -84,6 +133,13 @@ export function sanitizeTokenConfig(raw: unknown): DesignTokenConfig | null {
     return null;
   }
 
+  const fontFamily = sanitizeFontFamily(raw.fontFamily);
+  const spacingDensity = sanitizeSpacingDensity(raw.spacingDensity);
+  const shadowElevation = sanitizeShadowElevation(raw.shadowElevation);
+  if (fontFamily === null || spacingDensity === null || shadowElevation === null) {
+    return null;
+  }
+
   return {
     colors: {
       primary: normalizedColors.primary!,
@@ -96,5 +152,8 @@ export function sanitizeTokenConfig(raw: unknown): DesignTokenConfig | null {
     primaryTextMode,
     radiusPx,
     fontSizeBasePx,
+    fontFamily,
+    spacingDensity,
+    shadowElevation,
   };
 }

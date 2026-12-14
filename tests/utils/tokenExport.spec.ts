@@ -29,7 +29,7 @@ describe('tokenExport utils', () => {
     expect(getExportFormatMeta('stitch').filename).toBe('DESIGN.md');
   });
 
-  it('maps tokens to 9 scoped --preview-* CSS variables', () => {
+  it('maps tokens to 13 scoped --preview-* CSS variables including advanced tokens', () => {
     const config = createDefaultTokens();
     const vars = toPreviewCssVars(config);
 
@@ -43,10 +43,15 @@ describe('tokenExport utils', () => {
       '--preview-on-primary': '#FFFFFF',
       '--preview-radius-base': '6px',
       '--preview-text-base': '16px',
+      '--preview-font-sans':
+        "'Inter', 'Noto Sans TC', 'PingFang TC', 'Microsoft JhengHei', ui-sans-serif, system-ui, sans-serif",
+      '--preview-spacing': '4px',
+      '--preview-spacing-scale': '1',
+      '--preview-shadow-card': '0 1px 2px 0 rgb(15 23 42 / 0.06), 0 1px 3px 0 rgb(15 23 42 / 0.08)',
     });
   });
 
-  it('formats :root CSS variables block with all 9 standard variables', () => {
+  it('formats :root CSS variables block with all 12 standard variables', () => {
     const config = createDefaultTokens();
     const output = formatRootCssExport(config);
 
@@ -61,15 +66,21 @@ describe('tokenExport utils', () => {
         `  --color-on-primary: #FFFFFF;\n` +
         `  --radius-base: 6px;\n` +
         `  --text-base: 16px;\n` +
+        `  --font-sans: 'Inter', 'Noto Sans TC', 'PingFang TC', 'Microsoft JhengHei', ui-sans-serif, system-ui, sans-serif;\n` +
+        `  --spacing: 4px;\n` +
+        `  --shadow-card: 0 1px 2px 0 rgb(15 23 42 / 0.06), 0 1px 3px 0 rgb(15 23 42 / 0.08);\n` +
         `}`,
     );
   });
 
-  it('formats Tailwind v4 @theme block with all 9 standard variables', () => {
+  it('formats Tailwind v4 @theme block with all 12 standard variables', () => {
     const config = createDefaultTokens();
     config.primaryTextMode = 'dark';
     config.radiusPx = 12;
     config.fontSizeBasePx = 18;
+    config.fontFamily = 'huninn';
+    config.spacingDensity = 'spacious';
+    config.shadowElevation = 'flat';
 
     const output = formatTailwindThemeExport(config);
 
@@ -84,19 +95,26 @@ describe('tokenExport utils', () => {
         `  --color-on-primary: #0F172A;\n` +
         `  --radius-base: 12px;\n` +
         `  --text-base: 18px;\n` +
+        `  --font-sans: 'Huninn', 'Noto Sans TC', 'PingFang TC', ui-sans-serif, sans-serif;\n` +
+        `  --spacing: 5px;\n` +
+        `  --shadow-card: none;\n` +
         `}`,
     );
     expect(formatTokenExport(config, 'root')).toBe(formatRootCssExport(config));
     expect(formatTokenExport(config, 'tailwind')).toBe(output);
   });
 
-  it('formats Figma W3C DTCG 2025.10 JSON with sRGB color objects, scoped numbers, and $description', () => {
+  it('formats Figma W3C DTCG 2025.10 JSON with sRGB color objects, scoped numbers/strings, and zero unsupported shadow tokens', () => {
     const midnight = TOKEN_PRESETS.find((preset) => preset.id === 'midnight')!;
     const config = {
+      ...createDefaultTokens(),
       colors: { ...midnight.colors },
       primaryTextMode: midnight.primaryTextMode,
       radiusPx: midnight.radiusPx,
       fontSizeBasePx: 17,
+      fontFamily: 'noto-serif-tc' as const,
+      spacingDensity: 'compact' as const,
+      shadowElevation: 'elevated' as const,
     };
 
     const rawJson = formatDtcgJsonExport(config);
@@ -122,6 +140,14 @@ describe('tokenExport utils', () => {
         'com.figma.scopes': string[];
       };
     }
+    interface DtcgStringNode {
+      $type: string;
+      $value: string;
+      $description: string;
+      $extensions: {
+        'com.figma.scopes': string[];
+      };
+    }
     const parsed = JSON.parse(rawJson) as {
       color: {
         primary: DtcgColorNode;
@@ -134,6 +160,9 @@ describe('tokenExport utils', () => {
       };
       radius: { base: DtcgNumberNode };
       text: { base: DtcgNumberNode };
+      font: { sans: DtcgStringNode };
+      spacing: { unit: DtcgNumberNode; base: DtcgNumberNode };
+      shadow?: unknown;
     };
 
     expect(Object.keys(parsed.color)).toEqual([
@@ -179,6 +208,22 @@ describe('tokenExport utils', () => {
     });
     expect(parsed.radius.base.$description.trim().length).toBeGreaterThan(0);
     expect(parsed.text.base.$description.trim().length).toBeGreaterThan(0);
+    expect(parsed.font.sans).toMatchObject({
+      $type: 'string',
+      $value: 'Noto Serif TC',
+      $extensions: { 'com.figma.scopes': ['FONT_FAMILY'] },
+    });
+    expect(parsed.spacing.unit).toMatchObject({
+      $type: 'number',
+      $value: 3.5,
+      $extensions: { 'com.figma.scopes': ['GAP'] },
+    });
+    expect(parsed.spacing.base).toMatchObject({
+      $type: 'number',
+      $value: 14,
+      $extensions: { 'com.figma.scopes': ['GAP'] },
+    });
+    expect(parsed.shadow).toBeUndefined();
 
     const defaultParsed = JSON.parse(formatDtcgJsonExport(createDefaultTokens())) as {
       color: { surface: DtcgColorNode };
@@ -223,7 +268,7 @@ describe('tokenExport utils', () => {
     expect(frontMatterBody).toContain('version: "alpha"');
     expect(frontMatterBody).toContain('name: "TokenBridge Design System"');
     expect(frontMatterBody).toContain('5/5 AA passed');
-    expect(frontMatterBody).toContain('- section: spacing');
+    expect(frontMatterBody).not.toContain('- section: spacing');
     expect(frontMatterBody).toContain('- section: motion');
     expect(frontMatterBody).toContain('- section: components');
     expect(frontMatterBody).not.toContain('generator:');
@@ -237,6 +282,8 @@ describe('tokenExport utils', () => {
       '## Colors',
       '## Typography',
       '## Shapes',
+      '## Spacing',
+      '## Elevation',
       '## Accessibility (WCAG 2.1 AA)',
     ];
     let lastIndex = -1;
@@ -266,11 +313,15 @@ describe('tokenExport utils', () => {
       ].join('\n'),
     );
     expect(markdown).toContain(
-      '  headline-lg:\n    fontFamily: "Noto Sans TC"\n    fontSize: 24px',
+      '  headline-lg:\n    fontFamily: "Inter, Noto Sans TC"\n    fontSize: 24px',
     );
     expect(markdown).toContain(
-      '  body-lg:\n    fontFamily: "Noto Sans TC"\n    fontSize: 16px\n    fontWeight: 400\n    lineHeight: 24px',
+      '  body-lg:\n    fontFamily: "Inter, Noto Sans TC"\n    fontSize: 16px\n    fontWeight: 400\n    lineHeight: 24px',
     );
+    expect(markdown).toContain(
+      ['spacing:', '  unit: 4px', '  sm: 8px', '  md: 16px', '  lg: 24px'].join('\n'),
+    );
+    expect(markdown).toContain('`--shadow-card`');
     expect(markdown).toContain(
       ['rounded:', '  sm: 3px', '  DEFAULT: 6px', '  md: 6px', '  lg: 10px', '  full: 9999px'].join(
         '\n',

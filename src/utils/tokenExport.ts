@@ -1,4 +1,9 @@
-import { resolveOnPrimaryHex } from '@/constants/tokens';
+import {
+  resolveFontOption,
+  resolveOnPrimaryHex,
+  resolveShadowOption,
+  resolveSpacingOption,
+} from '@/constants/tokens';
 import type { DesignTokenConfig, ExportFormat, ExportFormatMeta, WcagPairId } from '@/types/tokens';
 import { normalizeHexColor, parseHexToRgb } from '@/utils/color';
 import {
@@ -52,6 +57,11 @@ export function getExportFormatMeta(format: ExportFormat): ExportFormatMeta {
 
 /** 將 Token 設定映射為右欄預覽舞台專用的局部 `--preview-*` CSS 變數 */
 export function toPreviewCssVars(config: DesignTokenConfig): Record<string, string> {
+  const fontOption = resolveFontOption(config.fontFamily);
+  const spacingOption = resolveSpacingOption(config.spacingDensity);
+  const shadowOption = resolveShadowOption(config.shadowElevation);
+  const isDarkSurface = detectDarkSurface(config.colors.surface);
+
   return {
     '--preview-primary': config.colors.primary,
     '--preview-secondary': config.colors.secondary,
@@ -62,6 +72,10 @@ export function toPreviewCssVars(config: DesignTokenConfig): Record<string, stri
     '--preview-on-primary': resolveOnPrimaryHex(config.primaryTextMode),
     '--preview-radius-base': `${config.radiusPx}px`,
     '--preview-text-base': `${config.fontSizeBasePx}px`,
+    '--preview-font-sans': fontOption.cssStack,
+    '--preview-spacing': `${spacingOption.unitPx}px`,
+    '--preview-spacing-scale': String(spacingOption.scale),
+    '--preview-shadow-card': isDarkSurface ? shadowOption.darkCss : shadowOption.lightCss,
   };
 }
 
@@ -113,6 +127,13 @@ export function toPreviewSurfaceSemanticVars(surfaceHex: string): Record<string,
 }
 
 function buildStandardTokenEntries(config: DesignTokenConfig): Array<[string, string]> {
+  const fontOption = resolveFontOption(config.fontFamily);
+  const spacingOption = resolveSpacingOption(config.spacingDensity);
+  const shadowOption = resolveShadowOption(config.shadowElevation);
+  const shadowCss = detectDarkSurface(config.colors.surface)
+    ? shadowOption.darkCss
+    : shadowOption.lightCss;
+
   return [
     ['--color-primary', config.colors.primary],
     ['--color-secondary', config.colors.secondary],
@@ -123,6 +144,9 @@ function buildStandardTokenEntries(config: DesignTokenConfig): Array<[string, st
     ['--color-on-primary', resolveOnPrimaryHex(config.primaryTextMode)],
     ['--radius-base', `${config.radiusPx}px`],
     ['--text-base', `${config.fontSizeBasePx}px`],
+    ['--font-sans', fontOption.cssStack],
+    ['--spacing', `${spacingOption.unitPx}px`],
+    ['--shadow-card', shadowCss],
   ];
 }
 
@@ -131,12 +155,12 @@ function formatBlock(selector: string, entries: Array<[string, string]>): string
   return `${selector} {\n${lines.join('\n')}\n}`;
 }
 
-/** 產生標準 `:root` CSS 變數區塊（含 9 個標準變數） */
+/** 產生標準 `:root` CSS 變數區塊（含 12 個標準變數） */
 export function formatRootCssExport(config: DesignTokenConfig): string {
   return formatBlock(':root', buildStandardTokenEntries(config));
 }
 
-/** 產生 Tailwind CSS v4 `@theme` 設定區塊（含 9 個標準變數） */
+/** 產生 Tailwind CSS v4 `@theme` 設定區塊（含 12 個標準變數） */
 export function formatTailwindThemeExport(config: DesignTokenConfig): string {
   return formatBlock('@theme', buildStandardTokenEntries(config));
 }
@@ -154,7 +178,7 @@ interface DtcgColorToken {
   $description: string;
 }
 
-type FigmaNumberScope = 'CORNER_RADIUS' | 'FONT_SIZE';
+type FigmaNumberScope = 'CORNER_RADIUS' | 'FONT_SIZE' | 'GAP';
 
 interface DtcgNumberToken {
   $type: 'number';
@@ -162,6 +186,15 @@ interface DtcgNumberToken {
   $description: string;
   $extensions: {
     'com.figma.scopes': [FigmaNumberScope];
+  };
+}
+
+interface DtcgStringToken {
+  $type: 'string';
+  $value: string;
+  $description: string;
+  $extensions: {
+    'com.figma.scopes': ['FONT_FAMILY'];
   };
 }
 
@@ -179,6 +212,13 @@ interface DtcgDocument {
     base: DtcgNumberToken;
   };
   text: {
+    base: DtcgNumberToken;
+  };
+  font: {
+    sans: DtcgStringToken;
+  };
+  spacing: {
+    unit: DtcgNumberToken;
     base: DtcgNumberToken;
   };
 }
@@ -214,6 +254,9 @@ function createDtcgColorToken(rawHex: string, description: string): DtcgColorTok
 /** 產生符合 W3C DTCG 2025.10（對齊 Figma 原生 Variables Import）與 Style Dictionary 的 JSON 字串 */
 export function formatDtcgJsonExport(config: DesignTokenConfig): string {
   const onPrimary = resolveOnPrimaryHex(config.primaryTextMode);
+  const fontOption = resolveFontOption(config.fontFamily);
+  const spacingOption = resolveSpacingOption(config.spacingDensity);
+
   const document: DtcgDocument = {
     color: {
       primary: createDtcgColorToken(config.colors.primary, 'Primary brand color (--color-primary)'),
@@ -259,6 +302,34 @@ export function formatDtcgJsonExport(config: DesignTokenConfig): string {
         $description: 'Base body font size in px (--text-base)',
         $extensions: {
           'com.figma.scopes': ['FONT_SIZE'],
+        },
+      },
+    },
+    font: {
+      sans: {
+        $type: 'string',
+        $value: fontOption.figmaFamily,
+        $description: `Primary font family for Figma text layers (${fontOption.label}; CSS --font-sans)`,
+        $extensions: {
+          'com.figma.scopes': ['FONT_FAMILY'],
+        },
+      },
+    },
+    spacing: {
+      unit: {
+        $type: 'number',
+        $value: spacingOption.unitPx,
+        $description: `Base Tailwind v4 spacing unit in px (--spacing; density: ${spacingOption.id})`,
+        $extensions: {
+          'com.figma.scopes': ['GAP'],
+        },
+      },
+      base: {
+        $type: 'number',
+        $value: spacingOption.basePx,
+        $description: `Standard 4x spacing step in px (${spacingOption.label} ${spacingOption.scale}x)`,
+        $extensions: {
+          'com.figma.scopes': ['GAP'],
         },
       },
     },
@@ -360,6 +431,11 @@ function formatStitchRoundedYaml(radiusPx: number): string[] {
 /** 產生 Google Stitch（Overview 卡片原生可解析）與 AI 開發代理專用的 `DESIGN.md` 規格文件 */
 export function formatStitchDesignMdExport(config: DesignTokenConfig): string {
   const onPrimary = resolveOnPrimaryHex(config.primaryTextMode);
+  const fontOption = resolveFontOption(config.fontFamily);
+  const spacingOption = resolveSpacingOption(config.spacingDensity);
+  const shadowOption = resolveShadowOption(config.shadowElevation);
+  const isDarkSurface = detectDarkSurface(config.colors.surface);
+  const shadowCss = isDarkSurface ? shadowOption.darkCss : shadowOption.lightCss;
   const wcagChecks = evaluateWcagChecks(config);
   const dualConflict = evaluateDualBackgroundConflict(config);
 
@@ -380,10 +456,8 @@ export function formatStitchDesignMdExport(config: DesignTokenConfig): string {
     'name: "TokenBridge Design System"',
     `description: "${descriptionText}"`,
     'omitted:',
-    '  - section: spacing',
-    '    reason: "TokenBridge v1.0 manages palette, typography scale, and radius only; spacing scale is out of scope."',
     '  - section: motion',
-    '    reason: "TokenBridge v1.0 focuses on static visual tokens and WCAG contrast; motion tokens are out of scope."',
+    '    reason: "TokenBridge v1.1 focuses on static visual tokens and WCAG contrast; motion tokens are out of scope."',
     '  - section: components',
     '    reason: "TokenBridge exports platform-agnostic tokens without component-specific variant recipes."',
     '---',
@@ -408,12 +482,22 @@ export function formatStitchDesignMdExport(config: DesignTokenConfig): string {
     'typography:',
     ...buildStitchTypeScale(config.fontSizeBasePx).flatMap((entry) => [
       `  ${entry.key}:`,
-      '    fontFamily: "Noto Sans TC"',
+      `    fontFamily: "${fontOption.stitchFamily}"`,
       `    fontSize: ${entry.fontSize}px`,
       `    fontWeight: ${entry.fontWeight}`,
       `    lineHeight: ${entry.lineHeight}px`,
       `    letterSpacing: ${entry.letterSpacing}`,
     ]),
+    '```',
+  ];
+
+  const spacingYamlLines = [
+    '```yaml',
+    'spacing:',
+    `  unit: ${spacingOption.unitPx}px`,
+    `  sm: ${spacingOption.unitPx * 2}px`,
+    `  md: ${spacingOption.basePx}px`,
+    `  lg: ${spacingOption.unitPx * 6}px`,
     '```',
   ];
 
@@ -434,7 +518,7 @@ export function formatStitchDesignMdExport(config: DesignTokenConfig): string {
     '',
     '## Overview',
     '',
-    `本規範由 TokenBridge 匯出，包含 7 個語意色彩變數、全域基準字級（\`${config.fontSizeBasePx}px\`）與基準圓角（\`${config.radiusPx}px\`），可直接供 Google Stitch 視覺解析與 AI 編碼代理實作。`,
+    `本規範由 TokenBridge 匯出，包含 7 個語意色彩變數、字體（\`${fontOption.label}\`）、全域基準字級（\`${config.fontSizeBasePx}px\`）、基準圓角（\`${config.radiusPx}px\`）、間距密度（\`${spacingOption.label}\` \`${spacingOption.unitPx}px\`）與卡片陰影（\`${shadowOption.label}\`），可直接供 Google Stitch 視覺解析與 AI 編碼代理實作。`,
     '',
     ...overviewNotices,
     '- **核心原則**：高對比可讀性（WCAG 2.1 AA）、元件彈性高度不寫死、顏色必搭配文字或圖示傳達狀態。',
@@ -460,7 +544,7 @@ export function formatStitchDesignMdExport(config: DesignTokenConfig): string {
     '',
     '## Typography',
     '',
-    `以全域基準字級 \`${config.fontSizeBasePx}px\`（\`--text-base\`）衍生階層，內文行高採無單位倍數 \`>= 1.5\`，並確保在 WCAG 1.4.4（200% 文字縮放）與 1.4.12（文字間距壓力測試）下不裁切或重疊。`,
+    `主字體採用 \`${fontOption.label}\`（\`--font-sans\`），以全域基準字級 \`${config.fontSizeBasePx}px\`（\`--text-base\`）衍生階層，內文行高採無單位倍數 \`>= 1.5\`，並確保在 WCAG 1.4.4（200% 文字縮放）與 1.4.12（文字間距壓力測試）下不裁切或重疊。`,
     '',
     ...typographyYamlLines,
     '',
@@ -469,6 +553,16 @@ export function formatStitchDesignMdExport(config: DesignTokenConfig): string {
     `以基準圓角 \`${config.radiusPx}px\`（\`--radius-base\`）統一元件轉角語言；所有卡片、按鈕與導覽列須保留彈性高度並允許自動換行，勿寫死固定高度。`,
     '',
     ...formatStitchRoundedYaml(config.radiusPx),
+    '',
+    '## Spacing',
+    '',
+    `間距密度設定為 **${spacingOption.label}**（\`${spacingOption.scale}x\`），以 \`--spacing: ${spacingOption.unitPx}px\` 為基準倍數單位（標準 4 單位卡片內距為 \`${spacingOption.basePx}px\`）。`,
+    '',
+    ...spacingYamlLines,
+    '',
+    '## Elevation',
+    '',
+    `卡片陰影強度為 **${shadowOption.label}**（\`--shadow-card\`，依卡片表面明暗自動適配）：\`${shadowCss}\`。`,
     '',
     '## Accessibility (WCAG 2.1 AA)',
     '',

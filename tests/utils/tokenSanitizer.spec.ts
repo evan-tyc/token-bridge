@@ -37,7 +37,29 @@ describe('tokenSanitizer', () => {
       primaryTextMode: 'light',
       radiusPx: 24,
       fontSizeBasePx: 14,
+      fontFamily: 'inter-noto-sans',
+      spacingDensity: 'comfortable',
+      shadowElevation: 'soft',
     });
+  });
+
+  it('preserves advanced tokens and rejects invalid advanced token values', () => {
+    const validCustom = sanitizeTokenConfig({
+      ...createDefaultTokens(),
+      fontFamily: 'huninn',
+      spacingDensity: 'spacious',
+      shadowElevation: 'elevated',
+    });
+    expect(validCustom).toMatchObject({
+      fontFamily: 'huninn',
+      spacingDensity: 'spacious',
+      shadowElevation: 'elevated',
+    });
+
+    const base = createDefaultTokens();
+    expect(sanitizeTokenConfig({ ...base, fontFamily: 'comic-sans' })).toBeNull();
+    expect(sanitizeTokenConfig({ ...base, spacingDensity: 'huge' })).toBeNull();
+    expect(sanitizeTokenConfig({ ...base, shadowElevation: 'glow' })).toBeNull();
   });
 
   it('preserves dark primaryTextMode and rejects invalid payloads or corrupt colors', () => {

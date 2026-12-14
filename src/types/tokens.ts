@@ -16,7 +16,39 @@ export interface SegmentedOption<T extends string | number> {
 
 export type PrimaryTextMode = 'light' | 'dark';
 export type TokenColorKey = keyof DesignTokenConfig['colors'];
+export type TokenFontFamilyId = 'system' | 'inter-noto-sans' | 'noto-serif-tc' | 'huninn';
+export type TokenSpacingDensity = 'compact' | 'comfortable' | 'spacious';
+export type TokenShadowElevation = 'flat' | 'soft' | 'elevated';
 export type ExportFormat = 'root' | 'tailwind' | 'dtcg' | 'stitch';
+export type WorkbenchControlTab = 'controls' | 'bookmarks';
+
+export interface TokenFontOption {
+  id: TokenFontFamilyId;
+  label: string;
+  shortLabel: string;
+  cssStack: string;
+  figmaFamily: string;
+  stitchFamily: string;
+  shareCode: 's' | 'n' | 'r' | 'h';
+  googleFontsHref?: string;
+}
+
+export interface TokenSpacingOption {
+  id: TokenSpacingDensity;
+  label: string;
+  scale: number;
+  unitPx: number;
+  basePx: number;
+  shareCode: 'c' | 'm' | 'p';
+}
+
+export interface TokenShadowOption {
+  id: TokenShadowElevation;
+  label: string;
+  lightCss: string;
+  darkCss: string;
+  shareCode: 'f' | 's' | 'e';
+}
 
 export interface ExportFormatMeta {
   id: ExportFormat;
@@ -57,6 +89,18 @@ export interface DesignTokenConfig {
   primaryTextMode: PrimaryTextMode;
   radiusPx: number;
   fontSizeBasePx: number;
+  fontFamily: TokenFontFamilyId;
+  spacingDensity: TokenSpacingDensity;
+  shadowElevation: TokenShadowElevation;
+}
+
+export interface LocalColorBookmark {
+  id: string;
+  name: string;
+  tokens: DesignTokenConfig;
+  liked: boolean;
+  isFinal: boolean;
+  createdAt: string;
 }
 
 export interface WcagCheckResult {

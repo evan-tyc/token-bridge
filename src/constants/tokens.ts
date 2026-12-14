@@ -2,7 +2,13 @@ import type {
   DesignTokenConfig,
   PrimaryTextMode,
   TokenColorKey,
+  TokenFontFamilyId,
+  TokenFontOption,
   TokenPreset,
+  TokenShadowElevation,
+  TokenShadowOption,
+  TokenSpacingDensity,
+  TokenSpacingOption,
   WcagPairId,
 } from '@/types/tokens';
 
@@ -96,12 +102,130 @@ export const TOKEN_PRESETS: readonly TokenPreset[] = [
 
 const FIRST_PRESET = TOKEN_PRESETS[0]!;
 
+export const DEFAULT_FONT_FAMILY: TokenFontFamilyId = 'inter-noto-sans';
+export const DEFAULT_SPACING_DENSITY: TokenSpacingDensity = 'comfortable';
+export const DEFAULT_SHADOW_ELEVATION: TokenShadowElevation = 'soft';
+
+export const TOKEN_FONT_OPTIONS: readonly TokenFontOption[] = [
+  {
+    id: 'system',
+    label: '系統預設黑體',
+    shortLabel: '系統黑體',
+    cssStack:
+      "-apple-system, BlinkMacSystemFont, 'PingFang TC', 'Microsoft JhengHei', ui-sans-serif, system-ui, sans-serif",
+    figmaFamily: 'PingFang TC',
+    stitchFamily: 'system-ui, PingFang TC, Microsoft JhengHei',
+    shareCode: 's',
+  },
+  {
+    id: 'inter-noto-sans',
+    label: 'Inter + Noto Sans TC',
+    shortLabel: '思源黑體',
+    cssStack:
+      "'Inter', 'Noto Sans TC', 'PingFang TC', 'Microsoft JhengHei', ui-sans-serif, system-ui, sans-serif",
+    figmaFamily: 'Noto Sans TC',
+    stitchFamily: 'Inter, Noto Sans TC',
+    shareCode: 'n',
+  },
+  {
+    id: 'noto-serif-tc',
+    label: 'Noto Serif TC',
+    shortLabel: '思源宋體',
+    cssStack: "'Noto Serif TC', 'Songti TC', 'PMingLiU', ui-serif, Georgia, serif",
+    figmaFamily: 'Noto Serif TC',
+    stitchFamily: 'Noto Serif TC',
+    shareCode: 'r',
+    googleFontsHref:
+      'https://fonts.googleapis.com/css2?family=Noto+Serif+TC:wght@400;600;700&display=swap',
+  },
+  {
+    id: 'huninn',
+    label: 'Huninn 粉圓體',
+    shortLabel: '粉圓體',
+    cssStack: "'Huninn', 'Noto Sans TC', 'PingFang TC', ui-sans-serif, sans-serif",
+    figmaFamily: 'Huninn',
+    stitchFamily: 'Huninn',
+    shareCode: 'h',
+    googleFontsHref: 'https://fonts.googleapis.com/css2?family=Huninn&display=swap',
+  },
+];
+
+export const TOKEN_SPACING_OPTIONS: readonly TokenSpacingOption[] = [
+  {
+    id: 'compact',
+    label: '緊湊',
+    scale: 0.875,
+    unitPx: 3.5,
+    basePx: 14,
+    shareCode: 'c',
+  },
+  {
+    id: 'comfortable',
+    label: '標準',
+    scale: 1,
+    unitPx: 4,
+    basePx: 16,
+    shareCode: 'm',
+  },
+  {
+    id: 'spacious',
+    label: '寬鬆',
+    scale: 1.25,
+    unitPx: 5,
+    basePx: 20,
+    shareCode: 'p',
+  },
+];
+
+export const TOKEN_SHADOW_OPTIONS: readonly TokenShadowOption[] = [
+  {
+    id: 'flat',
+    label: '平面',
+    lightCss: 'none',
+    darkCss: 'none',
+    shareCode: 'f',
+  },
+  {
+    id: 'soft',
+    label: '柔和',
+    lightCss: '0 1px 2px 0 rgb(15 23 42 / 0.06), 0 1px 3px 0 rgb(15 23 42 / 0.08)',
+    darkCss: '0 1px 3px 0 rgb(0 0 0 / 0.35), 0 1px 2px -1px rgb(0 0 0 / 0.3)',
+    shareCode: 's',
+  },
+  {
+    id: 'elevated',
+    label: '立體',
+    lightCss: '0 10px 24px -6px rgb(15 23 42 / 0.14), 0 4px 10px -4px rgb(15 23 42 / 0.08)',
+    darkCss: '0 14px 28px -6px rgb(0 0 0 / 0.55), 0 6px 12px -4px rgb(0 0 0 / 0.4)',
+    shareCode: 'e',
+  },
+];
+
+const DEFAULT_FONT_OPTION = TOKEN_FONT_OPTIONS[1]!;
+const DEFAULT_SPACING_OPTION = TOKEN_SPACING_OPTIONS[1]!;
+const DEFAULT_SHADOW_OPTION = TOKEN_SHADOW_OPTIONS[1]!;
+
+export function resolveFontOption(id: TokenFontFamilyId): TokenFontOption {
+  return TOKEN_FONT_OPTIONS.find((item) => item.id === id) ?? DEFAULT_FONT_OPTION;
+}
+
+export function resolveSpacingOption(id: TokenSpacingDensity): TokenSpacingOption {
+  return TOKEN_SPACING_OPTIONS.find((item) => item.id === id) ?? DEFAULT_SPACING_OPTION;
+}
+
+export function resolveShadowOption(id: TokenShadowElevation): TokenShadowOption {
+  return TOKEN_SHADOW_OPTIONS.find((item) => item.id === id) ?? DEFAULT_SHADOW_OPTION;
+}
+
 /** 預設初始 Token（規格書 A · 群青） */
 export const DEFAULT_TOKENS: DesignTokenConfig = {
   colors: { ...FIRST_PRESET.colors },
   primaryTextMode: FIRST_PRESET.primaryTextMode,
   radiusPx: FIRST_PRESET.radiusPx,
   fontSizeBasePx: 16,
+  fontFamily: DEFAULT_FONT_FAMILY,
+  spacingDensity: DEFAULT_SPACING_DENSITY,
+  shadowElevation: DEFAULT_SHADOW_ELEVATION,
 };
 
 /** 深拷貝 DesignTokenConfig，避免快照與狀態共用參考 */
@@ -111,6 +235,9 @@ export function cloneTokens(source: DesignTokenConfig): DesignTokenConfig {
     primaryTextMode: source.primaryTextMode,
     radiusPx: source.radiusPx,
     fontSizeBasePx: source.fontSizeBasePx,
+    fontFamily: source.fontFamily,
+    spacingDensity: source.spacingDensity,
+    shadowElevation: source.shadowElevation,
   };
 }
 

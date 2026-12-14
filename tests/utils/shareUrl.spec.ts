@@ -16,20 +16,23 @@ describe('shareUrl utils', () => {
     window.history.replaceState(null, '', '/');
   });
 
-  it('round-trips all 4 starter presets with exact 10-segment uppercase hex encoding', () => {
+  it('round-trips all 4 starter presets with exact 13-segment v2 encoding and advanced tokens', () => {
     for (const preset of TOKEN_PRESETS) {
       const config: DesignTokenConfig = {
         colors: { ...preset.colors },
         primaryTextMode: preset.primaryTextMode,
         radiusPx: preset.radiusPx,
         fontSizeBasePx: preset.id === 'midnight' ? 18 : 16,
+        fontFamily: preset.id === 'midnight' ? 'huninn' : 'inter-noto-sans',
+        spacingDensity: preset.id === 'terracotta' ? 'spacious' : 'comfortable',
+        shadowElevation: preset.id === 'pine' ? 'flat' : 'soft',
       };
 
       const encoded = encodeTokensToShareParam(config);
       const segments = encoded.split('.');
 
-      expect(segments).toHaveLength(10);
-      expect(segments[0]).toBe('v1');
+      expect(segments).toHaveLength(13);
+      expect(segments[0]).toBe('v2');
       for (const hexBody of segments.slice(1, 7)) {
         expect(hexBody).toMatch(/^[0-9A-F]{6}$/);
       }
@@ -39,24 +42,30 @@ describe('shareUrl utils', () => {
     }
   });
 
-  it('preserves boundary values for radiusPx (0 and 24) and fontSizeBasePx (14 and 18)', () => {
+  it('preserves boundary values for radiusPx (0 and 24), fontSizeBasePx (14 and 18), and all advanced options', () => {
     const minTokens: DesignTokenConfig = {
       ...createDefaultTokens(),
       radiusPx: 0,
       fontSizeBasePx: 14,
+      fontFamily: 'system',
+      spacingDensity: 'compact',
+      shadowElevation: 'flat',
     };
     const maxTokens: DesignTokenConfig = {
       ...createDefaultTokens(),
       primaryTextMode: 'dark',
       radiusPx: 24,
       fontSizeBasePx: 18,
+      fontFamily: 'noto-serif-tc',
+      spacingDensity: 'spacious',
+      shadowElevation: 'elevated',
     };
 
     expect(decodeShareParamToTokens(encodeTokensToShareParam(minTokens))).toEqual(minTokens);
     expect(decodeShareParamToTokens(encodeTokensToShareParam(maxTokens))).toEqual(maxTokens);
   });
 
-  it('tolerates lowercase hex digits and lowercase l/d mode flag when decoding', () => {
+  it('remains backward-compatible with legacy v1 (10-segment) share params and fills default advanced tokens', () => {
     const encoded = 'v1.1d4ed8.0369a1.f8fafc.ffffff.0f172a.475569.d.10.15';
     const decoded = decodeShareParamToTokens(`  ${encoded}  `);
 
@@ -72,12 +81,15 @@ describe('shareUrl utils', () => {
       primaryTextMode: 'dark',
       radiusPx: 10,
       fontSizeBasePx: 15,
+      fontFamily: 'inter-noto-sans',
+      spacingDensity: 'comfortable',
+      shadowElevation: 'soft',
     });
   });
 
   it('strictly rejects malformed, truncated, or out-of-range parameters without clamping', () => {
     const baseParts = [
-      'v1',
+      'v2',
       '1D4ED8',
       '0369A1',
       'F8FAFC',
@@ -87,6 +99,9 @@ describe('shareUrl utils', () => {
       'L',
       '6',
       '16',
+      'n',
+      'm',
+      's',
     ];
     const withReplaced = (index: number, value: string): string => {
       const next = [...baseParts];
@@ -96,10 +111,13 @@ describe('shareUrl utils', () => {
 
     const invalidInputs = [
       '',
-      'v1.1D4ED8.0369A1',
+      'v2.1D4ED8.0369A1',
+      'v1.1D4ED8.0369A1.F8FAFC.FFFFFF.0F172A.475569.L.6.16.n.m.s', // v1 with 13 segments
+      'v2.1D4ED8.0369A1.F8FAFC.FFFFFF.0F172A.475569.L.6.16', // v2 with 10 segments
       `${baseParts.join('.')}.extra`,
-      withReplaced(0, 'v2'),
-      withReplaced(0, 'V1'),
+      withReplaced(0, 'v3'),
+      withReplaced(0, 'V2'),
+      'V1.1D4ED8.0369A1.F8FAFC.FFFFFF.0F172A.475569.L.6.16',
       withReplaced(1, 'FFF'), // 3-char shorthand disallowed
       withReplaced(1, '#1D4ED8'), // '#' prefix disallowed
       withReplaced(2, 'ZZZZZZ'),
@@ -114,6 +132,9 @@ describe('shareUrl utils', () => {
       withReplaced(9, '19'), // out-of-range > 18
       withReplaced(9, '16.5'),
       withReplaced(9, '016'),
+      withReplaced(10, 'x'), // invalid font code
+      withReplaced(11, 'x'), // invalid spacing code
+      withReplaced(12, 'x'), // invalid shadow code
     ];
 
     for (const candidate of invalidInputs) {
@@ -121,12 +142,12 @@ describe('shareUrl utils', () => {
     }
   });
 
-  it('builds clean ?t=v1.... share URLs while preserving room query params and hash', () => {
+  it('builds clean ?t=v2.... share URLs while preserving room query params and hash', () => {
     const config = createDefaultTokens();
     const url = buildShareUrl(config, 'https://tokenbridge.dev/?room=tb-12345678&t=old#preview');
 
     expect(url).toBe(
-      'https://tokenbridge.dev/?room=tb-12345678&t=v1.1D4ED8.0369A1.F8FAFC.FFFFFF.0F172A.475569.L.6.16#preview',
+      'https://tokenbridge.dev/?room=tb-12345678&t=v2.1D4ED8.0369A1.F8FAFC.FFFFFF.0F172A.475569.L.6.16.n.m.s#preview',
     );
     expect(url).not.toContain('%23');
     expect(url).not.toContain('%2E');

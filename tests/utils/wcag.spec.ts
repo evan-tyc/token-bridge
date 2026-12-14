@@ -1,5 +1,11 @@
 import { describe, expect, it } from 'vitest';
-import { createDefaultTokens, TOKEN_PRESETS } from '@/constants/tokens';
+import {
+  createDefaultTokens,
+  DEFAULT_FONT_FAMILY,
+  DEFAULT_SHADOW_ELEVATION,
+  DEFAULT_SPACING_DENSITY,
+  TOKEN_PRESETS,
+} from '@/constants/tokens';
 import {
   evaluateDualBackgroundConflict,
   evaluateWcagChecks,
@@ -148,6 +154,9 @@ describe('wcag utilities', () => {
         primaryTextMode: preset.primaryTextMode,
         radiusPx: preset.radiusPx,
         fontSizeBasePx: 16,
+        fontFamily: DEFAULT_FONT_FAMILY,
+        spacingDensity: DEFAULT_SPACING_DENSITY,
+        shadowElevation: DEFAULT_SHADOW_ELEVATION,
       };
       const results = evaluateWcagChecks(config);
 

@@ -17,10 +17,13 @@ import type {
   DualBackgroundFixOutcome,
   DualBackgroundPolarity,
   TokenColorKey,
+  TokenFontFamilyId,
   TokenHistoryEntry,
   TokenHistoryStepOutcome,
   TokenPreset,
   TokenPresetId,
+  TokenShadowElevation,
+  TokenSpacingDensity,
   WcagPairFixOutcome,
   WcagPairId,
 } from '@/types/tokens';
@@ -49,7 +52,10 @@ function areTokensEqual(a: DesignTokenConfig, b: DesignTokenConfig): boolean {
     areColorsEqual(a.colors, b.colors) &&
     a.primaryTextMode === b.primaryTextMode &&
     a.radiusPx === b.radiusPx &&
-    a.fontSizeBasePx === b.fontSizeBasePx
+    a.fontSizeBasePx === b.fontSizeBasePx &&
+    a.fontFamily === b.fontFamily &&
+    a.spacingDensity === b.spacingDensity &&
+    a.shadowElevation === b.shadowElevation
   );
 }
 
@@ -189,6 +195,33 @@ export const useTokenStore = defineStore('tokens', () => {
     commitTokens(next, '調整基準字級', { coalesceKey: 'fontSize' });
   }
 
+  function setFontFamily(value: TokenFontFamilyId): void {
+    if (tokens.value.fontFamily === value) {
+      return;
+    }
+    const next = cloneTokens(tokens.value);
+    next.fontFamily = value;
+    commitTokens(next, '調整預覽字體', { coalesceKey: 'fontFamily' });
+  }
+
+  function setSpacingDensity(value: TokenSpacingDensity): void {
+    if (tokens.value.spacingDensity === value) {
+      return;
+    }
+    const next = cloneTokens(tokens.value);
+    next.spacingDensity = value;
+    commitTokens(next, '調整間距密度', { coalesceKey: 'spacingDensity' });
+  }
+
+  function setShadowElevation(value: TokenShadowElevation): void {
+    if (tokens.value.shadowElevation === value) {
+      return;
+    }
+    const next = cloneTokens(tokens.value);
+    next.shadowElevation = value;
+    commitTokens(next, '調整陰影強度', { coalesceKey: 'shadowElevation' });
+  }
+
   function applyTokensSnapshot(next: DesignTokenConfig, label = '套用樣式快照'): boolean {
     return commitTokens(next, label);
   }
@@ -214,6 +247,9 @@ export const useTokenStore = defineStore('tokens', () => {
       primaryTextMode: preset.primaryTextMode,
       radiusPx: preset.radiusPx,
       fontSizeBasePx: tokens.value.fontSizeBasePx,
+      fontFamily: tokens.value.fontFamily,
+      spacingDensity: tokens.value.spacingDensity,
+      shadowElevation: tokens.value.shadowElevation,
     };
     const applied = commitTokens(next, `套用「${preset.label}」`);
     return applied ? preset : null;
@@ -369,6 +405,9 @@ export const useTokenStore = defineStore('tokens', () => {
     setColor,
     setRadiusPx,
     setFontSizeBasePx,
+    setFontFamily,
+    setSpacingDensity,
+    setShadowElevation,
     applyTokensSnapshot,
     hydrateTokens,
     applyPreset,
