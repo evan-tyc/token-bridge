@@ -73,11 +73,16 @@
 
 ## 4. 後續版本規劃與待開發規格（`v1.1` / `v1.2` / `v2.0`）
 
-### `v1.1`｜進階 Token、GSAP 動效與工作台深色主題
+### `v1.1`｜進階 Token、本機配色書籤、GSAP 動效與工作台深色主題
 
-* **進階 Token（預設折疊面板）**：4 種繁體中文免費字體（系統預設黑體、`Inter` + `Noto Sans TC`、`Noto Serif TC`、`Huninn` 粉圓體）、間距倍數（`compact` / `comfortable` / `spacious`）、陰影強度（`flat` / `soft` / `elevated`）。
-* **GSAP（含 Flip）互動動效與桌機導覽**：保留連續調色／滑桿 0 延遲並尊重 `prefers-reduced-motion`，專注 4 大離散轉場：(1) 桌機 ↔ 手機 `375px` 視角切換卡片 Flip 重排、(2) WCAG 一鍵修正後對比度數值滾動＋紅綠燈與色格高亮、(3) 未來 `v2.0` 提案「設為唯一定案」Flip 置頂＋愛心投票回饋、(4) 半高抽屜／彈窗／Toast 阻尼進退場；於桌機版（`>= lg`）`?` 說明彈窗內提供「開始 4 步互動導覽」聚光燈引導。
-* **工作台完整深色主題**：將工作台外殼與畫布深灰底襯整合為完整深色模式切換，校準深色系網站時降低純白外殼造成的同時對比效應干擾。
+* **進階 Token（預設折疊 `04` 面板）**：
+  * **字體（4 選 1）**：系統預設黑體、`Inter` + `Noto Sans TC`（預設）、`Noto Serif TC`、`Huninn` 粉圓體；後兩者採按需動態注入 Google Fonts CSS2（首屏 0 阻塞、離線自動降級）。
+  * **間距密度（3 選 1）**：`compact`（`3.5px` 基準 / `0.875x`）、`comfortable`（`4px` 基準 / `1x`，預設）、`spacious`（`5px` 基準 / `1.25x`）。
+  * **陰影強度（3 選 1）**：`flat`、`soft`（預設）、`elevated`（依 `surface` 明暗自動對應淺／深色陰影階層）。
+  * **匯出與分享契約**：`:root` 與 Tailwind v4 `@theme` 擴充至 12 個標準變數（新增 `--font-sans`、`--spacing`、`--shadow-card`）；Figma JSON 維持原生 Variables Import 0 報錯（新增 `font.sans` string/`FONT_FAMILY` 與 `spacing.unit`、`spacing.base` number/`GAP`，陰影保留於 CSS/`@theme`/`DESIGN.md`）；Stitch `DESIGN.md` 移除 `spacing` 之 `omitted` 標記並補齊字體／間距／陰影段落；`?t=` 統一編碼輸出 `v2`（13 段）並向下相容解碼 `v1`（10 段）。
+* **本機配色書籤（`localStorage`，上限 12 筆）**：左欄與手機抽屜頂部採雙頁籤（`調色與檢核`｜`配色書籤`），支援自訂命名存檔、一鍵套用（可 Undo）、愛心標記、設為唯一定案並置頂、刪除，作為 `v1.1` GSAP 第 (3) 點載體並銜接未來 `v2.0` 雲端提案庫。
+* **GSAP（含 Flip）互動動效與桌機導覽**：保留連續調色／滑桿 0 延遲並尊重 `prefers-reduced-motion`，專注 4 大離散轉場：(1) 桌機 ↔ 手機 `375px` 視角切換卡片 Flip 重排、(2) WCAG 一鍵修正後對比度數值滾動＋紅綠燈與色格高亮、(3) 本機配色書籤（及未來 `v2.0` 提案）「設為唯一定案」Flip 置頂＋愛心回饋、(4) 半高抽屜／彈窗／Toast 阻尼進退場；於桌機版（`>= lg`）`?` 說明彈窗內提供「開始 4 步互動導覽」聚光燈引導。（`M1`＋`M2` 完成後於實機畫面確認動效細節並安裝 `gsap`。）
+* **工作台完整深色主題（`M2`）**：將工作台外殼與畫布深灰底襯整合為完整深色模式切換，初次載入跟隨 `prefers-color-scheme`（`<head>` 同步初始化防閃爍），Header 常駐兩態切換鈕並記憶於 `localStorage`，與預覽 Token、Undo 及 `?t=` 完全解耦。
 
 ### `v1.2`｜多版型情境預覽
 
