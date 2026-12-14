@@ -16,7 +16,7 @@ export interface SegmentedOption<T extends string | number> {
 
 export type PrimaryTextMode = 'light' | 'dark';
 export type TokenColorKey = keyof DesignTokenConfig['colors'];
-export type TokenFontFamilyId = 'system' | 'inter-noto-sans' | 'noto-serif-tc' | 'huninn';
+export type TokenFontFamilyId = 'system' | 'inter-noto-sans' | 'noto-serif-tc' | 'chiron-goround';
 export type TokenSpacingDensity = 'compact' | 'comfortable' | 'spacious';
 export type TokenShadowElevation = 'flat' | 'soft' | 'elevated';
 export type ExportFormat = 'root' | 'tailwind' | 'dtcg' | 'stitch';
@@ -46,6 +46,11 @@ export interface TokenSpacingOption {
 export interface TokenShadowOption {
   id: TokenShadowElevation;
   label: string;
+  shortHint: string;
+  borderWidthPx: number;
+  lightBorderOpacity: number;
+  darkBorderOpacity: number;
+  usePrimaryTextForDarkBorder?: boolean;
   lightCss: string;
   darkCss: string;
   shareCode: 'f' | 's' | 'e';
@@ -66,9 +71,19 @@ export interface TokenPreset {
   code: 'A' | 'B' | 'C' | 'D';
   name: string;
   label: string;
+  tagline: string;
   colors: DesignTokenConfig['colors'];
   primaryTextMode: PrimaryTextMode;
   radiusPx: number;
+  fontFamily: TokenFontFamilyId;
+  spacingDensity: TokenSpacingDensity;
+  shadowElevation: TokenShadowElevation;
+}
+
+export interface SurfaceSeparationWarning {
+  ratio: number;
+  reason: string;
+  recommendedElevation: 'flat';
 }
 
 export type WcagPairId =
@@ -155,6 +170,19 @@ export interface DualBackgroundFixOutcome {
 }
 
 export type WcagFixOutcome = WcagPairFixOutcome | DualBackgroundFixOutcome;
+
+export interface WcagFixAnimationEvent {
+  nonce: number;
+  prevRatios: Readonly<Record<WcagPairId, number>>;
+  prevPassAA: Readonly<Record<WcagPairId, boolean>>;
+}
+
+export interface PresetScanAnimationEvent {
+  nonce: number;
+  presetId: TokenPresetId;
+  primaryHex: string;
+  secondaryHex: string;
+}
 
 export interface TokenHistoryEntry {
   snapshot: DesignTokenConfig;

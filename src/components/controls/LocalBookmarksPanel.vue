@@ -1,10 +1,24 @@
 <script setup lang="ts">
 import { Bookmark, Check, Heart, Pin, Trash2 } from 'lucide-vue-next';
-import { ref } from 'vue';
+import { Motion } from 'motion-v';
+import { nextTick, onBeforeUnmount, ref } from 'vue';
 import { resolveFontOption, resolveShadowOption, resolveSpacingOption } from '@/constants/tokens';
-import { MAX_LOCAL_BOOKMARKS, useBookmarkStore } from '@/stores/useBookmarkStore';
+import {
+  MAX_LOCAL_BOOKMARKS,
+  type RemovedBookmarkPayload,
+  useBookmarkStore,
+} from '@/stores/useBookmarkStore';
 import { useTokenStore } from '@/stores/useTokenStore';
 import type { LocalColorBookmark } from '@/types/tokens';
+import {
+  SPRING_LAYOUT,
+  SPRING_SNAPPY,
+  animateBookmarkPinPromote,
+  animateHeartToggle,
+  killTweens,
+  spawnHeartParticles,
+} from '@/utils/motion';
+import { scrollElementInsideContainer } from '@/utils/scroll';
 import { evaluateWcagChecks } from '@/utils/wcag';
 
 const props = withDefaults(
@@ -21,13 +35,90 @@ const emit = defineEmits<{
   applied: [bookmark: LocalColorBookmark];
   'toggled-like': [bookmark: LocalColorBookmark];
   'toggled-final': [bookmark: LocalColorBookmark];
-  removed: [bookmark: LocalColorBookmark];
+  removed: [payload: RemovedBookmarkPayload];
   'limit-reached': [];
 }>();
+
+const CONFIRM_DELETE_TIMEOUT_MS = 2500;
 
 const tokenStore = useTokenStore();
 const bookmarkStore = useBookmarkStore();
 const draftName = ref('');
+const listSectionRef = ref<HTMLElement | null>(null);
+const listRef = ref<HTMLDivElement | null>(null);
+const promotedBookmarkId = ref<string | null>(null);
+const confirmingDeleteId = ref<string | null>(null);
+const heartIconRefs = new Map<string, HTMLElement>();
+const heartButtonRefs = new Map<string, HTMLElement>();
+const pinIconRefs = new Map<string, HTMLElement>();
+let promotedTimer: ReturnType<typeof setTimeout> | null = null;
+let confirmDeleteTimer: ReturnType<typeof setTimeout> | null = null;
+
+function setHeartRef(id: string, el: unknown): void {
+  if (el instanceof HTMLElement) {
+    heartIconRefs.set(id, el);
+  } else {
+    heartIconRefs.delete(id);
+  }
+}
+
+function setHeartButtonRef(id: string, el: unknown): void {
+  if (el instanceof HTMLElement) {
+    heartButtonRefs.set(id, el);
+  } else {
+    heartButtonRefs.delete(id);
+  }
+}
+
+function setPinRef(id: string, el: unknown): void {
+  if (el instanceof HTMLElement) {
+    pinIconRefs.set(id, el);
+  } else {
+    pinIconRefs.delete(id);
+  }
+}
+
+function clearPromotedTimer(): void {
+  if (promotedTimer !== null) {
+    clearTimeout(promotedTimer);
+    promotedTimer = null;
+  }
+}
+
+function clearConfirmDelete(): void {
+  if (confirmDeleteTimer !== null) {
+    clearTimeout(confirmDeleteTimer);
+    confirmDeleteTimer = null;
+  }
+  confirmingDeleteId.value = null;
+}
+
+function armConfirmDelete(id: string): void {
+  clearConfirmDelete();
+  confirmingDeleteId.value = id;
+  confirmDeleteTimer = setTimeout(() => {
+    confirmingDeleteId.value = null;
+    confirmDeleteTimer = null;
+  }, CONFIRM_DELETE_TIMEOUT_MS);
+}
+
+function findScrollableAncestor(el: HTMLElement | null): HTMLElement | null {
+  if (typeof window === 'undefined' || typeof window.getComputedStyle !== 'function') {
+    return null;
+  }
+  let current = el?.parentElement ?? null;
+  while (current) {
+    const overflowY = window.getComputedStyle(current).overflowY;
+    if (
+      (overflowY === 'auto' || overflowY === 'scroll') &&
+      current.scrollHeight > current.clientHeight
+    ) {
+      return current;
+    }
+    current = current.parentElement;
+  }
+  return null;
+}
 
 function scopedId(base: string): string {
   return props.idPrefix ? `${props.idPrefix}-${base}` : base;
@@ -47,6 +138,7 @@ function getAdvancedSummary(item: LocalColorBookmark): string {
 }
 
 function handleSave(): void {
+  clearConfirmDelete();
   const result = bookmarkStore.saveBookmark(tokenStore.tokens, draftName.value);
   if (result.status === 'limit') {
     emit('limit-reached');
@@ -57,29 +149,106 @@ function handleSave(): void {
 }
 
 function handleApply(item: LocalColorBookmark): void {
+  clearConfirmDelete();
   emit('applied', item);
 }
 
-function handleToggleLike(id: string): void {
+async function handleToggleLike(id: string): Promise<void> {
   const updated = bookmarkStore.toggleLike(id);
-  if (updated) {
-    emit('toggled-like', updated);
+  if (!updated) {
+    return;
+  }
+  emit('toggled-like', updated);
+  await nextTick();
+  animateHeartToggle(heartIconRefs.get(id) ?? null, updated.liked);
+  if (updated.liked) {
+    spawnHeartParticles(heartButtonRefs.get(id) ?? null);
   }
 }
 
-function handleToggleFinal(id: string): void {
+async function handleToggleFinal(id: string): Promise<void> {
+  clearConfirmDelete();
   const updated = bookmarkStore.toggleFinal(id);
-  if (updated) {
-    emit('toggled-final', updated);
+  if (!updated) {
+    return;
+  }
+  emit('toggled-final', updated);
+
+  clearPromotedTimer();
+  if (updated.isFinal) {
+    promotedBookmarkId.value = id;
+    promotedTimer = setTimeout(() => {
+      promotedBookmarkId.value = null;
+      promotedTimer = null;
+    }, 650);
+  } else if (promotedBookmarkId.value === id) {
+    promotedBookmarkId.value = null;
+  }
+
+  await nextTick();
+
+  if (updated.isFinal) {
+    const pinnedCard = listRef.value
+      ? (Array.from(
+          listRef.value.querySelectorAll<HTMLElement>('[data-testid="bookmark-card"]'),
+        ).find((el) => el.dataset.bookmarkId === id) ?? null)
+      : null;
+    const badgeEl =
+      pinnedCard?.querySelector<HTMLElement>('[data-testid="bookmark-final-badge"]') ?? null;
+    animateBookmarkPinPromote(pinnedCard, badgeEl, pinIconRefs.get(id) ?? null);
+
+    if (listSectionRef.value) {
+      const scrollContainer = findScrollableAncestor(listSectionRef.value);
+      if (
+        scrollContainer &&
+        listSectionRef.value.getBoundingClientRect().top <
+          scrollContainer.getBoundingClientRect().top
+      ) {
+        scrollElementInsideContainer(scrollContainer, listSectionRef.value, 12);
+      }
+    }
   }
 }
 
-function handleRemove(id: string): void {
-  const removed = bookmarkStore.removeBookmark(id);
-  if (removed) {
-    emit('removed', removed);
+function handleRemoveClick(item: LocalColorBookmark): void {
+  if (item.isFinal) {
+    return;
+  }
+  if (confirmingDeleteId.value !== item.id) {
+    armConfirmDelete(item.id);
+    return;
+  }
+  clearConfirmDelete();
+  const result = bookmarkStore.removeBookmark(item.id);
+  if (result.status === 'removed') {
+    emit('removed', { bookmark: result.bookmark, index: result.index });
   }
 }
+
+function handleDeleteKeydown(event: KeyboardEvent, id: string): void {
+  if (event.key === 'Escape' && confirmingDeleteId.value === id) {
+    event.preventDefault();
+    event.stopPropagation();
+    clearConfirmDelete();
+  }
+}
+
+onBeforeUnmount(() => {
+  clearPromotedTimer();
+  clearConfirmDelete();
+  for (const el of heartIconRefs.values()) {
+    killTweens(el);
+  }
+  for (const el of pinIconRefs.values()) {
+    killTweens(el);
+  }
+  for (const btn of heartButtonRefs.values()) {
+    btn.querySelectorAll('[data-motion-temp]').forEach((node) => node.remove());
+  }
+  if (listRef.value) {
+    listRef.value.querySelectorAll('[data-motion-temp]').forEach((node) => node.remove());
+  }
+});
 </script>
 
 <template>
@@ -131,7 +300,11 @@ function handleRemove(id: string): void {
       </form>
     </section>
 
-    <section :aria-labelledby="scopedId('bookmarks-list-heading')" class="px-4 py-3.5">
+    <section
+      ref="listSectionRef"
+      :aria-labelledby="scopedId('bookmarks-list-heading')"
+      class="px-4 py-3.5"
+    >
       <h3 :id="scopedId('bookmarks-list-heading')" class="sr-only">已儲存書籤清單</h3>
 
       <div
@@ -145,18 +318,22 @@ function handleRemove(id: string): void {
         </p>
       </div>
 
-      <div v-else class="space-y-2.5" data-testid="bookmarks-list">
-        <article
+      <div v-else ref="listRef" class="space-y-2.5" data-testid="bookmarks-list">
+        <Motion
           v-for="item in bookmarkStore.sortedBookmarks"
           :key="item.id"
+          as="article"
+          layout
+          :transition="SPRING_LAYOUT"
           data-testid="bookmark-card"
           :data-bookmark-id="item.id"
           class="border bg-white p-3 transition-colors dark:bg-gorilla-recess"
-          :class="
+          :class="[
             item.isFinal
               ? 'border-zinc-900 ring-1 ring-zinc-900 dark:border-lava dark:ring-lava'
-              : 'border-zinc-300 dark:border-gorilla-border-strong'
-          "
+              : 'border-zinc-300 dark:border-gorilla-border-strong',
+            promotedBookmarkId === item.id ? 'relative z-20 shadow-2xl' : 'relative z-0',
+          ]"
         >
           <div class="flex items-start justify-between gap-2">
             <div class="min-w-0">
@@ -215,12 +392,13 @@ function handleRemove(id: string): void {
             </button>
 
             <button
+              :ref="(el) => setHeartButtonRef(item.id, el)"
               type="button"
               data-testid="bookmark-like-btn"
               :aria-pressed="item.liked"
               :aria-label="item.liked ? `取消標記「${item.name}」` : `標記喜愛「${item.name}」`"
               :title="item.liked ? '取消喜愛標記' : '標記喜愛'"
-              class="inline-flex h-8 w-8 shrink-0 cursor-pointer items-center justify-center border transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-zinc-900 dark:focus-visible:outline-lava"
+              class="relative inline-flex h-8 w-8 shrink-0 cursor-pointer items-center justify-center overflow-visible border transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-zinc-900 dark:focus-visible:outline-lava"
               :class="
                 item.liked
                   ? 'border-red-700 bg-red-50 text-red-700 hover:bg-red-100 dark:border-red-500 dark:bg-red-950/60 dark:text-red-300 dark:hover:bg-red-950'
@@ -228,11 +406,13 @@ function handleRemove(id: string): void {
               "
               @click="handleToggleLike(item.id)"
             >
-              <Heart
-                class="h-3.5 w-3.5"
-                :class="item.liked ? 'fill-current' : ''"
-                aria-hidden="true"
-              />
+              <span :ref="(el) => setHeartRef(item.id, el)" class="inline-flex">
+                <Heart
+                  class="h-3.5 w-3.5"
+                  :class="item.liked ? 'fill-current' : ''"
+                  aria-hidden="true"
+                />
+              </span>
             </button>
 
             <button
@@ -251,21 +431,49 @@ function handleRemove(id: string): void {
               "
               @click="handleToggleFinal(item.id)"
             >
-              <Pin class="h-3.5 w-3.5" aria-hidden="true" />
+              <span :ref="(el) => setPinRef(item.id, el)" class="inline-flex">
+                <Pin class="h-3.5 w-3.5" aria-hidden="true" />
+              </span>
             </button>
 
-            <button
+            <Motion
+              as="button"
+              layout
+              :transition="SPRING_SNAPPY"
               type="button"
               data-testid="bookmark-delete-btn"
-              :aria-label="`刪除書籤「${item.name}」`"
-              title="刪除書籤"
-              class="inline-flex h-8 w-8 shrink-0 cursor-pointer items-center justify-center border border-zinc-300 bg-white text-zinc-600 transition-colors hover:border-red-700 hover:bg-red-50 hover:text-red-700 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-zinc-900 dark:border-gorilla-border-strong dark:bg-gorilla dark:text-gorilla-muted dark:hover:border-red-500 dark:hover:bg-red-950/60 dark:hover:text-red-300 dark:focus-visible:outline-lava"
-              @click="handleRemove(item.id)"
+              :disabled="item.isFinal"
+              :data-confirming="confirmingDeleteId === item.id ? 'true' : undefined"
+              :aria-label="
+                item.isFinal
+                  ? `唯一定案「${item.name}」受保護，請先取消釘選後再刪除`
+                  : confirmingDeleteId === item.id
+                    ? `再次點擊以確認刪除書籤「${item.name}」`
+                    : `刪除書籤「${item.name}」`
+              "
+              :title="
+                item.isFinal
+                  ? '唯一定案受保護，請先取消釘選後再刪除'
+                  : confirmingDeleteId === item.id
+                    ? '再次點擊確認刪除（2.5 秒後或按 Esc 取消）'
+                    : '刪除書籤'
+              "
+              class="inline-flex h-8 shrink-0 items-center justify-center border transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-zinc-900 dark:focus-visible:outline-lava"
+              :class="
+                item.isFinal
+                  ? 'w-8 cursor-not-allowed border-zinc-200 bg-zinc-50 text-zinc-300 dark:border-gorilla-divider dark:bg-gorilla-disabled dark:text-zinc-600'
+                  : confirmingDeleteId === item.id
+                    ? 'cursor-pointer gap-1 border-red-700 bg-red-700 px-2.5 text-xs font-semibold text-white hover:bg-red-800 dark:border-red-500 dark:bg-red-600 dark:hover:bg-red-500'
+                    : 'w-8 cursor-pointer border-zinc-300 bg-white text-zinc-600 hover:border-red-700 hover:bg-red-50 hover:text-red-700 dark:border-gorilla-border-strong dark:bg-gorilla dark:text-gorilla-muted dark:hover:border-red-500 dark:hover:bg-red-950/60 dark:hover:text-red-300'
+              "
+              @click="handleRemoveClick(item)"
+              @keydown="handleDeleteKeydown($event, item.id)"
             >
-              <Trash2 class="h-3.5 w-3.5" aria-hidden="true" />
-            </button>
+              <Trash2 class="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
+              <span v-if="confirmingDeleteId === item.id && !item.isFinal">確認</span>
+            </Motion>
           </div>
-        </article>
+        </Motion>
       </div>
     </section>
   </div>

@@ -10,6 +10,19 @@ export const MAX_LOCAL_BOOKMARKS = 12;
 export type SaveBookmarkResult =
   { status: 'saved'; bookmark: LocalColorBookmark } | { status: 'limit' };
 
+export type RemoveBookmarkResult =
+  | { status: 'removed'; bookmark: LocalColorBookmark; index: number }
+  | { status: 'locked'; bookmark: LocalColorBookmark }
+  | { status: 'not_found' };
+
+export type RestoreBookmarkResult =
+  { status: 'restored'; bookmark: LocalColorBookmark } | { status: 'limit' } | { status: 'exists' };
+
+export interface RemovedBookmarkPayload {
+  bookmark: LocalColorBookmark;
+  index: number;
+}
+
 function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === 'object' && value !== null && !Array.isArray(value);
 }
@@ -174,14 +187,42 @@ export const useBookmarkStore = defineStore('bookmarks', () => {
     return target;
   }
 
-  function removeBookmark(id: string): LocalColorBookmark | null {
+  function removeBookmark(id: string): RemoveBookmarkResult {
     const index = bookmarks.value.findIndex((item) => item.id === id);
     if (index < 0) {
-      return null;
+      return { status: 'not_found' };
+    }
+    const target = bookmarks.value[index]!;
+    if (target.isFinal) {
+      return { status: 'locked', bookmark: target };
     }
     const [removed] = bookmarks.value.splice(index, 1);
     persistBookmarksToStorage(bookmarks.value);
-    return removed ?? null;
+    return { status: 'removed', bookmark: removed!, index };
+  }
+
+  function restoreBookmark(
+    bookmark: LocalColorBookmark,
+    preferredIndex = 0,
+  ): RestoreBookmarkResult {
+    if (bookmarks.value.some((item) => item.id === bookmark.id)) {
+      return { status: 'exists' };
+    }
+    if (bookmarks.value.length >= MAX_LOCAL_BOOKMARKS) {
+      return { status: 'limit' };
+    }
+    const sanitized = sanitizeTokenConfig(cloneTokens(bookmark.tokens));
+    const safeTokens = sanitized ?? cloneTokens(bookmark.tokens);
+    const hasExistingFinal = bookmarks.value.some((item) => item.isFinal);
+    const restored: LocalColorBookmark = {
+      ...bookmark,
+      tokens: safeTokens,
+      isFinal: bookmark.isFinal && !hasExistingFinal,
+    };
+    const insertIndex = Math.min(Math.max(0, Math.trunc(preferredIndex)), bookmarks.value.length);
+    bookmarks.value.splice(insertIndex, 0, restored);
+    persistBookmarksToStorage(bookmarks.value);
+    return { status: 'restored', bookmark: restored };
   }
 
   function clearAll(): void {
@@ -197,6 +238,7 @@ export const useBookmarkStore = defineStore('bookmarks', () => {
     toggleLike,
     toggleFinal,
     removeBookmark,
+    restoreBookmark,
     clearAll,
   };
 });

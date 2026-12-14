@@ -362,7 +362,8 @@ describe('useTokenStore', () => {
     expect(store.tokens.colors.surface).toBe('#FFFFFF');
     expect(store.tokens.primaryTextMode).toBe('light');
     expect(store.tokens.fontSizeBasePx).toBe(18);
-    expect(store.activePresetId).toBe('terracotta');
+    expect(store.tokens.fontFamily).toBe('inter-noto-sans');
+    expect(store.activePresetId).toBeNull();
     expect(store.canUndo).toBe(true);
 
     // Corrupt color -> rejected cleanly without throwing RangeError in wcagResults
@@ -475,7 +476,7 @@ describe('useTokenStore', () => {
       primaryTextMode: 'dark',
       radiusPx: 10,
       fontSizeBasePx: 17,
-      fontFamily: 'huninn',
+      fontFamily: 'chiron-goround',
       spacingDensity: 'spacious',
       shadowElevation: 'elevated',
     };
@@ -495,9 +496,10 @@ describe('useTokenStore', () => {
     expect(store.tokens).toEqual(customTokens);
   });
 
-  it('updates advanced tokens via Undo/Redo stack and preserves them when applying starter presets', () => {
+  it('updates advanced tokens via Undo/Redo stack, applies full preset styles, and tracks surface separation warning', () => {
     const store = useTokenStore();
     store.setFontFamily('noto-serif-tc');
+    expect(store.activePresetId).toBeNull();
     store.setSpacingDensity('compact');
     store.setShadowElevation('elevated');
 
@@ -507,14 +509,27 @@ describe('useTokenStore', () => {
     expect(store.isDefaultTokens).toBe(false);
 
     store.applyPreset('pine');
+    expect(store.tokens.fontFamily).toBe('chiron-goround');
+    expect(store.tokens.spacingDensity).toBe('comfortable');
+    expect(store.tokens.shadowElevation).toBe('soft');
+    expect(store.activePresetId).toBe('pine');
+
+    expect(store.undo()?.label).toBe('套用「C · 松綠」');
     expect(store.tokens.fontFamily).toBe('noto-serif-tc');
     expect(store.tokens.spacingDensity).toBe('compact');
     expect(store.tokens.shadowElevation).toBe('elevated');
 
-    expect(store.undo()?.label).toBe('套用「C · 松綠」');
-    expect(store.undo()?.label).toBe('調整陰影強度');
+    expect(store.undo()?.label).toBe('調整表面材質');
     expect(store.tokens.shadowElevation).toBe('soft');
-    expect(store.redo()?.label).toBe('調整陰影強度');
+    expect(store.redo()?.label).toBe('調整表面材質');
     expect(store.tokens.shadowElevation).toBe('elevated');
+
+    store.setColor('background', '#FFFFFF');
+    store.setColor('surface', '#FFFFFF');
+    store.setShadowElevation('soft');
+    expect(store.surfaceSeparationWarning).not.toBeNull();
+
+    store.setShadowElevation('flat');
+    expect(store.surfaceSeparationWarning).toBeNull();
   });
 });

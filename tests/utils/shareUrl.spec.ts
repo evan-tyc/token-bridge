@@ -23,7 +23,7 @@ describe('shareUrl utils', () => {
         primaryTextMode: preset.primaryTextMode,
         radiusPx: preset.radiusPx,
         fontSizeBasePx: preset.id === 'midnight' ? 18 : 16,
-        fontFamily: preset.id === 'midnight' ? 'huninn' : 'inter-noto-sans',
+        fontFamily: preset.id === 'midnight' ? 'chiron-goround' : 'inter-noto-sans',
         spacingDensity: preset.id === 'terracotta' ? 'spacious' : 'comfortable',
         shadowElevation: preset.id === 'pine' ? 'flat' : 'soft',
       };

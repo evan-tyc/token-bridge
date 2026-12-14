@@ -12,10 +12,10 @@ const isEmailInvalid = computed(() => !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(emailDr
   <section
     data-testid="preview-mini-form"
     aria-labelledby="preview-form-heading"
-    class="border p-[calc(var(--preview-spacing)*4)] @lg:p-[calc(var(--preview-spacing)*6)]"
+    class="p-[calc(var(--preview-spacing)*4)] @lg:p-[calc(var(--preview-spacing)*6)]"
     style="
       background-color: var(--preview-surface);
-      border-color: color-mix(in srgb, var(--preview-text-muted) 22%, transparent);
+      border: var(--preview-border-card);
       border-radius: var(--preview-radius-base);
       box-shadow: var(--preview-shadow-card);
     "
@@ -46,7 +46,7 @@ const isEmailInvalid = computed(() => !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(emailDr
           placeholder="name@example.com"
           :aria-invalid="isEmailInvalid"
           :aria-describedby="isEmailInvalid ? 'preview-email-error' : undefined"
-          class="w-full border-[1.5px] px-3.5 py-2 text-[0.9375em] leading-[1.5] placeholder:[color:var(--preview-text-muted)] focus-visible:outline-2 focus-visible:outline-offset-1"
+          class="w-full border-[1.5px] px-[calc(var(--preview-spacing)*3.5)] py-[calc(var(--preview-spacing)*2)] text-[0.9375em] leading-[1.5] placeholder:[color:var(--preview-text-muted)] focus-visible:outline-2 focus-visible:outline-offset-1"
           :style="{
             backgroundColor: 'var(--preview-background)',
             color: 'var(--preview-text-primary)',

@@ -173,4 +173,21 @@ describe('HelpModal', () => {
 
     wrapper.unmount();
   });
+
+  it('renders desktop-only start tour button before close button and emits start-tour', async () => {
+    const wrapper = mount(HelpModal, {
+      props: {
+        open: true,
+      },
+    });
+
+    const tourBtn = wrapper.get('[data-testid="help-start-tour-btn"]');
+    expect(tourBtn.classes()).toContain('hidden');
+    expect(tourBtn.classes()).toContain('lg:inline-flex');
+    expect(tourBtn.text()).toContain('開始 4 步互動導覽');
+
+    await tourBtn.trigger('click');
+    expect(wrapper.emitted('start-tour')).toHaveLength(1);
+    wrapper.unmount();
+  });
 });

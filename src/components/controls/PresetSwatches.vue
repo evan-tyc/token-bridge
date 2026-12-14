@@ -1,5 +1,7 @@
 <script setup lang="ts">
+import { onBeforeUnmount } from 'vue';
 import type { TokenPreset, TokenPresetId } from '@/types/tokens';
+import { animatePresetCardScan, killTweens } from '@/utils/motion';
 
 const props = withDefaults(
   defineProps<{
@@ -15,6 +17,34 @@ const props = withDefaults(
 const emit = defineEmits<{
   select: [presetId: TokenPresetId];
 }>();
+
+const buttonRefs = new Map<TokenPresetId, HTMLButtonElement>();
+
+function setButtonRef(presetId: TokenPresetId, el: unknown): void {
+  if (el instanceof HTMLButtonElement) {
+    buttonRefs.set(presetId, el);
+  } else {
+    buttonRefs.delete(presetId);
+  }
+}
+
+function handleSelect(preset: TokenPreset): void {
+  if (preset.id !== props.activePresetId) {
+    animatePresetCardScan(
+      buttonRefs.get(preset.id) ?? null,
+      preset.colors.primary,
+      preset.colors.secondary,
+    );
+  }
+  emit('select', preset.id);
+}
+
+onBeforeUnmount(() => {
+  for (const el of buttonRefs.values()) {
+    killTweens(el);
+    el.querySelectorAll('[data-motion-temp]').forEach((node) => node.remove());
+  }
+});
 </script>
 
 <template>
@@ -43,17 +73,19 @@ const emit = defineEmits<{
       <button
         v-for="preset in props.presets"
         :key="preset.id"
+        :ref="(el) => setButtonRef(preset.id, el)"
         type="button"
         :data-testid="`preset-swatch-${preset.id}`"
         :aria-pressed="props.activePresetId === preset.id"
         :aria-label="`${preset.label} 起手色票`"
+        :title="`${preset.label} · ${preset.tagline}`"
         class="group relative flex h-11 cursor-pointer flex-col overflow-hidden border text-left transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-zinc-900 dark:focus-visible:outline-lava"
         :class="
           props.activePresetId === preset.id
             ? 'border-zinc-300 bg-zinc-50/90 dark:border-lava dark:bg-gorilla-recess'
             : 'border-zinc-200 bg-white hover:border-zinc-400 hover:bg-zinc-50/60 dark:border-gorilla-border dark:bg-gorilla dark:hover:border-gorilla-border-strong dark:hover:bg-gorilla-hover'
         "
-        @click="emit('select', preset.id)"
+        @click="handleSelect(preset)"
       >
         <span class="flex flex-1 items-center gap-2 px-2.5 pb-1.5">
           <span

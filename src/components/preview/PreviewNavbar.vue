@@ -83,7 +83,7 @@ const searchQuery = ref('');
             type="search"
             aria-label="搜尋補助或活動關鍵字"
             placeholder="搜尋補助或活動關鍵字"
-            class="w-full border py-1.5 pr-3 pl-[2.25em] text-[0.8125em] leading-[1.4] placeholder:[color:var(--preview-text-muted)] focus-visible:outline-2 focus-visible:outline-offset-1"
+            class="w-full border py-[calc(var(--preview-spacing)*1.5)] pr-[calc(var(--preview-spacing)*3)] pl-[2.25em] text-[0.8125em] leading-[1.4] placeholder:[color:var(--preview-text-muted)] focus-visible:outline-2 focus-visible:outline-offset-1"
             style="
               background-color: var(--preview-background);
               color: var(--preview-text-primary);

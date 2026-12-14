@@ -1,13 +1,23 @@
 <script setup lang="ts">
-import { computed } from 'vue';
+import { computed, nextTick, onBeforeUnmount, ref, watch } from 'vue';
 import { WCAG_PAIR_TARGET_MAP } from '@/constants/tokens';
 import type {
   DualBackgroundConflict,
   DualBackgroundFixOption,
   DualBackgroundPolarity,
   WcagCheckResult,
+  WcagFixAnimationEvent,
   WcagPairId,
 } from '@/types/tokens';
+import {
+  animateBadgeStamp,
+  animateContrastNumber,
+  animateDotRipple,
+  animatePulse,
+  animateWcagRowSweep,
+  killTweens,
+  shouldAnimate,
+} from '@/utils/motion';
 import { formatContrastRatio } from '@/utils/wcag';
 
 const props = withDefaults(
@@ -15,12 +25,14 @@ const props = withDefaults(
     results: readonly WcagCheckResult[];
     passCount: number;
     dualBackgroundConflict?: DualBackgroundConflict | null;
+    fixAnimation?: WcagFixAnimationEvent | null;
     idPrefix?: string;
     stepNumber?: string;
     anchored?: boolean;
   }>(),
   {
     dualBackgroundConflict: null,
+    fixAnimation: null,
     idPrefix: '',
     stepNumber: '02',
     anchored: false,
@@ -45,6 +57,166 @@ const headingId = computed(() =>
 const allPassed = computed(
   () => props.results.length > 0 && props.passCount === props.results.length,
 );
+
+const displayedRatios = ref<Partial<Record<WcagPairId, number>>>({});
+const rollingPairIds = ref<Set<WcagPairId>>(new Set());
+const activeRatioTweens = new Map<WcagPairId, ReturnType<typeof animateContrastNumber>>();
+const rowRefs = new Map<WcagPairId, HTMLElement>();
+const dotWrapperRefs = new Map<WcagPairId, HTMLElement>();
+const dotRefs = new Map<WcagPairId, HTMLElement>();
+const ratioRefs = new Map<WcagPairId, HTMLElement>();
+const badgeRefs = new Map<WcagPairId, HTMLElement>();
+let lastHandledNonce = 0;
+
+function setRowRef(pairId: WcagPairId, el: unknown): void {
+  if (el instanceof HTMLElement) {
+    rowRefs.set(pairId, el);
+  } else {
+    rowRefs.delete(pairId);
+  }
+}
+
+function setDotWrapperRef(pairId: WcagPairId, el: unknown): void {
+  if (el instanceof HTMLElement) {
+    dotWrapperRefs.set(pairId, el);
+  } else {
+    dotWrapperRefs.delete(pairId);
+  }
+}
+
+function setDotRef(pairId: WcagPairId, el: unknown): void {
+  if (el instanceof HTMLElement) {
+    dotRefs.set(pairId, el);
+  } else {
+    dotRefs.delete(pairId);
+  }
+}
+
+function setBadgeRef(pairId: WcagPairId, el: unknown): void {
+  if (el instanceof HTMLElement) {
+    badgeRefs.set(pairId, el);
+  } else {
+    badgeRefs.delete(pairId);
+  }
+}
+
+function setRatioRef(pairId: WcagPairId, el: unknown): void {
+  if (el instanceof HTMLElement) {
+    ratioRefs.set(pairId, el);
+  } else {
+    ratioRefs.delete(pairId);
+  }
+}
+
+function getDisplayedRatio(item: WcagCheckResult): number {
+  return displayedRatios.value[item.pairId] ?? item.ratio;
+}
+
+function stopAllAnimations(): void {
+  for (const tween of activeRatioTweens.values()) {
+    tween?.kill();
+  }
+  activeRatioTweens.clear();
+  for (const el of rowRefs.values()) {
+    el.querySelectorAll('[data-motion-temp]').forEach((node) => node.remove());
+    killTweens(el);
+  }
+  for (const el of dotWrapperRefs.values()) {
+    el.querySelectorAll('[data-motion-temp]').forEach((node) => node.remove());
+  }
+  for (const el of dotRefs.values()) {
+    killTweens(el);
+  }
+  for (const el of ratioRefs.values()) {
+    killTweens(el);
+  }
+  for (const el of badgeRefs.values()) {
+    killTweens(el);
+  }
+  displayedRatios.value = {};
+  if (rollingPairIds.value.size > 0) {
+    rollingPairIds.value = new Set();
+  }
+}
+
+watch(
+  [() => props.results, () => props.fixAnimation?.nonce ?? 0] as const,
+  async ([results, nonce]) => {
+    if (nonce === lastHandledNonce) {
+      stopAllAnimations();
+      return;
+    }
+
+    lastHandledNonce = nonce;
+    const fixEvent = props.fixAnimation;
+    stopAllAnimations();
+
+    if (!fixEvent || !shouldAnimate()) {
+      return;
+    }
+
+    const newlyPassedIds: WcagPairId[] = [];
+    const nextRolling = new Set<WcagPairId>();
+    for (const item of results) {
+      const prevRatio = fixEvent.prevRatios[item.pairId];
+      if (prevRatio !== undefined && Math.abs(item.ratio - prevRatio) >= 0.01) {
+        displayedRatios.value[item.pairId] = prevRatio;
+        nextRolling.add(item.pairId);
+        const tween = animateContrastNumber(
+          prevRatio,
+          item.ratio,
+          (value) => {
+            displayedRatios.value[item.pairId] = value;
+          },
+          () => {
+            delete displayedRatios.value[item.pairId];
+            activeRatioTweens.delete(item.pairId);
+            if (rollingPairIds.value.has(item.pairId)) {
+              const updated = new Set(rollingPairIds.value);
+              updated.delete(item.pairId);
+              rollingPairIds.value = updated;
+            }
+          },
+        );
+        if (tween) {
+          activeRatioTweens.set(item.pairId, tween);
+        }
+      }
+      if (fixEvent.prevPassAA[item.pairId] === false && item.passAA) {
+        newlyPassedIds.push(item.pairId);
+      }
+    }
+    if (nextRolling.size > 0) {
+      rollingPairIds.value = nextRolling;
+    }
+
+    if (newlyPassedIds.length > 0) {
+      await nextTick();
+      if (lastHandledNonce !== nonce) {
+        return;
+      }
+      for (const pairId of newlyPassedIds) {
+        animateWcagRowSweep(rowRefs.get(pairId) ?? null);
+        animateDotRipple(dotWrapperRefs.get(pairId) ?? null);
+        animatePulse(dotRefs.get(pairId) ?? null, {
+          fromScale: 0.4,
+          duration: 0.48,
+          ease: 'back.out(3.4)',
+        });
+        animatePulse(ratioRefs.get(pairId) ?? null, {
+          fromScale: 1.24,
+          duration: 0.44,
+          ease: 'back.out(2.2)',
+        });
+        animateBadgeStamp(badgeRefs.get(pairId) ?? null);
+      }
+    }
+  },
+);
+
+onBeforeUnmount(() => {
+  stopAllAnimations();
+});
 
 function getDuplicateSourcePair(item: WcagCheckResult): WcagCheckResult | null {
   const sourceId = DUPLICATE_SURFACE_SOURCE_MAP[item.pairId];
@@ -133,6 +305,7 @@ function getBadgeClass(item: WcagCheckResult): string {
 <template>
   <section
     :aria-labelledby="headingId"
+    :data-tour-target="props.idPrefix ? undefined : 'wcag'"
     class="@container px-4 py-3.5 transition-colors"
     :class="
       props.anchored
@@ -248,7 +421,8 @@ function getBadgeClass(item: WcagCheckResult): string {
       <li
         v-for="item in props.results"
         :key="item.pairId"
-        class="border px-2.5 py-2 transition-colors @[320px]:px-3"
+        :ref="(el) => setRowRef(item.pairId, el)"
+        class="relative overflow-hidden border px-2.5 py-2 transition-colors @[320px]:px-3"
         :class="
           item.passAA
             ? 'border-zinc-200 bg-white dark:border-gorilla-border dark:bg-gorilla-recess'
@@ -261,23 +435,36 @@ function getBadgeClass(item: WcagCheckResult): string {
         >
           <div class="flex min-w-0 items-center gap-1.5 @[300px]:gap-2">
             <span
-              class="h-2.5 w-2.5 shrink-0 rounded-full"
-              :class="getDotClass(item)"
-              aria-hidden="true"
-            />
+              :ref="(el) => setDotWrapperRef(item.pairId, el)"
+              class="relative inline-flex shrink-0 items-center justify-center"
+            >
+              <span
+                :ref="(el) => setDotRef(item.pairId, el)"
+                class="h-2.5 w-2.5 shrink-0 rounded-full"
+                :class="getDotClass(item)"
+                aria-hidden="true"
+              />
+            </span>
             <span class="truncate text-xs text-zinc-800 @[300px]:text-[13px] dark:text-zinc-200">{{
               item.pairName
             }}</span>
           </div>
 
           <span
+            :ref="(el) => setRatioRef(item.pairId, el)"
             data-testid="wcag-ratio"
-            class="text-right font-mono text-xs text-zinc-700 tabular-nums @[300px]:text-[13px] dark:text-zinc-300"
+            class="text-right font-mono text-xs tabular-nums transition-colors @[300px]:text-[13px]"
+            :class="
+              rollingPairIds.has(item.pairId)
+                ? 'font-semibold text-emerald-700 dark:text-emerald-400'
+                : 'text-zinc-700 dark:text-zinc-300'
+            "
           >
-            {{ formatContrastRatio(item.ratio) }}
+            {{ formatContrastRatio(getDisplayedRatio(item)) }}
           </span>
 
           <span
+            :ref="(el) => setBadgeRef(item.pairId, el)"
             data-testid="wcag-badge"
             class="inline-flex h-6 w-16 items-center justify-center border font-mono text-xs leading-none font-semibold"
             :class="getBadgeClass(item)"

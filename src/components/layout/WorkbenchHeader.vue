@@ -1,7 +1,9 @@
 <script setup lang="ts">
 import { CircleHelp, Code2, Moon, RotateCcw, RotateCw, Sun } from 'lucide-vue-next';
-import { computed } from 'vue';
+import { AnimatePresence, Motion } from 'motion-v';
+import { computed, onBeforeUnmount, ref, watch } from 'vue';
 import type { WorkbenchTheme } from '@/types/tokens';
+import { SPRING_SNAPPY, animatePulse, animateWcagRowSweep, killTweens } from '@/utils/motion';
 
 const props = withDefaults(
   defineProps<{
@@ -31,7 +33,7 @@ const props = withDefaults(
 const emit = defineEmits<{
   'open-help': [];
   'open-export': [];
-  'toggle-theme': [];
+  'toggle-theme': [event?: MouseEvent];
   undo: [];
   redo: [];
   reset: [];
@@ -64,21 +66,46 @@ const isDarkTheme = computed(() => props.workbenchTheme === 'dark');
 const themeToggleLabel = computed(() =>
   isDarkTheme.value ? '切換為工作台淺色主題' : '切換為工作台深色主題',
 );
+
+const wcagBadgeRef = ref<HTMLButtonElement | null>(null);
+
+watch(
+  () => props.wcagFailCount,
+  (nextFail, prevFail) => {
+    if (prevFail !== undefined && prevFail > 0 && nextFail === 0) {
+      animateWcagRowSweep(wcagBadgeRef.value);
+      animatePulse(wcagBadgeRef.value, {
+        fromScale: 0.72,
+        duration: 0.56,
+        ease: 'elastic.out(1, 0.48)',
+      });
+    }
+  },
+);
+
+onBeforeUnmount(() => {
+  if (wcagBadgeRef.value) {
+    killTweens(wcagBadgeRef.value);
+    wcagBadgeRef.value.querySelectorAll('[data-motion-temp]').forEach((node) => node.remove());
+  }
+});
 </script>
 
 <template>
   <header
-    class="flex shrink-0 flex-wrap items-center justify-between gap-2 border-b border-zinc-900 bg-white px-4 py-2.5 sm:gap-3 sm:px-5 sm:py-3 dark:border-gorilla-border-strong dark:bg-gorilla"
+    class="flex shrink-0 items-center justify-between gap-2 border-b border-zinc-900 bg-white px-3 py-2.5 sm:gap-3 sm:px-5 sm:py-3 dark:border-gorilla-border-strong dark:bg-gorilla"
   >
     <div class="flex min-w-0 items-center gap-2.5 sm:gap-3">
       <div
-        class="flex h-7 w-7 shrink-0 items-center justify-center border border-zinc-900 bg-zinc-900 text-white dark:border-lava dark:bg-lava dark:text-lava-ink"
+        class="flex h-7 w-7 shrink-0 items-center justify-center border border-brand bg-brand text-brand-ink"
         aria-hidden="true"
       >
         <span class="font-mono text-xs font-semibold tracking-tighter">TB</span>
       </div>
       <div class="flex min-w-0 items-baseline gap-x-2">
-        <h1 class="truncate text-sm font-semibold tracking-tight text-zinc-900 dark:text-zinc-100">
+        <h1
+          class="sr-only text-sm font-semibold tracking-tight text-zinc-900 sm:not-sr-only sm:truncate dark:text-zinc-100"
+        >
           TokenBridge<span class="hidden sm:inline"> 設計對齊工作台</span>
         </h1>
         <span
@@ -89,11 +116,12 @@ const themeToggleLabel = computed(() =>
       </div>
     </div>
 
-    <div class="flex shrink-0 flex-wrap items-center gap-1.5 sm:gap-2">
+    <div class="flex shrink-0 items-center gap-1.5 sm:gap-2">
       <button
+        ref="wcagBadgeRef"
         type="button"
         data-testid="header-wcag-badge"
-        class="hidden h-9 cursor-pointer items-center gap-1.5 border px-2.5 font-mono text-xs font-semibold tabular-nums transition-opacity hover:opacity-90 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-zinc-900 lg:inline-flex dark:focus-visible:outline-lava"
+        class="relative hidden h-9 cursor-pointer items-center gap-1.5 overflow-hidden border px-2.5 font-mono text-xs font-semibold tabular-nums transition-opacity hover:opacity-90 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-zinc-900 lg:inline-flex dark:focus-visible:outline-lava"
         :class="
           props.wcagFailCount > 0
             ? 'border-red-700 bg-red-700 text-white dark:border-red-500 dark:bg-red-600'
@@ -170,40 +198,54 @@ const themeToggleLabel = computed(() =>
         重設
       </button>
 
-      <button
-        type="button"
-        data-testid="header-theme-toggle-btn"
-        :aria-pressed="isDarkTheme"
-        :aria-label="themeToggleLabel"
-        :title="themeToggleLabel"
-        class="inline-flex h-9 w-9 shrink-0 cursor-pointer items-center justify-center border border-zinc-900 bg-white text-zinc-900 transition-colors hover:bg-zinc-100 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-zinc-900 dark:border-gorilla-border-strong dark:bg-gorilla-recess dark:text-lava dark:hover:border-lava dark:hover:bg-gorilla-hover dark:focus-visible:outline-lava"
-        @click="emit('toggle-theme')"
-      >
-        <Sun v-if="isDarkTheme" class="h-4 w-4 shrink-0" aria-hidden="true" />
-        <Moon v-else class="h-4 w-4 shrink-0" aria-hidden="true" />
-      </button>
+      <div data-tour-target="export" class="inline-flex shrink-0 items-center gap-1.5 sm:gap-2">
+        <button
+          type="button"
+          data-testid="header-theme-toggle-btn"
+          :aria-pressed="isDarkTheme"
+          :aria-label="themeToggleLabel"
+          :title="themeToggleLabel"
+          class="inline-flex h-9 w-9 shrink-0 cursor-pointer items-center justify-center overflow-hidden border border-zinc-900 bg-white text-zinc-900 transition-colors hover:bg-zinc-100 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-zinc-900 dark:border-gorilla-border-strong dark:bg-gorilla-recess dark:text-lava dark:hover:border-lava dark:hover:bg-gorilla-hover dark:focus-visible:outline-lava"
+          @click="emit('toggle-theme', $event)"
+        >
+          <AnimatePresence mode="wait" :initial="false">
+            <Motion
+              :key="isDarkTheme ? 'sun' : 'moon'"
+              as="span"
+              :initial="{ rotate: -90, scale: 0.45, opacity: 0 }"
+              :animate="{ rotate: 0, scale: 1, opacity: 1 }"
+              :exit="{ rotate: 90, scale: 0.45, opacity: 0 }"
+              :transition="SPRING_SNAPPY"
+              class="inline-flex"
+            >
+              <Sun v-if="isDarkTheme" class="h-4 w-4 shrink-0" aria-hidden="true" />
+              <Moon v-else class="h-4 w-4 shrink-0" aria-hidden="true" />
+            </Motion>
+          </AnimatePresence>
+        </button>
 
-      <button
-        type="button"
-        data-testid="header-help-btn"
-        aria-label="使用說明與快捷鍵"
-        title="使用說明與快捷鍵 (?)"
-        aria-haspopup="dialog"
-        class="inline-flex h-9 w-9 shrink-0 cursor-pointer items-center justify-center border border-zinc-900 bg-white text-zinc-900 transition-colors hover:bg-zinc-100 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-zinc-900 dark:border-gorilla-border-strong dark:bg-gorilla-recess dark:text-zinc-100 dark:hover:bg-gorilla-hover dark:focus-visible:outline-lava"
-        @click="emit('open-help')"
-      >
-        <CircleHelp class="h-4 w-4 shrink-0" aria-hidden="true" />
-      </button>
+        <button
+          type="button"
+          data-testid="header-help-btn"
+          aria-label="使用說明與快捷鍵"
+          title="使用說明與快捷鍵 (?)"
+          aria-haspopup="dialog"
+          class="inline-flex h-9 w-9 shrink-0 cursor-pointer items-center justify-center border border-zinc-900 bg-white text-zinc-900 transition-colors hover:bg-zinc-100 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-zinc-900 dark:border-gorilla-border-strong dark:bg-gorilla-recess dark:text-zinc-100 dark:hover:bg-gorilla-hover dark:focus-visible:outline-lava"
+          @click="emit('open-help')"
+        >
+          <CircleHelp class="h-4 w-4 shrink-0" aria-hidden="true" />
+        </button>
 
-      <button
-        type="button"
-        data-testid="header-export-btn"
-        class="inline-flex h-9 shrink-0 cursor-pointer items-center gap-1.5 border border-zinc-900 bg-zinc-900 px-2.5 text-xs font-medium text-white transition-colors hover:bg-zinc-800 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-zinc-900 sm:gap-2 sm:px-3.5 sm:text-[13px] dark:border-lava dark:bg-lava dark:text-lava-ink dark:hover:bg-lava-hover dark:focus-visible:outline-white"
-        @click="emit('open-export')"
-      >
-        <Code2 class="h-4 w-4 shrink-0" aria-hidden="true" />
-        <span>匯出<span class="hidden min-[400px]:inline">／分享</span></span>
-      </button>
+        <button
+          type="button"
+          data-testid="header-export-btn"
+          class="inline-flex h-9 shrink-0 cursor-pointer items-center gap-1.5 border border-zinc-900 bg-zinc-900 px-2.5 text-xs font-medium text-white transition-colors hover:bg-zinc-800 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-zinc-900 sm:gap-2 sm:px-3.5 sm:text-[13px] dark:border-lava dark:bg-lava dark:text-lava-ink dark:hover:bg-lava-hover dark:focus-visible:outline-white"
+          @click="emit('open-export')"
+        >
+          <Code2 class="h-4 w-4 shrink-0" aria-hidden="true" />
+          <span>匯出<span class="hidden sm:inline">／分享</span></span>
+        </button>
+      </div>
     </div>
   </header>
 </template>

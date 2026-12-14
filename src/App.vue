@@ -1,8 +1,10 @@
 <script setup lang="ts">
 import { SlidersHorizontal } from 'lucide-vue-next';
+import { MotionConfig } from 'motion-v';
 import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue';
 import AppToast from '@/components/common/AppToast.vue';
 import HelpModal from '@/components/common/HelpModal.vue';
+import InteractiveTourOverlay from '@/components/common/InteractiveTourOverlay.vue';
 import ControlPanelTabs from '@/components/controls/ControlPanelTabs.vue';
 import LocalBookmarksPanel from '@/components/controls/LocalBookmarksPanel.vue';
 import TokenControlPanel from '@/components/controls/TokenControlPanel.vue';
@@ -10,17 +12,20 @@ import ExportCodeModal from '@/components/export/ExportCodeModal.vue';
 import MobileControlDrawer from '@/components/layout/MobileControlDrawer.vue';
 import WorkbenchHeader from '@/components/layout/WorkbenchHeader.vue';
 import PreviewStage from '@/components/preview/PreviewStage.vue';
-import { useBookmarkStore } from '@/stores/useBookmarkStore';
+import { DESKTOP_TOUR_STEPS, type TourStepConfig } from '@/constants/tour';
+import { type RemovedBookmarkPayload, useBookmarkStore } from '@/stores/useBookmarkStore';
 import { useTokenStore } from '@/stores/useTokenStore';
 import { useWorkbenchThemeStore } from '@/stores/useWorkbenchThemeStore';
 import type {
   ExportFormat,
   LocalColorBookmark,
+  PresetScanAnimationEvent,
   TokenColorKey,
   TokenPreset,
   WcagFixOutcome,
   WorkbenchControlTab,
 } from '@/types/tokens';
+import { runCircularThemeTransition } from '@/utils/motion';
 import { scrollElementInsideContainer } from '@/utils/scroll';
 import { clearShareParamFromLocation, parseShareTokensFromSearch } from '@/utils/shareUrl';
 import { getExportFormatMeta } from '@/utils/tokenExport';
@@ -28,10 +33,12 @@ import { getExportFormatMeta } from '@/utils/tokenExport';
 type ToastKind = 'undo' | 'notice';
 
 interface ToastState {
+  id: number;
   kind: ToastKind;
   message: string;
   actionLabel?: string;
   dismissible?: boolean;
+  durationMs: number | null;
   boundRevision?: number;
   onAction?: () => void;
 }
@@ -42,6 +49,8 @@ const themeStore = useWorkbenchThemeStore();
 const activeControlTab = ref<WorkbenchControlTab>('controls');
 const isExportOpen = ref(false);
 const isHelpOpen = ref(false);
+const isTourOpen = ref(false);
+const tourPreviousTab = ref<WorkbenchControlTab | null>(null);
 const isDrawerOpen = ref(false);
 const isDrawerExpanded = ref(false);
 const desktopAsideRef = ref<HTMLElement | null>(null);
@@ -53,7 +62,10 @@ const pendingDrawerAnchorId = ref<string | null>(null);
 const isWcagAnchored = ref(false);
 const toastState = ref<ToastState | null>(null);
 const highlightedColorKeys = ref<TokenColorKey[]>([]);
+const presetScanEvent = ref<PresetScanAnimationEvent | null>(null);
 const hasActiveShareQueryParam = ref(false);
+let presetScanNonce = 0;
+let toastSequence = 0;
 let toastTimer: ReturnType<typeof setTimeout> | null = null;
 let highlightTimer: ReturnType<typeof setTimeout> | null = null;
 let anchorTimer: ReturnType<typeof setTimeout> | null = null;
@@ -80,16 +92,57 @@ const wcagBadgeText = computed(() =>
 const wcagBadgeTone = computed<'danger' | 'success'>(() =>
   tokenStore.wcagFailCount > 0 ? 'danger' : 'success',
 );
-const hasOpenModal = computed(() => isExportOpen.value || isHelpOpen.value);
+const hasOpenModal = computed(() => isExportOpen.value || isHelpOpen.value || isTourOpen.value);
+
+function getHelpButtonEl(): HTMLElement | null {
+  if (typeof document === 'undefined') {
+    return null;
+  }
+  return document.querySelector<HTMLElement>('[data-testid="header-help-btn"]');
+}
 
 function openExportModal(): void {
   isHelpOpen.value = false;
+  isTourOpen.value = false;
   isExportOpen.value = true;
 }
 
 function openHelpModal(): void {
   isExportOpen.value = false;
+  isTourOpen.value = false;
   isHelpOpen.value = true;
+}
+
+async function startDesktopTour(): Promise<void> {
+  tourPreviousTab.value = activeControlTab.value;
+  isExportOpen.value = false;
+  isHelpOpen.value = false;
+  await nextTick();
+  isTourOpen.value = true;
+}
+
+async function prepareTourStep(step: TourStepConfig): Promise<void> {
+  if (step.requireTab && activeControlTab.value !== step.requireTab) {
+    activeControlTab.value = step.requireTab;
+  }
+  await nextTick();
+  if (step.scrollTargetId && desktopAsideRef.value) {
+    const target = document.getElementById(step.scrollTargetId);
+    if (target && desktopAsideRef.value.contains(target)) {
+      scrollElementInsideContainer(desktopAsideRef.value, target, 16, { instant: true });
+    }
+  }
+}
+
+function closeDesktopTour(completed = false): void {
+  isTourOpen.value = false;
+  if (tourPreviousTab.value !== null) {
+    activeControlTab.value = tourPreviousTab.value;
+    tourPreviousTab.value = null;
+  }
+  if (completed) {
+    showToast('已完成 4 步工作台導覽');
+  }
 }
 
 function clearToastTimer(): void {
@@ -112,19 +165,22 @@ function showToast(
   },
 ): void {
   const nextKind: ToastKind = options?.kind ?? 'notice';
+  const duration = options?.persistent ? null : (options?.durationMs ?? 2400);
   clearToastTimer();
+  toastSequence += 1;
   toastState.value = {
+    id: toastSequence,
     kind: nextKind,
     message,
     actionLabel: options?.actionLabel,
     dismissible: options?.dismissible,
+    durationMs: duration,
     boundRevision: options?.boundRevision,
     onAction: options?.onAction,
   };
-  if (options?.persistent) {
+  if (duration === null) {
     return;
   }
-  const duration = options?.durationMs ?? 2400;
   toastTimer = setTimeout(() => {
     toastState.value = null;
     toastTimer = null;
@@ -317,7 +373,36 @@ function handleGlobalKeydown(event: KeyboardEvent): void {
 }
 
 function handlePresetApplied(preset: TokenPreset): void {
+  presetScanNonce += 1;
+  presetScanEvent.value = {
+    nonce: presetScanNonce,
+    presetId: preset.id,
+    primaryHex: preset.colors.primary,
+    secondaryHex: preset.colors.secondary,
+  };
   showUndoToast(`已套用「${preset.label}」起手色票`);
+}
+
+function handleToggleTheme(event?: MouseEvent): void {
+  let origin: { x: number; y: number } | undefined;
+  if (event && (event.clientX !== 0 || event.clientY !== 0)) {
+    origin = { x: event.clientX, y: event.clientY };
+  } else if (typeof document !== 'undefined') {
+    const btn =
+      event?.currentTarget instanceof HTMLElement
+        ? event.currentTarget
+        : document.querySelector<HTMLElement>('[data-testid="header-theme-toggle-btn"]');
+    if (btn) {
+      const rect = btn.getBoundingClientRect();
+      if (rect.width > 0 && rect.height > 0) {
+        origin = { x: rect.left + rect.width / 2, y: rect.top + rect.height / 2 };
+      }
+    }
+  }
+
+  runCircularThemeTransition(() => {
+    themeStore.toggleTheme();
+  }, origin);
 }
 
 function handleWcagFixed(outcome: WcagFixOutcome): void {
@@ -353,8 +438,25 @@ function handleBookmarkToggledFinal(bookmark: LocalColorBookmark): void {
   );
 }
 
-function handleBookmarkRemoved(bookmark: LocalColorBookmark): void {
-  showToast(`已刪除書籤「${bookmark.name}」`);
+function handleRestoreBookmark(payload: RemovedBookmarkPayload): void {
+  const result = bookmarkStore.restoreBookmark(payload.bookmark, payload.index);
+  if (result.status === 'restored') {
+    showToast(`已復原書籤「${result.bookmark.name}」`);
+  } else if (result.status === 'limit') {
+    showToast('已達 12 筆書籤上限，無法復原該書籤。', { durationMs: 3200 });
+  }
+}
+
+function handleBookmarkRemoved(payload: RemovedBookmarkPayload): void {
+  showToast(`已刪除書籤「${payload.bookmark.name}」`, {
+    kind: 'notice',
+    actionLabel: '復原',
+    dismissible: true,
+    durationMs: 5000,
+    onAction: () => {
+      handleRestoreBookmark(payload);
+    },
+  });
 }
 
 function handleBookmarkLimitReached(): void {
@@ -393,6 +495,9 @@ function handleDesktopMediaChange(event: MediaQueryListEvent): void {
   if (event.matches && isDrawerOpen.value) {
     closeMobileDrawer();
   }
+  if (!event.matches && isTourOpen.value) {
+    closeDesktopTour(false);
+  }
 }
 
 onMounted(() => {
@@ -426,57 +531,169 @@ defineExpose({ showToast });
 </script>
 
 <template>
-  <div
-    class="workbench-app-shell flex min-h-screen flex-col bg-white text-zinc-900 dark:bg-gorilla dark:text-zinc-100"
-  >
-    <WorkbenchHeader
-      :wcag-pass-count="tokenStore.wcagPassCount"
-      :wcag-total-count="wcagTotalCount"
-      :wcag-fail-count="tokenStore.wcagFailCount"
-      :can-undo="tokenStore.canUndo"
-      :can-redo="tokenStore.canRedo"
-      :undo-label="tokenStore.nextUndoLabel"
-      :redo-label="tokenStore.nextRedoLabel"
-      :can-reset="!tokenStore.isDefaultTokens"
-      :workbench-theme="themeStore.theme"
-      @open-help="openHelpModal"
-      @open-export="openExportModal"
-      @toggle-theme="themeStore.toggleTheme()"
-      @undo="handleUndo"
-      @redo="handleRedo"
-      @reset="handleReset"
-      @focus-wcag="handleFocusWcag"
-    />
-
+  <MotionConfig reduced-motion="user">
     <div
-      class="grid min-h-0 flex-1 grid-cols-1 lg:grid-cols-[348px_minmax(0,1fr)] lg:grid-rows-[minmax(0,1fr)] xl:grid-cols-[380px_minmax(0,1fr)]"
+      class="workbench-app-shell flex min-h-screen flex-col bg-white text-zinc-900 dark:bg-gorilla dark:text-zinc-100"
     >
-      <aside
-        ref="desktopAsideRef"
-        class="hidden border-b border-zinc-900 bg-white lg:block lg:min-h-0 lg:overflow-x-hidden lg:overflow-y-auto lg:overscroll-contain lg:border-r lg:border-b-0 lg:[scrollbar-gutter:stable] dark:border-gorilla-border-strong dark:bg-gorilla"
+      <WorkbenchHeader
+        :wcag-pass-count="tokenStore.wcagPassCount"
+        :wcag-total-count="wcagTotalCount"
+        :wcag-fail-count="tokenStore.wcagFailCount"
+        :can-undo="tokenStore.canUndo"
+        :can-redo="tokenStore.canRedo"
+        :undo-label="tokenStore.nextUndoLabel"
+        :redo-label="tokenStore.nextRedoLabel"
+        :can-reset="!tokenStore.isDefaultTokens"
+        :workbench-theme="themeStore.theme"
+        @open-help="openHelpModal"
+        @open-export="openExportModal"
+        @toggle-theme="handleToggleTheme"
+        @undo="handleUndo"
+        @redo="handleRedo"
+        @reset="handleReset"
+        @focus-wcag="handleFocusWcag"
+      />
+
+      <div
+        class="grid min-h-0 flex-1 grid-cols-1 lg:grid-cols-[348px_minmax(0,1fr)] lg:grid-rows-[minmax(0,1fr)] xl:grid-cols-[380px_minmax(0,1fr)]"
+      >
+        <aside
+          ref="desktopAsideRef"
+          class="hidden border-b border-zinc-900 bg-white lg:block lg:min-h-0 lg:overflow-x-hidden lg:overflow-y-auto lg:overscroll-contain lg:border-r lg:border-b-0 lg:[scrollbar-gutter:stable] dark:border-gorilla-border-strong dark:bg-gorilla"
+        >
+          <ControlPanelTabs
+            v-model="activeControlTab"
+            :bookmark-count="bookmarkStore.bookmarks.length"
+            class="sticky top-0 z-10"
+          />
+
+          <div
+            v-if="activeControlTab === 'controls'"
+            id="tabpanel-controls"
+            role="tabpanel"
+            aria-labelledby="tab-controls"
+          >
+            <TokenControlPanel
+              :highlighted-keys="highlightedColorKeys"
+              :wcag-anchored="isWcagAnchored"
+              @preset-applied="handlePresetApplied"
+              @wcag-fixed="handleWcagFixed"
+            />
+          </div>
+
+          <div v-else id="tabpanel-bookmarks" role="tabpanel" aria-labelledby="tab-bookmarks">
+            <LocalBookmarksPanel
+              @saved="handleBookmarkSaved"
+              @applied="handleBookmarkApplied"
+              @toggled-like="handleBookmarkToggledLike"
+              @toggled-final="handleBookmarkToggledFinal"
+              @removed="handleBookmarkRemoved"
+              @limit-reached="handleBookmarkLimitReached"
+            />
+          </div>
+        </aside>
+        <main
+          class="flex min-h-0 min-w-0 flex-col"
+          :class="
+            isDrawerOpen
+              ? isDrawerExpanded
+                ? 'pb-[calc(88dvh+env(safe-area-inset-bottom,0px))] lg:pb-0'
+                : 'pb-[calc(58dvh+env(safe-area-inset-bottom,0px))] lg:pb-0'
+              : 'pb-[calc(5rem+env(safe-area-inset-bottom,0px))] lg:pb-0'
+          "
+        >
+          <PreviewStage :preset-scan-event="presetScanEvent" />
+        </main>
+      </div>
+
+      <div
+        data-testid="mobile-bottom-action-bar"
+        :inert="isDrawerOpen"
+        class="fixed inset-x-0 bottom-0 z-30 border-t border-zinc-900 bg-white px-3 py-2.5 pb-[max(0.625rem,env(safe-area-inset-bottom,0px))] lg:hidden dark:border-gorilla-border-strong dark:bg-gorilla"
+      >
+        <div class="flex border border-zinc-900 bg-zinc-900 dark:border-lava dark:bg-lava">
+          <button
+            ref="mobileTriggerRef"
+            type="button"
+            data-testid="mobile-drawer-trigger"
+            :aria-expanded="isDrawerOpen"
+            aria-controls="mobile-control-drawer"
+            class="flex min-h-11 flex-1 cursor-pointer items-center gap-2 bg-zinc-900 px-3.5 py-2 text-xs font-medium text-white transition-colors hover:bg-zinc-800 focus-visible:outline-2 focus-visible:outline-offset-[-2px] focus-visible:outline-white dark:bg-lava dark:text-lava-ink dark:hover:bg-lava-hover dark:focus-visible:outline-lava-ink"
+            @click="openMobileDrawer"
+          >
+            <SlidersHorizontal class="h-4 w-4 shrink-0" aria-hidden="true" />
+            <span>調色與檢核</span>
+          </button>
+
+          <button
+            ref="mobileWcagTriggerRef"
+            type="button"
+            data-testid="mobile-wcag-badge"
+            aria-label="開啟抽屜並跳至無障礙檢核"
+            title="開啟並跳至無障礙檢核"
+            class="inline-flex min-h-11 shrink-0 cursor-pointer items-center border-l border-white/25 px-3 py-2 font-mono text-xs font-semibold tabular-nums transition-opacity hover:opacity-90 focus-visible:outline-2 focus-visible:outline-offset-[-2px] focus-visible:outline-white dark:border-lava-ink/25"
+            :class="
+              tokenStore.wcagFailCount > 0
+                ? 'bg-red-700 text-white dark:bg-red-600'
+                : 'bg-emerald-800 text-white dark:bg-emerald-700'
+            "
+            @click="openMobileDrawerAtWcag"
+          >
+            {{ wcagBadgeText }}
+          </button>
+        </div>
+      </div>
+
+      <MobileControlDrawer
+        ref="mobileDrawerRef"
+        :open="isDrawerOpen"
+        :expanded="isDrawerExpanded"
+        drawer-id="mobile-control-drawer"
+        title="調色與檢核"
+        :badge-text="wcagBadgeText"
+        :badge-tone="wcagBadgeTone"
+        :disable-escape="hasOpenModal"
+        :return-focus-el="lastDrawerTriggerEl ?? mobileTriggerRef"
+        :pending-scroll-target-id="pendingDrawerAnchorId"
+        @close="closeMobileDrawer"
+        @toggle-expand="isDrawerExpanded = !isDrawerExpanded"
+        @badge-click="handleMobileDrawerWcagAnchor"
+        @scroll-target-handled="pendingDrawerAnchorId = null"
       >
         <ControlPanelTabs
           v-model="activeControlTab"
           :bookmark-count="bookmarkStore.bookmarks.length"
+          id-prefix="mobile-drawer"
+          test-id-prefix="mobile-drawer-tab"
           class="sticky top-0 z-10"
         />
 
         <div
           v-if="activeControlTab === 'controls'"
-          id="tabpanel-controls"
+          id="mobile-drawer-tabpanel-controls"
           role="tabpanel"
-          aria-labelledby="tab-controls"
+          aria-labelledby="mobile-drawer-tab-controls"
         >
           <TokenControlPanel
+            id-prefix="mobile-drawer"
             :highlighted-keys="highlightedColorKeys"
             :wcag-anchored="isWcagAnchored"
+            :show-mobile-reset="true"
+            :can-reset="!tokenStore.isDefaultTokens"
             @preset-applied="handlePresetApplied"
             @wcag-fixed="handleWcagFixed"
+            @reset="handleReset"
           />
         </div>
 
-        <div v-else id="tabpanel-bookmarks" role="tabpanel" aria-labelledby="tab-bookmarks">
+        <div
+          v-else
+          id="mobile-drawer-tabpanel-bookmarks"
+          role="tabpanel"
+          aria-labelledby="mobile-drawer-tab-bookmarks"
+        >
           <LocalBookmarksPanel
+            id-prefix="mobile-drawer"
             @saved="handleBookmarkSaved"
             @applied="handleBookmarkApplied"
             @toggled-like="handleBookmarkToggledLike"
@@ -485,137 +702,40 @@ defineExpose({ showToast });
             @limit-reached="handleBookmarkLimitReached"
           />
         </div>
-      </aside>
-      <main
-        class="flex min-h-0 min-w-0 flex-col"
-        :class="
-          isDrawerOpen
-            ? isDrawerExpanded
-              ? 'pb-[calc(88dvh+env(safe-area-inset-bottom,0px))] lg:pb-0'
-              : 'pb-[calc(58dvh+env(safe-area-inset-bottom,0px))] lg:pb-0'
-            : 'pb-[calc(5rem+env(safe-area-inset-bottom,0px))] lg:pb-0'
-        "
-      >
-        <PreviewStage />
-      </main>
-    </div>
+      </MobileControlDrawer>
 
-    <div
-      data-testid="mobile-bottom-action-bar"
-      :inert="isDrawerOpen"
-      class="fixed inset-x-0 bottom-0 z-30 border-t border-zinc-900 bg-white px-3 py-2.5 pb-[max(0.625rem,env(safe-area-inset-bottom,0px))] lg:hidden dark:border-gorilla-border-strong dark:bg-gorilla"
-    >
-      <div class="flex border border-zinc-900 bg-zinc-900 dark:border-lava dark:bg-lava">
-        <button
-          ref="mobileTriggerRef"
-          type="button"
-          data-testid="mobile-drawer-trigger"
-          :aria-expanded="isDrawerOpen"
-          aria-controls="mobile-control-drawer"
-          class="flex min-h-11 flex-1 cursor-pointer items-center gap-2 bg-zinc-900 px-3.5 py-2 text-xs font-medium text-white transition-colors hover:bg-zinc-800 focus-visible:outline-2 focus-visible:outline-offset-[-2px] focus-visible:outline-white dark:bg-lava dark:text-lava-ink dark:hover:bg-lava-hover dark:focus-visible:outline-white"
-          @click="openMobileDrawer"
-        >
-          <SlidersHorizontal class="h-4 w-4 shrink-0" aria-hidden="true" />
-          <span>調色與檢核</span>
-        </button>
-
-        <button
-          ref="mobileWcagTriggerRef"
-          type="button"
-          data-testid="mobile-wcag-badge"
-          aria-label="開啟抽屜並跳至無障礙檢核"
-          title="開啟並跳至無障礙檢核"
-          class="inline-flex min-h-11 shrink-0 cursor-pointer items-center border-l border-white/25 px-3 py-2 font-mono text-xs font-semibold tabular-nums transition-opacity hover:opacity-90 focus-visible:outline-2 focus-visible:outline-offset-[-2px] focus-visible:outline-white dark:border-lava-ink/25"
-          :class="
-            tokenStore.wcagFailCount > 0
-              ? 'bg-red-700 text-white dark:bg-red-600'
-              : 'bg-emerald-800 text-white dark:bg-emerald-700'
-          "
-          @click="openMobileDrawerAtWcag"
-        >
-          {{ wcagBadgeText }}
-        </button>
-      </div>
-    </div>
-
-    <MobileControlDrawer
-      ref="mobileDrawerRef"
-      :open="isDrawerOpen"
-      :expanded="isDrawerExpanded"
-      drawer-id="mobile-control-drawer"
-      title="調色與檢核"
-      :badge-text="wcagBadgeText"
-      :badge-tone="wcagBadgeTone"
-      :disable-escape="hasOpenModal"
-      :return-focus-el="lastDrawerTriggerEl ?? mobileTriggerRef"
-      :pending-scroll-target-id="pendingDrawerAnchorId"
-      @close="closeMobileDrawer"
-      @toggle-expand="isDrawerExpanded = !isDrawerExpanded"
-      @badge-click="handleMobileDrawerWcagAnchor"
-      @scroll-target-handled="pendingDrawerAnchorId = null"
-    >
-      <ControlPanelTabs
-        v-model="activeControlTab"
-        :bookmark-count="bookmarkStore.bookmarks.length"
-        id-prefix="mobile-drawer"
-        test-id-prefix="mobile-drawer-tab"
-        class="sticky top-0 z-10"
+      <ExportCodeModal
+        :open="isExportOpen"
+        :tokens="tokenStore.tokens"
+        @close="isExportOpen = false"
+        @copied="handleExportCopied"
+        @downloaded="handleExportDownloaded"
+        @share-copied="handleShareUrlCopied"
       />
 
-      <div
-        v-if="activeControlTab === 'controls'"
-        id="mobile-drawer-tabpanel-controls"
-        role="tabpanel"
-        aria-labelledby="mobile-drawer-tab-controls"
-      >
-        <TokenControlPanel
-          id-prefix="mobile-drawer"
-          :highlighted-keys="highlightedColorKeys"
-          :wcag-anchored="isWcagAnchored"
-          :show-mobile-reset="true"
-          :can-reset="!tokenStore.isDefaultTokens"
-          @preset-applied="handlePresetApplied"
-          @wcag-fixed="handleWcagFixed"
-          @reset="handleReset"
-        />
-      </div>
+      <HelpModal :open="isHelpOpen" @close="isHelpOpen = false" @start-tour="startDesktopTour" />
 
-      <div
-        v-else
-        id="mobile-drawer-tabpanel-bookmarks"
-        role="tabpanel"
-        aria-labelledby="mobile-drawer-tab-bookmarks"
-      >
-        <LocalBookmarksPanel
-          id-prefix="mobile-drawer"
-          @saved="handleBookmarkSaved"
-          @applied="handleBookmarkApplied"
-          @toggled-like="handleBookmarkToggledLike"
-          @toggled-final="handleBookmarkToggledFinal"
-          @removed="handleBookmarkRemoved"
-          @limit-reached="handleBookmarkLimitReached"
-        />
-      </div>
-    </MobileControlDrawer>
+      <InteractiveTourOverlay
+        :open="isTourOpen"
+        :steps="DESKTOP_TOUR_STEPS"
+        :prepare-step="prepareTourStep"
+        :return-focus-el="getHelpButtonEl()"
+        @close="closeDesktopTour(false)"
+        @complete="closeDesktopTour(true)"
+      />
 
-    <ExportCodeModal
-      :open="isExportOpen"
-      :tokens="tokenStore.tokens"
-      @close="isExportOpen = false"
-      @copied="handleExportCopied"
-      @downloaded="handleExportDownloaded"
-      @share-copied="handleShareUrlCopied"
-    />
-
-    <HelpModal :open="isHelpOpen" @close="isHelpOpen = false" />
-
-    <AppToast
-      :message="hasOpenModal && toastState?.kind === 'undo' ? null : (toastState?.message ?? null)"
-      :action-label="toastState?.actionLabel"
-      :dismissible="toastState?.dismissible ?? false"
-      :offset-class="toastOffsetClass"
-      @action="handleToastAction"
-      @dismiss="dismissToast"
-    />
-  </div>
+      <AppToast
+        :message="
+          hasOpenModal && toastState?.kind === 'undo' ? null : (toastState?.message ?? null)
+        "
+        :toast-key="toastState?.id ?? 0"
+        :duration-ms="toastState?.durationMs ?? null"
+        :action-label="toastState?.actionLabel"
+        :dismissible="toastState?.dismissible ?? false"
+        :offset-class="toastOffsetClass"
+        @action="handleToastAction"
+        @dismiss="dismissToast"
+      />
+    </div>
+  </MotionConfig>
 </template>

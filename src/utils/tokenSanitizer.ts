@@ -57,6 +57,9 @@ function sanitizeFontFamily(rawFont: unknown): TokenFontFamilyId | null {
   if (typeof rawFont !== 'string') {
     return null;
   }
+  if (rawFont === 'huninn') {
+    return 'chiron-goround';
+  }
   const matched = TOKEN_FONT_OPTIONS.find((item) => item.id === rawFont);
   return matched ? matched.id : null;
 }

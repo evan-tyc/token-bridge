@@ -5,10 +5,10 @@ const tags = ['創業補助', '開放申請'];
 <template>
   <article
     data-testid="preview-event-card"
-    class="relative overflow-hidden border p-[calc(var(--preview-spacing)*4)] pl-[calc(var(--preview-spacing)*5)] @lg:p-[calc(var(--preview-spacing)*6)] @lg:pl-[calc(var(--preview-spacing)*7)]"
+    class="relative overflow-hidden p-[calc(var(--preview-spacing)*4)] pl-[calc(var(--preview-spacing)*5)] @lg:p-[calc(var(--preview-spacing)*6)] @lg:pl-[calc(var(--preview-spacing)*7)]"
     style="
       background-color: var(--preview-surface);
-      border-color: color-mix(in srgb, var(--preview-text-muted) 22%, transparent);
+      border: var(--preview-border-card);
       border-radius: var(--preview-radius-base);
       box-shadow: var(--preview-shadow-card);
     "
@@ -19,7 +19,9 @@ const tags = ['創業補助', '開放申請'];
       aria-hidden="true"
     />
 
-    <div class="mb-3 flex flex-wrap items-center gap-2">
+    <div
+      class="mb-[calc(var(--preview-spacing)*3)] flex flex-wrap items-center gap-[calc(var(--preview-spacing)*2)]"
+    >
       <span
         v-for="tag in tags"
         :key="tag"
@@ -65,7 +67,7 @@ const tags = ['創業補助', '開放申請'];
     >
       <button
         type="button"
-        class="w-full cursor-pointer px-4 py-2 text-center text-[0.875em] leading-[1.4] font-semibold transition-opacity hover:opacity-90 focus-visible:outline-2 focus-visible:outline-offset-2 @lg:w-auto"
+        class="w-full cursor-pointer px-[calc(var(--preview-spacing)*4)] py-[calc(var(--preview-spacing)*2)] text-center text-[0.875em] leading-[1.4] font-semibold transition-opacity hover:opacity-90 focus-visible:outline-2 focus-visible:outline-offset-2 @lg:w-auto"
         style="
           background-color: var(--preview-primary);
           color: var(--preview-on-primary);
@@ -78,7 +80,7 @@ const tags = ['創業補助', '開放申請'];
 
       <button
         type="button"
-        class="preview-secondary-btn w-full cursor-pointer border-[1.5px] px-4 py-2 text-center text-[0.875em] leading-[1.4] font-semibold transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 @lg:w-auto"
+        class="preview-secondary-btn w-full cursor-pointer border-[1.5px] px-[calc(var(--preview-spacing)*4)] py-[calc(var(--preview-spacing)*2)] text-center text-[0.875em] leading-[1.4] font-semibold transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 @lg:w-auto"
         style="
           border-color: var(--preview-secondary);
           color: var(--preview-text-primary);

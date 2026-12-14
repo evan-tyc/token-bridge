@@ -1,6 +1,8 @@
 <script setup lang="ts">
-import { ref } from 'vue';
+import { Motion } from 'motion-v';
+import { ref, useId } from 'vue';
 import { FONT_SIZE_OPTIONS } from '@/constants/tokens';
+import { SPRING_SEGMENT } from '@/utils/motion';
 
 const props = withDefaults(
   defineProps<{
@@ -19,6 +21,7 @@ const emit = defineEmits<{
 }>();
 
 const optionRefs = ref<Array<HTMLButtonElement | null>>([]);
+const pillLayoutId = `font-size-segmented-${useId()}`;
 
 function setOptionRef(index: number, el: unknown): void {
   optionRefs.value[index] = el instanceof HTMLButtonElement ? el : null;
@@ -92,17 +95,26 @@ function handleKeydown(event: KeyboardEvent, currentIndex: number): void {
         :aria-checked="option === props.modelValue"
         :aria-label="`${option} px`"
         :tabindex="option === props.modelValue ? 0 : -1"
-        class="min-h-10 cursor-pointer font-mono text-[13px] font-medium tabular-nums transition-colors focus-visible:outline-2 focus-visible:outline-offset-[-2px] focus-visible:outline-zinc-900 dark:focus-visible:outline-lava"
+        class="relative min-h-10 cursor-pointer overflow-hidden font-mono text-[13px] font-medium tabular-nums transition-colors focus-visible:outline-2 focus-visible:outline-offset-[-2px] focus-visible:outline-zinc-900 dark:focus-visible:outline-lava"
         :class="[
           index > 0 ? 'border-l border-zinc-300 dark:border-gorilla-border-strong' : '',
           option === props.modelValue
-            ? 'bg-zinc-900 text-white focus-visible:outline-white dark:bg-lava dark:text-lava-ink dark:focus-visible:outline-white'
-            : 'bg-white text-zinc-800 hover:bg-zinc-100 dark:bg-gorilla dark:text-zinc-200 dark:hover:bg-gorilla-hover',
+            ? 'text-white focus-visible:outline-white dark:text-lava-ink dark:focus-visible:outline-lava-ink'
+            : 'text-zinc-800 hover:bg-zinc-100/80 dark:text-zinc-200 dark:hover:bg-gorilla-hover/80',
         ]"
         @click="selectByIndex(index)"
         @keydown="handleKeydown($event, index)"
       >
-        {{ option }}
+        <Motion
+          v-if="option === props.modelValue"
+          as="span"
+          :layout-id="pillLayoutId"
+          :transition="SPRING_SEGMENT"
+          data-testid="segmented-active-pill"
+          aria-hidden="true"
+          class="pointer-events-none absolute inset-0 z-0 bg-zinc-900 dark:bg-lava"
+        />
+        <span class="relative z-10">{{ option }}</span>
       </button>
     </div>
   </div>

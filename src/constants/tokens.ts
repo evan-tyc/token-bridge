@@ -32,13 +32,14 @@ export const WCAG_PAIR_TARGET_MAP: Record<WcagPairId, { key: TokenColorKey; labe
   onPrimaryOnPrimary: { key: 'primary', label: '主色' },
 };
 
-/** 內建 4 組起手色票（全項通過 WCAG AA，含 1 組深色系） */
+/** 內建 4 組起手風格（全項通過 WCAG AA，含 1 組深色系） */
 export const TOKEN_PRESETS: readonly TokenPreset[] = [
   {
     id: 'ultramarine',
     code: 'A',
     name: '群青',
     label: 'A · 群青',
+    tagline: '現代 SaaS',
     colors: {
       primary: '#1D4ED8',
       secondary: '#0369A1',
@@ -49,12 +50,16 @@ export const TOKEN_PRESETS: readonly TokenPreset[] = [
     },
     primaryTextMode: 'light',
     radiusPx: 6,
+    fontFamily: 'inter-noto-sans',
+    spacingDensity: 'comfortable',
+    shadowElevation: 'soft',
   },
   {
     id: 'terracotta',
     code: 'B',
     name: '赤陶',
     label: 'B · 赤陶',
+    tagline: '人文編輯',
     colors: {
       primary: '#C2410C',
       secondary: '#0F766E',
@@ -65,12 +70,16 @@ export const TOKEN_PRESETS: readonly TokenPreset[] = [
     },
     primaryTextMode: 'light',
     radiusPx: 12,
+    fontFamily: 'noto-serif-tc',
+    spacingDensity: 'spacious',
+    shadowElevation: 'elevated',
   },
   {
     id: 'pine',
     code: 'C',
     name: '松綠',
     label: 'C · 松綠',
+    tagline: '親切社群',
     colors: {
       primary: '#15803D',
       secondary: '#0E7490',
@@ -81,12 +90,16 @@ export const TOKEN_PRESETS: readonly TokenPreset[] = [
     },
     primaryTextMode: 'light',
     radiusPx: 8,
+    fontFamily: 'chiron-goround',
+    spacingDensity: 'comfortable',
+    shadowElevation: 'soft',
   },
   {
     id: 'midnight',
     code: 'D',
     name: '墨夜',
     label: 'D · 墨夜',
+    tagline: '深色工具',
     colors: {
       primary: '#38BDF8',
       secondary: '#818CF8',
@@ -97,6 +110,9 @@ export const TOKEN_PRESETS: readonly TokenPreset[] = [
     },
     primaryTextMode: 'dark',
     radiusPx: 10,
+    fontFamily: 'system',
+    spacingDensity: 'compact',
+    shadowElevation: 'flat',
   },
 ];
 
@@ -139,14 +155,15 @@ export const TOKEN_FONT_OPTIONS: readonly TokenFontOption[] = [
       'https://fonts.googleapis.com/css2?family=Noto+Serif+TC:wght@400;600;700&display=swap',
   },
   {
-    id: 'huninn',
-    label: 'Huninn 粉圓體',
-    shortLabel: '粉圓體',
-    cssStack: "'Huninn', 'Noto Sans TC', 'PingFang TC', ui-sans-serif, sans-serif",
-    figmaFamily: 'Huninn',
-    stitchFamily: 'Huninn',
+    id: 'chiron-goround',
+    label: 'Chiron GoRound TC',
+    shortLabel: '昭源圓體',
+    cssStack: "'Chiron GoRound TC', 'Noto Sans TC', 'PingFang TC', ui-sans-serif, sans-serif",
+    figmaFamily: 'Chiron GoRound TC',
+    stitchFamily: 'Chiron GoRound TC',
     shareCode: 'h',
-    googleFontsHref: 'https://fonts.googleapis.com/css2?family=Huninn&display=swap',
+    googleFontsHref:
+      'https://fonts.googleapis.com/css2?family=Chiron+GoRound+TC:wght@400;600;700&display=swap',
   },
 ];
 
@@ -154,9 +171,9 @@ export const TOKEN_SPACING_OPTIONS: readonly TokenSpacingOption[] = [
   {
     id: 'compact',
     label: '緊湊',
-    scale: 0.875,
-    unitPx: 3.5,
-    basePx: 14,
+    scale: 0.75,
+    unitPx: 3,
+    basePx: 12,
     shareCode: 'c',
   },
   {
@@ -180,14 +197,22 @@ export const TOKEN_SPACING_OPTIONS: readonly TokenSpacingOption[] = [
 export const TOKEN_SHADOW_OPTIONS: readonly TokenShadowOption[] = [
   {
     id: 'flat',
-    label: '平面',
+    label: '線框',
+    shortHint: '實線・無影',
+    borderWidthPx: 1.5,
+    lightBorderOpacity: 0.42,
+    darkBorderOpacity: 0.48,
     lightCss: 'none',
     darkCss: 'none',
     shareCode: 'f',
   },
   {
     id: 'soft',
-    label: '柔和',
+    label: '微浮',
+    shortHint: '淡框・柔影',
+    borderWidthPx: 1,
+    lightBorderOpacity: 0.16,
+    darkBorderOpacity: 0.22,
     lightCss: '0 1px 2px 0 rgb(15 23 42 / 0.06), 0 1px 3px 0 rgb(15 23 42 / 0.08)',
     darkCss: '0 1px 3px 0 rgb(0 0 0 / 0.35), 0 1px 2px -1px rgb(0 0 0 / 0.3)',
     shareCode: 's',
@@ -195,8 +220,13 @@ export const TOKEN_SHADOW_OPTIONS: readonly TokenShadowOption[] = [
   {
     id: 'elevated',
     label: '立體',
-    lightCss: '0 10px 24px -6px rgb(15 23 42 / 0.14), 0 4px 10px -4px rgb(15 23 42 / 0.08)',
-    darkCss: '0 14px 28px -6px rgb(0 0 0 / 0.55), 0 6px 12px -4px rgb(0 0 0 / 0.4)',
+    shortHint: '無框・深影',
+    borderWidthPx: 1,
+    lightBorderOpacity: 0,
+    darkBorderOpacity: 0.1,
+    usePrimaryTextForDarkBorder: true,
+    lightCss: '0 10px 26px -6px rgb(15 23 42 / 0.14), 0 4px 10px -4px rgb(15 23 42 / 0.08)',
+    darkCss: '0 16px 32px -6px rgb(0 0 0 / 0.6), 0 6px 14px -4px rgb(0 0 0 / 0.42)',
     shareCode: 'e',
   },
 ];
@@ -223,9 +253,9 @@ export const DEFAULT_TOKENS: DesignTokenConfig = {
   primaryTextMode: FIRST_PRESET.primaryTextMode,
   radiusPx: FIRST_PRESET.radiusPx,
   fontSizeBasePx: 16,
-  fontFamily: DEFAULT_FONT_FAMILY,
-  spacingDensity: DEFAULT_SPACING_DENSITY,
-  shadowElevation: DEFAULT_SHADOW_ELEVATION,
+  fontFamily: FIRST_PRESET.fontFamily,
+  spacingDensity: FIRST_PRESET.spacingDensity,
+  shadowElevation: FIRST_PRESET.shadowElevation,
 };
 
 /** 深拷貝 DesignTokenConfig，避免快照與狀態共用參考 */
