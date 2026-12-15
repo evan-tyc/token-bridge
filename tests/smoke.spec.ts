@@ -6,6 +6,7 @@ import { createDefaultTokens, TOKEN_PRESETS } from '@/constants/tokens';
 import { useTokenStore } from '@/stores/useTokenStore';
 import { WORKBENCH_THEME_STORAGE_KEY } from '@/stores/useWorkbenchThemeStore';
 import { encodeTokensToShareParam } from '@/utils/shareUrl';
+import { TOKEN_DRAFT_STORAGE_KEY } from '@/utils/tokenDraftStorage';
 
 describe('App', () => {
   const originalClipboard = Object.getOwnPropertyDescriptor(navigator, 'clipboard');
@@ -1091,5 +1092,62 @@ describe('App', () => {
     );
 
     mobileWrapper.unmount();
+  });
+
+  it('auto-saves draft tokens to localStorage, restores on reload, prioritizes valid share URL, and clears on reset', async () => {
+    vi.useFakeTimers();
+    const firstPinia = createPinia();
+    const wrapper = mount(App, {
+      global: {
+        plugins: [firstPinia],
+      },
+    });
+
+    await wrapper.get('[data-testid="preset-swatch-terracotta"]').trigger('click');
+    vi.advanceTimersByTime(450);
+
+    const savedRaw = window.localStorage.getItem(TOKEN_DRAFT_STORAGE_KEY);
+    expect(savedRaw).not.toBeNull();
+    const terracotta = TOKEN_PRESETS.find((item) => item.id === 'terracotta')!;
+    expect(JSON.parse(savedRaw!).colors.primary).toBe(terracotta.colors.primary);
+    wrapper.unmount();
+
+    // Valid share URL takes precedence over local draft without overwriting the saved draft
+    const pine = TOKEN_PRESETS.find((item) => item.id === 'pine')!;
+    const shareTokens = createDefaultTokens();
+    shareTokens.colors = { ...pine.colors };
+    const shareParam = encodeTokensToShareParam(shareTokens);
+    window.history.replaceState(null, '', `/?t=${shareParam}`);
+
+    const sharePinia = createPinia();
+    const shareWrapper = mount(App, {
+      global: {
+        plugins: [sharePinia],
+      },
+    });
+    const shareStore = useTokenStore(sharePinia);
+    expect(shareStore.tokens.colors.primary).toBe(pine.colors.primary);
+    expect(JSON.parse(window.localStorage.getItem(TOKEN_DRAFT_STORAGE_KEY)!).colors.primary).toBe(
+      terracotta.colors.primary,
+    );
+    shareWrapper.unmount();
+
+    // Without share URL, draft is restored with toast; resetting clears draft
+    window.history.replaceState(null, '', '/');
+    const restoredPinia = createPinia();
+    const restoredWrapper = mount(App, {
+      global: {
+        plugins: [restoredPinia],
+      },
+    });
+    await restoredWrapper.vm.$nextTick();
+    const restoredStore = useTokenStore(restoredPinia);
+    expect(restoredStore.tokens.colors.primary).toBe(terracotta.colors.primary);
+    expect(restoredWrapper.get('[role="status"]').text()).toContain('已恢復上次編輯進度');
+
+    await restoredWrapper.get('[data-testid="header-reset-btn"]').trigger('click');
+    vi.advanceTimersByTime(450);
+    expect(window.localStorage.getItem(TOKEN_DRAFT_STORAGE_KEY)).toBeNull();
+    restoredWrapper.unmount();
   });
 });

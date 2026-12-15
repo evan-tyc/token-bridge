@@ -27,6 +27,7 @@ import type {
 import { runCircularThemeTransition } from '@/utils/motion';
 import { scrollElementInsideContainer } from '@/utils/scroll';
 import { clearShareParamFromLocation, parseShareTokensFromSearch } from '@/utils/shareUrl';
+import { clearTokenDraft, loadTokenDraft, saveTokenDraft } from '@/utils/tokenDraftStorage';
 import { getExportFormatMeta } from '@/utils/tokenExport';
 
 type ToastKind = 'undo' | 'notice';
@@ -88,6 +89,39 @@ let desktopMediaQuery: MediaQueryList | null = null;
 const toastTimer = createManagedTimer();
 const highlightTimer = createManagedTimer();
 const anchorTimer = createManagedTimer();
+const draftSaveTimer = createManagedTimer();
+const DRAFT_SAVE_DEBOUNCE_MS = 400;
+let hasPendingDraftSave = false;
+
+function flushPendingDraftSave(): void {
+  if (!hasPendingDraftSave) {
+    return;
+  }
+  draftSaveTimer.clear();
+  hasPendingDraftSave = false;
+  if (tokenStore.isDefaultTokens) {
+    clearTokenDraft();
+  } else {
+    saveTokenDraft(tokenStore.tokens);
+  }
+}
+
+watch(
+  () => tokenStore.historyRevision,
+  () => {
+    if (tokenStore.isDefaultTokens) {
+      draftSaveTimer.clear();
+      hasPendingDraftSave = false;
+      clearTokenDraft();
+      return;
+    }
+    hasPendingDraftSave = true;
+    draftSaveTimer.schedule(() => {
+      hasPendingDraftSave = false;
+      saveTokenDraft(tokenStore.tokens);
+    }, DRAFT_SAVE_DEBOUNCE_MS);
+  },
+);
 
 function resolveIsDesktopViewport(): boolean {
   if (typeof window === 'undefined' || typeof window.matchMedia !== 'function') {
@@ -441,9 +475,17 @@ onMounted(() => {
       hasActiveShareQueryParam.value = true;
       showToast('已載入分享配色連結', { durationMs: 2400 });
     }
-  } else if (shareResult.status === 'invalid') {
-    clearShareParamFromLocation();
-    showToast('分享連結格式無效或已損毀，已還原預設配色。', { durationMs: 3600 });
+  } else {
+    if (shareResult.status === 'invalid') {
+      clearShareParamFromLocation();
+      showToast('分享連結格式無效或已損毀，已還原預設配色。', { durationMs: 3600 });
+    }
+    const draft = loadTokenDraft();
+    if (draft && tokenStore.hydrateTokens(draft) && !tokenStore.isDefaultTokens) {
+      if (shareResult.status !== 'invalid') {
+        showToast('已恢復上次編輯進度', { durationMs: 2600 });
+      }
+    }
   }
 
   if (typeof window.matchMedia === 'function') {
@@ -452,14 +494,18 @@ onMounted(() => {
     desktopMediaQuery.addEventListener('change', handleDesktopMediaChange);
   }
   window.addEventListener('keydown', handleGlobalKeydown);
+  window.addEventListener('pagehide', flushPendingDraftSave);
 });
 
 onBeforeUnmount(() => {
+  flushPendingDraftSave();
   toastTimer.clear();
   highlightTimer.clear();
   anchorTimer.clear();
+  draftSaveTimer.clear();
   desktopMediaQuery?.removeEventListener('change', handleDesktopMediaChange);
   window.removeEventListener('keydown', handleGlobalKeydown);
+  window.removeEventListener('pagehide', flushPendingDraftSave);
 });
 
 defineExpose({ showToast });

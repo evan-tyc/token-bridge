@@ -90,7 +90,7 @@ onBeforeUnmount(() => {
             :class="
               props.activePresetId === preset.id
                 ? 'bg-zinc-900 text-white dark:bg-lava dark:text-lava-ink'
-                : 'bg-zinc-100 text-zinc-500 dark:bg-gorilla-recess dark:text-gorilla-muted'
+                : 'bg-zinc-100 text-zinc-600 dark:bg-gorilla-recess dark:text-gorilla-muted'
             "
           >
             {{ preset.code }}

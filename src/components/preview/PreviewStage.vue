@@ -470,7 +470,7 @@ onBeforeUnmount(() => {
 
           <span
             data-testid="preview-demo-viewport-label"
-            class="shrink-0 font-mono text-[11px] font-medium text-zinc-500 tabular-nums dark:text-gorilla-muted"
+            class="shrink-0 font-mono text-[11px] font-medium text-zinc-600 tabular-nums dark:text-gorilla-muted"
           >
             <span class="hidden lg:inline">{{ viewport === 'mobile' ? '375px' : '寬幅' }}</span>
             <span class="lg:hidden">自適應</span>

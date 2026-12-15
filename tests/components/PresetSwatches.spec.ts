@@ -37,7 +37,7 @@ describe('PresetSwatches', () => {
 
     expect(bBtn.attributes('aria-pressed')).toBe('false');
     expect(bBtn.get('[data-testid="preset-code-badge"]').classes()).toEqual(
-      expect.arrayContaining(['bg-zinc-100', 'text-zinc-500']),
+      expect.arrayContaining(['bg-zinc-100', 'text-zinc-600']),
     );
     expect(cBtn.attributes('aria-pressed')).toBe('false');
     expect(dBtn.attributes('aria-pressed')).toBe('false');
