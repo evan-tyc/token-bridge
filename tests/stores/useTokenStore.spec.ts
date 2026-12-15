@@ -532,4 +532,20 @@ describe('useTokenStore', () => {
     store.setShadowElevation('flat');
     expect(store.surfaceSeparationWarning).toBeNull();
   });
+
+  it('keeps wcagResults and dualBackgroundConflict referentially stable across non-color-pair edits', () => {
+    const store = useTokenStore();
+    const initialWcag = store.wcagResults;
+    const initialConflict = store.dualBackgroundConflict;
+
+    store.setRadiusPx(16);
+    store.setFontSizeBasePx(18);
+    store.setFontFamily('noto-serif-tc');
+    store.setSpacingDensity('compact');
+    store.setShadowElevation('elevated');
+    store.setColor('secondary', '#0F766E');
+
+    expect(store.wcagResults).toBe(initialWcag);
+    expect(store.dualBackgroundConflict).toBe(initialConflict);
+  });
 });

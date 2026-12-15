@@ -80,6 +80,7 @@ function formatDualBackgroundToastMessage(option: DualBackgroundFixOption): stri
 
 const MAX_HISTORY_STEPS = 30;
 const COALESCE_WINDOW_MS = 600;
+const DEFAULT_TOKENS: Readonly<DesignTokenConfig> = createDefaultTokens();
 
 const COLOR_LABEL_MAP = Object.fromEntries(
   TOKEN_COLOR_FIELDS.map((field) => [field.key, field.label]),
@@ -92,15 +93,55 @@ export const useTokenStore = defineStore('tokens', () => {
   const redoStack = ref<TokenHistoryEntry[]>([]);
   const historyRevision = ref(0);
 
-  const onPrimaryHex = computed(() => resolveOnPrimaryHex(tokens.value.primaryTextMode));
+  const primaryColor = computed(() => tokens.value.colors.primary);
+  const backgroundColor = computed(() => tokens.value.colors.background);
+  const surfaceColor = computed(() => tokens.value.colors.surface);
+  const textPrimaryColor = computed(() => tokens.value.colors.textPrimary);
+  const textMutedColor = computed(() => tokens.value.colors.textMuted);
+  const primaryTextMode = computed(() => tokens.value.primaryTextMode);
+  const shadowElevation = computed(() => tokens.value.shadowElevation);
+
+  const onPrimaryHex = computed(() => resolveOnPrimaryHex(primaryTextMode.value));
   const previewCssVars = computed(() => toPreviewCssVars(tokens.value));
   const previewSurfaceSemanticVars = computed(() =>
-    toPreviewSurfaceSemanticVars(tokens.value.colors.surface),
+    toPreviewSurfaceSemanticVars(surfaceColor.value),
   );
-  const wcagResults = computed(() => evaluateWcagChecks(tokens.value));
-  const surfaceSeparationWarning = computed(() => evaluateSurfaceSeparation(tokens.value));
+  const wcagResults = computed(() =>
+    evaluateWcagChecks({
+      ...DEFAULT_TOKENS,
+      primaryTextMode: primaryTextMode.value,
+      colors: {
+        primary: primaryColor.value,
+        secondary: DEFAULT_TOKENS.colors.secondary,
+        background: backgroundColor.value,
+        surface: surfaceColor.value,
+        textPrimary: textPrimaryColor.value,
+        textMuted: textMutedColor.value,
+      },
+    }),
+  );
+  const surfaceSeparationWarning = computed(() =>
+    evaluateSurfaceSeparation({
+      ...DEFAULT_TOKENS,
+      shadowElevation: shadowElevation.value,
+      colors: {
+        ...DEFAULT_TOKENS.colors,
+        background: backgroundColor.value,
+        surface: surfaceColor.value,
+      },
+    }),
+  );
   const dualBackgroundConflict = computed<DualBackgroundConflict | null>(() =>
-    evaluateDualBackgroundConflict(tokens.value),
+    evaluateDualBackgroundConflict({
+      ...DEFAULT_TOKENS,
+      colors: {
+        ...DEFAULT_TOKENS.colors,
+        background: backgroundColor.value,
+        surface: surfaceColor.value,
+        textPrimary: textPrimaryColor.value,
+        textMuted: textMutedColor.value,
+      },
+    }),
   );
   const wcagPassCount = computed(() => wcagResults.value.filter((item) => item.passAA).length);
   const wcagFailCount = computed(() => wcagResults.value.length - wcagPassCount.value);
@@ -111,7 +152,7 @@ export const useTokenStore = defineStore('tokens', () => {
   const previousSnapshot = computed<DesignTokenConfig | null>(
     () => undoStack.value.at(-1)?.snapshot ?? null,
   );
-  const isDefaultTokens = computed(() => areTokensEqual(tokens.value, createDefaultTokens()));
+  const isDefaultTokens = computed(() => areTokensEqual(tokens.value, DEFAULT_TOKENS));
 
   const activePresetId = computed<TokenPresetId | null>(() => {
     const current = tokens.value;
