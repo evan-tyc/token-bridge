@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { RotateCcw } from 'lucide-vue-next';
 import { computed, ref } from 'vue';
+import SectionHeader from '@/components/common/SectionHeader.vue';
 import AdvancedTokensPanel from '@/components/controls/AdvancedTokensPanel.vue';
 import ColorHexInput from '@/components/controls/ColorHexInput.vue';
 import FontSizeSegmentedControl from '@/components/controls/FontSizeSegmentedControl.vue';
@@ -13,9 +14,9 @@ import {
   TOKEN_COLOR_FIELDS,
   TOKEN_PRESETS,
 } from '@/constants/tokens';
+import { UI_BTN_OUTLINE_SM } from '@/constants/uiClasses';
 import { useTokenStore } from '@/stores/useTokenStore';
 import type {
-  DualBackgroundPolarity,
   TokenColorKey,
   TokenPreset,
   TokenPresetId,
@@ -59,19 +60,6 @@ const tokenStore = useTokenStore();
 const wcagFixAnimation = ref<WcagFixAnimationEvent | null>(null);
 let fixAnimationNonce = 0;
 
-function snapshotWcagState(): {
-  prevRatios: Record<WcagPairId, number>;
-  prevPassAA: Record<WcagPairId, boolean>;
-} {
-  const prevRatios = {} as Record<WcagPairId, number>;
-  const prevPassAA = {} as Record<WcagPairId, boolean>;
-  for (const item of tokenStore.wcagResults) {
-    prevRatios[item.pairId] = item.ratio;
-    prevPassAA[item.pairId] = item.passAA;
-  }
-  return { prevRatios, prevPassAA };
-}
-
 const failedColorKeys = computed<Set<TokenColorKey>>(() => {
   const keys = new Set<TokenColorKey>();
   for (const result of tokenStore.wcagResults) {
@@ -84,9 +72,7 @@ const failedColorKeys = computed<Set<TokenColorKey>>(() => {
   return keys;
 });
 
-function scopedId(base: string): string {
-  return props.idPrefix ? `${props.idPrefix}-${base}` : base;
-}
+const scopedId = (base: string): string => (props.idPrefix ? `${props.idPrefix}-${base}` : base);
 
 function handleSelectPreset(presetId: TokenPresetId): void {
   const applied = tokenStore.applyPreset(presetId);
@@ -95,32 +81,17 @@ function handleSelectPreset(presetId: TokenPresetId): void {
   }
 }
 
-function handleApplyColorFix(pairId: WcagPairId): void {
-  const snapshot = snapshotWcagState();
-  const outcome = tokenStore.applyWcagColorFix(pairId);
-  if (outcome) {
-    fixAnimationNonce += 1;
-    wcagFixAnimation.value = { nonce: fixAnimationNonce, ...snapshot };
-    emit('wcag-fixed', outcome);
+function runWcagFix(apply: () => WcagFixOutcome | null): void {
+  const prevRatios = {} as Record<WcagPairId, number>;
+  const prevPassAA = {} as Record<WcagPairId, boolean>;
+  for (const item of tokenStore.wcagResults) {
+    prevRatios[item.pairId] = item.ratio;
+    prevPassAA[item.pairId] = item.passAA;
   }
-}
-
-function handleApplyPrimaryTextMode(): void {
-  const snapshot = snapshotWcagState();
-  const outcome = tokenStore.applyPrimaryTextModeFix();
+  const outcome = apply();
   if (outcome) {
     fixAnimationNonce += 1;
-    wcagFixAnimation.value = { nonce: fixAnimationNonce, ...snapshot };
-    emit('wcag-fixed', outcome);
-  }
-}
-
-function handleApplyDualBgFix(polarity: DualBackgroundPolarity): void {
-  const snapshot = snapshotWcagState();
-  const outcome = tokenStore.applyDualBackgroundFix(polarity);
-  if (outcome) {
-    fixAnimationNonce += 1;
-    wcagFixAnimation.value = { nonce: fixAnimationNonce, ...snapshot };
+    wcagFixAnimation.value = { nonce: fixAnimationNonce, prevRatios, prevPassAA };
     emit('wcag-fixed', outcome);
   }
 }
@@ -150,7 +121,7 @@ function handleApplyDualBgFix(polarity: DualBackgroundPolarity): void {
           class="inline-flex h-9 w-full items-center justify-center gap-1.5 border text-xs font-medium transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-zinc-900 dark:focus-visible:outline-lava"
           :class="
             props.canReset
-              ? 'cursor-pointer border-zinc-900 bg-white text-zinc-900 hover:bg-zinc-100 dark:border-gorilla-border-strong dark:bg-gorilla-recess dark:text-zinc-100 dark:hover:bg-gorilla-hover'
+              ? `cursor-pointer ${UI_BTN_OUTLINE_SM}`
               : 'cursor-not-allowed border-zinc-300 bg-zinc-50 text-zinc-400 dark:border-gorilla-divider dark:bg-gorilla-disabled dark:text-zinc-500'
           "
           @click="emit('reset')"
@@ -161,22 +132,13 @@ function handleApplyDualBgFix(polarity: DualBackgroundPolarity): void {
       </div>
 
       <section :aria-labelledby="scopedId('section-colors-heading')" class="@container px-4 py-3.5">
-        <div class="mb-2.5 flex items-center justify-between gap-2">
-          <div class="flex items-center gap-2">
-            <span
-              class="bg-zinc-900 px-1.5 py-0.5 font-mono text-xs font-semibold text-white dark:bg-lava dark:text-lava-ink"
-            >
-              01
-            </span>
-            <h2
-              :id="scopedId('section-colors-heading')"
-              class="text-sm font-semibold tracking-wide text-zinc-900 dark:text-zinc-100"
-            >
-              色彩配置
-            </h2>
-          </div>
-          <span class="font-mono text-xs text-zinc-500 dark:text-gorilla-muted">6 TOKENS</span>
-        </div>
+        <SectionHeader
+          step="01"
+          title="色彩配置"
+          :heading-id="scopedId('section-colors-heading')"
+          meta="6 TOKENS"
+          class="mb-2.5"
+        />
 
         <div class="grid grid-cols-1 gap-2.5 @[20rem]:grid-cols-2 lg:grid-cols-2">
           <ColorHexInput
@@ -201,28 +163,21 @@ function handleApplyDualBgFix(polarity: DualBackgroundPolarity): void {
       :id-prefix="props.idPrefix"
       :anchored="props.wcagAnchored"
       step-number="02"
-      @apply-color-fix="handleApplyColorFix"
-      @apply-primary-text-mode="handleApplyPrimaryTextMode"
-      @apply-dual-bg-fix="handleApplyDualBgFix"
+      @apply-color-fix="(pairId) => runWcagFix(() => tokenStore.applyWcagColorFix(pairId))"
+      @apply-primary-text-mode="() => runWcagFix(() => tokenStore.applyPrimaryTextModeFix())"
+      @apply-dual-bg-fix="
+        (polarity) => runWcagFix(() => tokenStore.applyDualBackgroundFix(polarity))
+      "
     />
 
     <section :aria-labelledby="scopedId('section-scale-heading')" class="px-4 py-3.5">
-      <div class="mb-2.5 flex items-center justify-between gap-2">
-        <div class="flex items-center gap-2">
-          <span
-            class="bg-zinc-900 px-1.5 py-0.5 font-mono text-xs font-semibold text-white dark:bg-lava dark:text-lava-ink"
-          >
-            03
-          </span>
-          <h2
-            :id="scopedId('section-scale-heading')"
-            class="text-sm font-semibold tracking-wide text-zinc-900 dark:text-zinc-100"
-          >
-            圓角與字級
-          </h2>
-        </div>
-        <span class="font-mono text-xs text-zinc-500 dark:text-gorilla-muted">SCALE</span>
-      </div>
+      <SectionHeader
+        step="03"
+        title="圓角與字級"
+        :heading-id="scopedId('section-scale-heading')"
+        meta="SCALE"
+        class="mb-2.5"
+      />
 
       <div class="space-y-3">
         <RangeSliderField

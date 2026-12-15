@@ -1,9 +1,10 @@
 <script setup lang="ts">
 import { ArrowLeft, ArrowRight, Check, X } from 'lucide-vue-next';
-import { computed, nextTick, onBeforeUnmount, reactive, ref, useId, watch } from 'vue';
+import { computed, nextTick, onBeforeUnmount, ref, useId, watch } from 'vue';
+import { useDialogA11y } from '@/composables/useDialogA11y';
 import type { TourPlacement, TourStepConfig } from '@/constants/tour';
+import { UI_BTN_OUTLINE_SM, UI_BTN_PRIMARY_SM } from '@/constants/uiClasses';
 import { animateRectTo, enterModal, killTweens, leaveModal } from '@/utils/motion';
-import { acquireBodyScrollLock } from '@/utils/scroll';
 
 const props = withDefaults(
   defineProps<{
@@ -23,15 +24,6 @@ const emit = defineEmits<{
   complete: [];
 }>();
 
-const FOCUSABLE_SELECTOR = [
-  'button:not([disabled]):not([tabindex="-1"])',
-  '[href]:not([tabindex="-1"])',
-  'input:not([disabled]):not([tabindex="-1"])',
-  'select:not([disabled]):not([tabindex="-1"])',
-  'textarea:not([disabled]):not([tabindex="-1"])',
-  '[tabindex]:not([tabindex="-1"])',
-].join(', ');
-
 const CARD_WIDTH_PX = 320;
 const CARD_ESTIMATED_HEIGHT_PX = 236;
 const VIEWPORT_MARGIN_PX = 16;
@@ -42,37 +34,46 @@ const maskId = `tour-mask-${useId()}`;
 const currentIndex = ref(0);
 const hasTarget = ref(false);
 const dialogRef = ref<HTMLDivElement | null>(null);
+const ringRef = ref<HTMLDivElement | null>(null);
+const maskRectRef = ref<SVGRectElement | null>(null);
 const nextButtonRef = ref<HTMLButtonElement | null>(null);
 const closeButtonRef = ref<HTMLButtonElement | null>(null);
 
-const spotlightRect = reactive({ x: 0, y: 0, width: 0, height: 0 });
-const popoverPos = reactive({ left: VIEWPORT_MARGIN_PX, top: VIEWPORT_MARGIN_PX });
+const spotlightRect = { x: 0, y: 0, width: 0, height: 0 };
+const popoverPos = { left: VIEWPORT_MARGIN_PX, top: VIEWPORT_MARGIN_PX };
 
-let previousFocused: HTMLElement | null = null;
-let releaseScrollLock: (() => void) | null = null;
-let isKeydownBound = false;
 let isResizeBound = false;
 let resizeRafId: number | null = null;
 let syncRequestId = 0;
+let isUnmounted = false;
 
 const activeStep = computed<TourStepConfig | null>(() => props.steps[currentIndex.value] ?? null);
 const isFirstStep = computed(() => currentIndex.value === 0);
 const isLastStep = computed(() => currentIndex.value >= props.steps.length - 1);
 
-function clamp(value: number, min: number, max: number): number {
-  return Math.min(Math.max(value, min), Math.max(min, max));
+const clamp = (value: number, min: number, max: number): number =>
+  Math.min(Math.max(value, min), Math.max(min, max));
+
+function syncDomGeometry(): void {
+  if (maskRectRef.value) {
+    maskRectRef.value.setAttribute('x', String(spotlightRect.x));
+    maskRectRef.value.setAttribute('y', String(spotlightRect.y));
+    maskRectRef.value.setAttribute('width', String(spotlightRect.width));
+    maskRectRef.value.setAttribute('height', String(spotlightRect.height));
+  }
+  if (ringRef.value) {
+    ringRef.value.style.left = `${spotlightRect.x}px`;
+    ringRef.value.style.top = `${spotlightRect.y}px`;
+    ringRef.value.style.width = `${spotlightRect.width}px`;
+    ringRef.value.style.height = `${spotlightRect.height}px`;
+  }
+  if (dialogRef.value) {
+    dialogRef.value.style.left = `${popoverPos.left}px`;
+    dialogRef.value.style.top = `${popoverPos.top}px`;
+  }
 }
 
-function resolvePlacementOrder(preferred: TourPlacement): TourPlacement[] {
-  const all: TourPlacement[] = ['right', 'left', 'bottom', 'top'];
-  return [preferred, ...all.filter((item) => item !== preferred)];
-}
-
-function computeLayoutForStep(step: TourStepConfig): {
-  foundTarget: boolean;
-  spot: { x: number; y: number; width: number; height: number };
-  card: { left: number; top: number };
-} {
+function computeLayoutForStep(step: TourStepConfig) {
   const vw = typeof window !== 'undefined' ? window.innerWidth : 1280;
   const vh = typeof window !== 'undefined' ? window.innerHeight : 800;
   const cardWidth = Math.min(CARD_WIDTH_PX, Math.max(240, vw - VIEWPORT_MARGIN_PX * 2));
@@ -108,49 +109,42 @@ function computeLayoutForStep(step: TourStepConfig): {
     height: Math.max(0, Math.round(y2 - y1)),
   };
 
-  const placements = resolvePlacementOrder(step.preferredPlacement);
-  let chosenPlacement: TourPlacement = step.preferredPlacement;
+  const placements: TourPlacement[] = [
+    step.preferredPlacement,
+    ...(['right', 'left', 'bottom', 'top'] as const).filter(
+      (item) => item !== step.preferredPlacement,
+    ),
+  ];
 
+  let left = spot.x;
+  let top = spot.y - cardHeight - POPOVER_GAP_PX;
   for (const candidate of placements) {
     if (
       candidate === 'right' &&
       spot.x + spot.width + POPOVER_GAP_PX + cardWidth <= vw - VIEWPORT_MARGIN_PX
     ) {
-      chosenPlacement = 'right';
+      left = spot.x + spot.width + POPOVER_GAP_PX;
+      top = spot.y;
       break;
     }
     if (candidate === 'left' && spot.x - POPOVER_GAP_PX - cardWidth >= VIEWPORT_MARGIN_PX) {
-      chosenPlacement = 'left';
+      left = spot.x - cardWidth - POPOVER_GAP_PX;
+      top = spot.y;
       break;
     }
     if (
       candidate === 'bottom' &&
       spot.y + spot.height + POPOVER_GAP_PX + cardHeight <= vh - VIEWPORT_MARGIN_PX
     ) {
-      chosenPlacement = 'bottom';
+      left = spot.x + spot.width - cardWidth;
+      top = spot.y + spot.height + POPOVER_GAP_PX;
       break;
     }
     if (candidate === 'top' && spot.y - POPOVER_GAP_PX - cardHeight >= VIEWPORT_MARGIN_PX) {
-      chosenPlacement = 'top';
+      left = spot.x;
+      top = spot.y - cardHeight - POPOVER_GAP_PX;
       break;
     }
-  }
-
-  let left: number;
-  let top: number;
-
-  if (chosenPlacement === 'right') {
-    left = spot.x + spot.width + POPOVER_GAP_PX;
-    top = spot.y;
-  } else if (chosenPlacement === 'left') {
-    left = spot.x - cardWidth - POPOVER_GAP_PX;
-    top = spot.y;
-  } else if (chosenPlacement === 'bottom') {
-    left = spot.x + spot.width - cardWidth;
-    top = spot.y + spot.height + POPOVER_GAP_PX;
-  } else {
-    left = spot.x;
-    top = spot.y - cardHeight - POPOVER_GAP_PX;
   }
 
   return {
@@ -171,22 +165,38 @@ async function syncStepPosition(index: number, options?: { animate?: boolean }):
   const requestId = ++syncRequestId;
   await props.prepareStep?.(step);
   await nextTick();
-  if (!props.open || requestId !== syncRequestId || currentIndex.value !== index) {
+  if (isUnmounted || !props.open || requestId !== syncRequestId || currentIndex.value !== index) {
     return;
   }
 
   const layout = computeLayoutForStep(step);
-  const canAnimateStep = Boolean(options?.animate && hasTarget.value && layout.foundTarget);
+  const hadTarget = hasTarget.value;
+  const canAnimateStep = Boolean(options?.animate && hadTarget && layout.foundTarget);
   hasTarget.value = layout.foundTarget;
 
   if (canAnimateStep) {
-    animateRectTo(spotlightRect, layout.spot, { duration: 0.32, ease: 'power3.out' });
-    animateRectTo(popoverPos, layout.card, { duration: 0.32, ease: 'power3.out' });
+    animateRectTo(spotlightRect, layout.spot, {
+      duration: 0.32,
+      ease: 'power3.out',
+      onUpdate: syncDomGeometry,
+    });
+    animateRectTo(popoverPos, layout.card, {
+      duration: 0.32,
+      ease: 'power3.out',
+      onUpdate: syncDomGeometry,
+    });
   } else {
     killTweens(spotlightRect);
     killTweens(popoverPos);
     Object.assign(spotlightRect, layout.spot);
     Object.assign(popoverPos, layout.card);
+    if (!hadTarget && layout.foundTarget) {
+      await nextTick();
+      if (isUnmounted || !props.open || requestId !== syncRequestId) {
+        return;
+      }
+    }
+    syncDomGeometry();
   }
 }
 
@@ -204,63 +214,6 @@ function handleNext(): void {
   currentIndex.value += 1;
 }
 
-function getFocusableElements(): HTMLElement[] {
-  if (!dialogRef.value) {
-    return [];
-  }
-  return Array.from(dialogRef.value.querySelectorAll(FOCUSABLE_SELECTOR)).filter(
-    (el): el is HTMLElement => el instanceof HTMLElement && el.tabIndex >= 0,
-  );
-}
-
-function handleWindowKeydown(event: KeyboardEvent): void {
-  if (event.key === 'Escape') {
-    event.preventDefault();
-    emit('close');
-    return;
-  }
-
-  if (event.key === 'ArrowRight') {
-    if (!isLastStep.value) {
-      event.preventDefault();
-      handleNext();
-    }
-    return;
-  }
-
-  if (event.key === 'ArrowLeft') {
-    if (!isFirstStep.value) {
-      event.preventDefault();
-      handlePrev();
-    }
-    return;
-  }
-
-  if (event.key !== 'Tab') {
-    return;
-  }
-
-  const focusables = getFocusableElements();
-  if (focusables.length === 0) {
-    return;
-  }
-
-  const first = focusables[0]!;
-  const last = focusables[focusables.length - 1]!;
-  const active = document.activeElement instanceof HTMLElement ? document.activeElement : null;
-  const isInside = active !== null && (dialogRef.value?.contains(active) ?? false);
-
-  if (event.shiftKey) {
-    if (!isInside || active === first) {
-      event.preventDefault();
-      last.focus();
-    }
-  } else if (!isInside || active === last) {
-    event.preventDefault();
-    first.focus();
-  }
-}
-
 function handleWindowResize(): void {
   if (!props.open || resizeRafId !== null) {
     return;
@@ -273,22 +226,7 @@ function handleWindowResize(): void {
   });
 }
 
-function bindListeners(): void {
-  if (!isKeydownBound) {
-    window.addEventListener('keydown', handleWindowKeydown);
-    isKeydownBound = true;
-  }
-  if (!isResizeBound) {
-    window.addEventListener('resize', handleWindowResize);
-    isResizeBound = true;
-  }
-}
-
-function unbindListeners(): void {
-  if (isKeydownBound) {
-    window.removeEventListener('keydown', handleWindowKeydown);
-    isKeydownBound = false;
-  }
+function unbindResize(): void {
   if (isResizeBound) {
     window.removeEventListener('resize', handleWindowResize);
     isResizeBound = false;
@@ -299,47 +237,40 @@ function unbindListeners(): void {
   }
 }
 
-function releaseBodyLock(): void {
-  if (releaseScrollLock) {
-    releaseScrollLock();
-    releaseScrollLock = null;
-  }
-}
-
-watch(
-  () => props.open,
-  async (isOpen, wasOpen) => {
-    if (isOpen) {
-      currentIndex.value = 0;
-      hasTarget.value = false;
-      previousFocused =
-        props.returnFocusEl ??
-        (document.activeElement instanceof HTMLElement ? document.activeElement : null);
-      bindListeners();
-      if (!releaseScrollLock) {
-        releaseScrollLock = acquireBodyScrollLock();
-      }
-      await syncStepPosition(0, { animate: false });
-      await nextTick();
-      if (!props.open) {
-        return;
-      }
-      (nextButtonRef.value ?? closeButtonRef.value)?.focus({ preventScroll: true });
-    } else if (wasOpen) {
-      syncRequestId += 1;
-      killTweens(spotlightRect);
-      killTweens(popoverPos);
-      unbindListeners();
-      releaseBodyLock();
-      const target = props.returnFocusEl ?? previousFocused;
-      previousFocused = null;
-      if (target?.isConnected) {
-        target.focus({ preventScroll: true });
-      }
+useDialogA11y({
+  open: () => props.open,
+  onCloseRequest: () => emit('close'),
+  containerEl: () => dialogRef.value,
+  returnFocusEl: () => props.returnFocusEl,
+  onExtraKeydown: (event) => {
+    if (event.key === 'ArrowRight' && !isLastStep.value) {
+      event.preventDefault();
+      handleNext();
+    } else if (event.key === 'ArrowLeft' && !isFirstStep.value) {
+      event.preventDefault();
+      handlePrev();
     }
   },
-  { immediate: true },
-);
+  onOpen: async () => {
+    currentIndex.value = 0;
+    hasTarget.value = false;
+    if (!isResizeBound) {
+      window.addEventListener('resize', handleWindowResize);
+      isResizeBound = true;
+    }
+    await syncStepPosition(0, { animate: false });
+    await nextTick();
+    if (props.open) {
+      (nextButtonRef.value ?? closeButtonRef.value)?.focus({ preventScroll: true });
+    }
+  },
+  onClose: () => {
+    syncRequestId += 1;
+    killTweens(spotlightRect);
+    killTweens(popoverPos);
+    unbindResize();
+  },
+});
 
 watch(currentIndex, (nextIdx) => {
   if (props.open) {
@@ -348,12 +279,11 @@ watch(currentIndex, (nextIdx) => {
 });
 
 onBeforeUnmount(() => {
+  isUnmounted = true;
   syncRequestId += 1;
   killTweens(spotlightRect);
   killTweens(popoverPos);
-  unbindListeners();
-  releaseBodyLock();
-  previousFocused = null;
+  unbindResize();
 });
 </script>
 
@@ -372,14 +302,7 @@ onBeforeUnmount(() => {
         <defs>
           <mask :id="maskId">
             <rect width="100%" height="100%" fill="white" />
-            <rect
-              v-if="hasTarget"
-              :x="spotlightRect.x"
-              :y="spotlightRect.y"
-              :width="spotlightRect.width"
-              :height="spotlightRect.height"
-              fill="black"
-            />
+            <rect v-if="hasTarget" ref="maskRectRef" fill="black" />
           </mask>
         </defs>
         <rect width="100%" height="100%" fill="rgba(9, 9, 11, 0.62)" :mask="`url(#${maskId})`" />
@@ -387,15 +310,10 @@ onBeforeUnmount(() => {
 
       <div
         v-if="hasTarget"
+        ref="ringRef"
         data-testid="tour-spotlight-ring"
         aria-hidden="true"
         class="pointer-events-none fixed border-2 border-brand shadow-[0_0_0_1px_rgba(255,255,255,0.75)] dark:shadow-[0_0_0_1px_rgba(24,24,27,0.9)]"
-        :style="{
-          left: `${spotlightRect.x}px`,
-          top: `${spotlightRect.y}px`,
-          width: `${spotlightRect.width}px`,
-          height: `${spotlightRect.height}px`,
-        }"
       />
 
       <div
@@ -406,10 +324,6 @@ onBeforeUnmount(() => {
         aria-describedby="tour-step-description"
         data-testid="tour-dialog"
         class="fixed z-10 flex w-80 max-w-[calc(100vw-2rem)] flex-col border border-zinc-900 bg-white text-zinc-900 shadow-xl dark:border-gorilla-border-strong dark:bg-gorilla dark:text-zinc-100"
-        :style="{
-          left: `${popoverPos.left}px`,
-          top: `${popoverPos.top}px`,
-        }"
       >
         <div
           class="flex items-center justify-between gap-2 border-b border-zinc-900 bg-zinc-50 px-3.5 py-2.5 dark:border-gorilla-border-strong dark:bg-gorilla-recess"
@@ -473,7 +387,8 @@ onBeforeUnmount(() => {
               v-if="!isFirstStep"
               type="button"
               data-testid="tour-prev-btn"
-              class="inline-flex h-8 cursor-pointer items-center gap-1 border border-zinc-900 bg-white px-2.5 text-xs font-medium text-zinc-900 transition-colors hover:bg-zinc-100 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-zinc-900 dark:border-gorilla-border-strong dark:bg-gorilla-recess dark:text-zinc-100 dark:hover:bg-gorilla-hover dark:focus-visible:outline-lava"
+              class="inline-flex h-8 cursor-pointer items-center gap-1 px-2.5 text-xs font-medium"
+              :class="UI_BTN_OUTLINE_SM"
               @click="handlePrev"
             >
               <ArrowLeft class="h-3.5 w-3.5" aria-hidden="true" />
@@ -484,7 +399,8 @@ onBeforeUnmount(() => {
               ref="nextButtonRef"
               type="button"
               data-testid="tour-next-btn"
-              class="inline-flex h-8 cursor-pointer items-center gap-1 border border-zinc-900 bg-zinc-900 px-3 text-xs font-medium text-white transition-colors hover:bg-zinc-800 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-zinc-900 dark:border-lava dark:bg-lava dark:text-lava-ink dark:hover:bg-lava-hover dark:focus-visible:outline-white"
+              class="inline-flex h-8 cursor-pointer items-center gap-1 px-3 text-xs font-medium"
+              :class="UI_BTN_PRIMARY_SM"
               @click="handleNext"
             >
               <span>{{ isLastStep ? '完成導覽' : '下一步' }}</span>

@@ -65,8 +65,8 @@ export function linearRgbToOklab({ r, g, b }: LinearRgb): OklabColor {
   };
 }
 
-/** 將 OKLab 轉為線性 RGB（可能超出 [0, 1] sRGB 色域） */
-export function oklabToLinearRgb({ L, a, b }: OklabColor): LinearRgb {
+/** 將 OKLab（直傳數值）轉為線性 RGB（可能超出 [0, 1] sRGB 色域） */
+function oklabValuesToLinearRgb(L: number, a: number, b: number): LinearRgb {
   const lRoot = L + 0.3963377774 * a + 0.2158037573 * b;
   const mRoot = L - 0.1055613458 * a - 0.0638541728 * b;
   const sRoot = L - 0.0894841775 * a - 1.291485548 * b;
@@ -80,6 +80,11 @@ export function oklabToLinearRgb({ L, a, b }: OklabColor): LinearRgb {
     g: -1.2684380046 * l + 2.6097574011 * m - 0.3413193965 * s,
     b: -0.0041960863 * l - 0.7034186147 * m + 1.707614701 * s,
   };
+}
+
+/** 將 OKLab 轉為線性 RGB（可能超出 [0, 1] sRGB 色域） */
+export function oklabToLinearRgb({ L, a, b }: OklabColor): LinearRgb {
+  return oklabValuesToLinearRgb(L, a, b);
 }
 
 /** 將 OKLab 轉為極座標 OKLCH；無彩色（C < 1e-7）時將 C 與 H 歸零 */
@@ -134,8 +139,14 @@ export function gamutMapOklchToRgb(lch: OklchColor): RgbColor {
     return { r: 255, g: 255, b: 255 };
   }
 
+  const L = lch.L;
+  const rad = lch.H * DEG_TO_RAD;
+  const cosH = Math.cos(rad);
+  const sinH = Math.sin(rad);
+  const toLinear = (C: number): LinearRgb => oklabValuesToLinearRgb(L, C * cosH, C * sinH);
+
   const targetC = Math.max(0, lch.C);
-  const direct = oklabToLinearRgb(oklchToOklab({ L: lch.L, C: targetC, H: lch.H }));
+  const direct = toLinear(targetC);
   if (isInSrgbGamut(direct)) {
     return linearRgbToRgb(direct);
   }
@@ -144,15 +155,14 @@ export function gamutMapOklchToRgb(lch: OklchColor): RgbColor {
   let high = targetC;
   for (let i = 0; i < GAMUT_SEARCH_ITERATIONS; i += 1) {
     const mid = (low + high) / 2;
-    const candidate = oklabToLinearRgb(oklchToOklab({ L: lch.L, C: mid, H: lch.H }));
-    if (isInSrgbGamut(candidate)) {
+    if (isInSrgbGamut(toLinear(mid))) {
       low = mid;
     } else {
       high = mid;
     }
   }
 
-  return linearRgbToRgb(oklabToLinearRgb(oklchToOklab({ L: lch.L, C: low, H: lch.H })));
+  return linearRgbToRgb(toLinear(low));
 }
 
 /** 將 OKLCH 色域收斂後格式化為大寫 6 碼 `#RRGGBB` */

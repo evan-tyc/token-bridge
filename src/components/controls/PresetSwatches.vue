@@ -1,7 +1,8 @@
 <script setup lang="ts">
 import { onBeforeUnmount } from 'vue';
 import type { TokenPreset, TokenPresetId } from '@/types/tokens';
-import { animatePresetCardScan, killTweens } from '@/utils/motion';
+import { animatePresetCardScan, clearMotionTempNodes, createMotionContext } from '@/utils/motion';
+import { setMapElRef } from '@/utils/rovingFocus';
 
 const props = withDefaults(
   defineProps<{
@@ -18,31 +19,26 @@ const emit = defineEmits<{
   select: [presetId: TokenPresetId];
 }>();
 
-const buttonRefs = new Map<TokenPresetId, HTMLButtonElement>();
-
-function setButtonRef(presetId: TokenPresetId, el: unknown): void {
-  if (el instanceof HTMLButtonElement) {
-    buttonRefs.set(presetId, el);
-  } else {
-    buttonRefs.delete(presetId);
-  }
-}
+const buttonRefs = new Map<TokenPresetId, HTMLElement>();
+const motionCtx = createMotionContext();
 
 function handleSelect(preset: TokenPreset): void {
   if (preset.id !== props.activePresetId) {
-    animatePresetCardScan(
-      buttonRefs.get(preset.id) ?? null,
-      preset.colors.primary,
-      preset.colors.secondary,
-    );
+    motionCtx.add(() => {
+      animatePresetCardScan(
+        buttonRefs.get(preset.id) ?? null,
+        preset.colors.primary,
+        preset.colors.secondary,
+      );
+    });
   }
   emit('select', preset.id);
 }
 
 onBeforeUnmount(() => {
+  motionCtx.revert();
   for (const el of buttonRefs.values()) {
-    killTweens(el);
-    el.querySelectorAll('[data-motion-temp]').forEach((node) => node.remove());
+    clearMotionTempNodes(el);
   }
 });
 </script>
@@ -73,7 +69,7 @@ onBeforeUnmount(() => {
       <button
         v-for="preset in props.presets"
         :key="preset.id"
-        :ref="(el) => setButtonRef(preset.id, el)"
+        :ref="(el) => setMapElRef(buttonRefs, preset.id, el)"
         type="button"
         :data-testid="`preset-swatch-${preset.id}`"
         :aria-pressed="props.activePresetId === preset.id"

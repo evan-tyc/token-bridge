@@ -1,43 +1,18 @@
 import gsap from 'gsap';
-import { Flip } from 'gsap/Flip';
 import { prefersReducedMotion } from '@/utils/scroll';
 
-gsap.registerPlugin(Flip);
-
-export const SPRING_SNAPPY = {
+const spring = (stiffness: number, damping: number, mass: number) => ({
   type: 'spring' as const,
-  stiffness: 440,
-  damping: 22,
-  mass: 0.85,
-};
+  stiffness,
+  damping,
+  mass,
+});
 
-export const SPRING_BOUNCY = {
-  type: 'spring' as const,
-  stiffness: 460,
-  damping: 16,
-  mass: 0.8,
-};
-
-export const SPRING_DRAWER = {
-  type: 'spring' as const,
-  stiffness: 340,
-  damping: 23,
-  mass: 0.9,
-};
-
-export const SPRING_LAYOUT = {
-  type: 'spring' as const,
-  stiffness: 380,
-  damping: 21,
-  mass: 0.95,
-};
-
-export const SPRING_SEGMENT = {
-  type: 'spring' as const,
-  stiffness: 500,
-  damping: 26,
-  mass: 0.8,
-};
+export const SPRING_SNAPPY = spring(440, 22, 0.85);
+export const SPRING_BOUNCY = spring(460, 16, 0.8);
+export const SPRING_DRAWER = spring(340, 23, 0.9);
+export const SPRING_LAYOUT = spring(380, 21, 0.95);
+export const SPRING_SEGMENT = spring(500, 26, 0.8);
 
 export interface PulseAnimationOptions {
   fromScale?: number;
@@ -62,6 +37,11 @@ export function resolveElement(target: unknown): HTMLElement | null {
   return null;
 }
 
+/** 建立受控 GSAP 生命週期上下文，便於在元件卸載或重觸發時一次回收全部 Tween／Timeline */
+export function createMotionContext(scope?: Element | string | object): gsap.Context {
+  return gsap.context(() => {}, scope);
+}
+
 /** 停止指定 DOM 元素或目標上進行中的 GSAP Tween */
 export function killTweens(target: gsap.TweenTarget): void {
   gsap.killTweensOf(target);
@@ -72,38 +52,33 @@ export function clearMotionProps(target: gsap.TweenTarget, props = 'transform,op
   gsap.set(target, { clearProps: props });
 }
 
-function hasValidFlipTargets(targets: gsap.DOMTarget): boolean {
-  if (typeof document === 'undefined' || !targets) {
-    return false;
+/** 移除暫時性動效裝飾節點 */
+export function clearMotionTempNodes(root: ParentNode | null | undefined, kind?: string): void {
+  if (!root) {
+    return;
   }
-  const list = gsap.utils.toArray<Element>(targets);
-  return list.length > 0;
+  const selector = kind ? `[data-motion-temp="${kind}"]` : '[data-motion-temp]';
+  root.querySelectorAll(selector).forEach((node) => node.remove());
 }
 
-/** 在狀態變更前捕捉 Flip 幾何快照；reduced-motion 或無有效節點時回傳 null */
-export function captureFlipState(
-  targets: gsap.DOMTarget,
-  vars?: Flip.FlipStateVars,
-): Flip.FlipState | null {
-  if (!shouldAnimate() || !hasValidFlipTargets(targets)) {
-    return null;
+function createTempNode(cssText: string, kind?: string): HTMLSpanElement {
+  const node = document.createElement('span');
+  if (kind) {
+    node.setAttribute('data-motion-temp', kind);
+    node.setAttribute('aria-hidden', 'true');
   }
-  return Flip.getState(targets, vars);
+  node.style.cssText = cssText;
+  return node;
 }
 
-/** 自先前快照播放 Flip 轉場；若無快照或處於 reduced-motion 則略過 */
-export function playFlipFrom(
-  state: Flip.FlipState | null,
-  vars?: Flip.FromToVars,
-): gsap.core.Timeline | null {
-  if (!state || !shouldAnimate()) {
-    return null;
-  }
-  return Flip.from(state, {
-    duration: 0.34,
-    ease: 'power3.out',
-    prune: true,
-    ...vars,
+function createTempTimeline(nodes: Element[], onComplete?: () => void): gsap.core.Timeline {
+  return gsap.timeline({
+    onComplete: () => {
+      for (const node of nodes) {
+        node.remove();
+      }
+      onComplete?.();
+    },
   });
 }
 
@@ -129,55 +104,40 @@ export function animateDeviceChassisMorph(params: DeviceMorphParams): gsap.core.
   }
   const { frameEl, cardEls, accentEls } = params;
   gsap.killTweensOf([frameEl, ...cardEls, ...accentEls]);
-  frameEl.querySelectorAll('[data-motion-temp="chassis-sheen"]').forEach((node) => node.remove());
+  clearMotionTempNodes(frameEl, 'chassis-sheen');
 
-  let sheen: HTMLSpanElement | null = null;
-  if (typeof document !== 'undefined') {
-    sheen = document.createElement('span');
-    sheen.setAttribute('data-motion-temp', 'chassis-sheen');
-    sheen.setAttribute('aria-hidden', 'true');
-    sheen.style.cssText =
-      'position:absolute;inset:0;pointer-events:none;z-index:30;background:linear-gradient(110deg,transparent 25%,rgba(255,255,255,0.42) 50%,transparent 75%);will-change:transform;';
+  const sheen =
+    typeof document !== 'undefined'
+      ? createTempNode(
+          'position:absolute;inset:0;pointer-events:none;z-index:30;background:linear-gradient(110deg,transparent 25%,rgba(255,255,255,0.42) 50%,transparent 75%);will-change:transform;',
+          'chassis-sheen',
+        )
+      : null;
+  if (sheen) {
     frameEl.appendChild(sheen);
   }
 
-  const tl = gsap.timeline({
-    onComplete: () => {
-      sheen?.remove();
-      params.onComplete?.();
-    },
-  });
-
-  tl.set(frameEl, { maxWidth: `${Math.max(params.fromWidth, params.toWidth)}px` }, 0);
-  tl.fromTo(
-    frameEl,
-    {
-      width: params.fromWidth,
-      borderRadius: params.fromRadius,
-      borderWidth: params.fromBorder,
-    },
-    {
-      width: params.toWidth,
-      borderRadius: params.toRadius,
-      borderWidth: params.toBorder,
-      duration: 0.58,
-      ease: 'back.out(1.25)',
-      clearProps: 'width,maxWidth,borderRadius,borderWidth',
-    },
-    0,
-  );
-
-  tl.fromTo(
-    frameEl,
-    { scale: 0.965 },
-    {
-      scale: 1,
-      duration: 0.54,
-      ease: 'elastic.out(1, 0.72)',
-      clearProps: 'transform',
-    },
-    0,
-  );
+  const tl = createTempTimeline(sheen ? [sheen] : [], params.onComplete);
+  tl.set(frameEl, { maxWidth: `${Math.max(params.fromWidth, params.toWidth)}px` }, 0)
+    .fromTo(
+      frameEl,
+      { width: params.fromWidth, borderRadius: params.fromRadius, borderWidth: params.fromBorder },
+      {
+        width: params.toWidth,
+        borderRadius: params.toRadius,
+        borderWidth: params.toBorder,
+        duration: 0.58,
+        ease: 'back.out(1.25)',
+        clearProps: 'width,maxWidth,borderRadius,borderWidth',
+      },
+      0,
+    )
+    .fromTo(
+      frameEl,
+      { scale: 0.965 },
+      { scale: 1, duration: 0.54, ease: 'elastic.out(1, 0.72)', clearProps: 'transform' },
+      0,
+    );
 
   if (sheen) {
     tl.fromTo(
@@ -251,9 +211,7 @@ export function animateContrastNumber(
     value: to,
     duration: 0.72,
     ease: 'expo.out',
-    onUpdate: () => {
-      onUpdate(proxy.value);
-    },
+    onUpdate: () => onUpdate(proxy.value),
     onComplete,
   });
 }
@@ -280,30 +238,33 @@ export function animatePulse(
 }
 
 /** WCAG 列通過門檻時播放雙層翠綠雷射掃描與輕微衝擊彈跳 */
-export function animateWcagRowSweep(rowEl: HTMLElement | null): gsap.core.Timeline | null {
+export function animateWcagRowSweep(
+  rowEl: HTMLElement | null,
+  options?: { skipScale?: boolean },
+): gsap.core.Timeline | null {
   if (!rowEl || !shouldAnimate() || typeof document === 'undefined') {
     return null;
   }
-  gsap.killTweensOf(rowEl);
-  rowEl.querySelectorAll('[data-motion-temp="wcag-sweep"]').forEach((node) => node.remove());
+  if (!options?.skipScale) {
+    gsap.killTweensOf(rowEl);
+  }
+  clearMotionTempNodes(rowEl, 'wcag-sweep');
 
-  const bar = document.createElement('span');
-  bar.setAttribute('data-motion-temp', 'wcag-sweep');
-  bar.setAttribute('aria-hidden', 'true');
-  bar.style.cssText =
-    'position:absolute;inset:0;pointer-events:none;background:linear-gradient(90deg,transparent 0%,rgba(16,185,129,0.2) 32%,rgba(52,211,153,0.62) 50%,rgba(255,255,255,0.78) 55%,rgba(16,185,129,0.22) 68%,transparent 100%);will-change:transform;';
+  const bar = createTempNode(
+    'position:absolute;inset:0;pointer-events:none;background:linear-gradient(90deg,transparent 0%,rgba(16,185,129,0.2) 32%,rgba(52,211,153,0.62) 50%,rgba(255,255,255,0.78) 55%,rgba(16,185,129,0.22) 68%,transparent 100%);will-change:transform;',
+    'wcag-sweep',
+  );
   rowEl.appendChild(bar);
 
-  const tl = gsap.timeline({
-    onComplete: () => {
-      bar.remove();
-    },
-  });
-
-  tl.fromTo(bar, { xPercent: -115 }, { xPercent: 135, duration: 0.68, ease: 'power2.out' }, 0)
-    .fromTo(rowEl, { scale: 1 }, { scale: 1.028, duration: 0.16, ease: 'power2.out' }, 0)
-    .to(rowEl, { scale: 1, duration: 0.32, ease: 'back.out(2.4)', clearProps: 'transform' }, 0.16);
-
+  const tl = createTempTimeline([bar]);
+  tl.fromTo(bar, { xPercent: -115 }, { xPercent: 135, duration: 0.68, ease: 'power2.out' }, 0);
+  if (!options?.skipScale) {
+    tl.fromTo(rowEl, { scale: 1 }, { scale: 1.028, duration: 0.16, ease: 'power2.out' }, 0).to(
+      rowEl,
+      { scale: 1, duration: 0.32, ease: 'back.out(2.4)', clearProps: 'transform' },
+      0.16,
+    );
+  }
   return tl;
 }
 
@@ -312,43 +273,30 @@ export function animateDotRipple(dotWrapperEl: HTMLElement | null): gsap.core.Ti
   if (!dotWrapperEl || !shouldAnimate() || typeof document === 'undefined') {
     return null;
   }
-  dotWrapperEl.querySelectorAll('[data-motion-temp="dot-ripple"]').forEach((node) => node.remove());
+  clearMotionTempNodes(dotWrapperEl, 'dot-ripple');
 
-  const container = document.createElement('span');
-  container.setAttribute('data-motion-temp', 'dot-ripple');
-  container.setAttribute('aria-hidden', 'true');
-  container.style.cssText = 'position:absolute;inset:0;pointer-events:none;';
+  const container = createTempNode('position:absolute;inset:0;pointer-events:none;', 'dot-ripple');
+  const ringBase =
+    'position:absolute;inset:0;border-radius:9999px;pointer-events:none;will-change:transform,opacity;border:2px solid ';
+  const ringOuter = createTempNode(`${ringBase}#10b981;`);
+  const ringInner = createTempNode(`${ringBase}#34d399;`);
 
-  const ringOuter = document.createElement('span');
-  ringOuter.style.cssText =
-    'position:absolute;inset:0;border-radius:9999px;border:2px solid #10b981;pointer-events:none;will-change:transform,opacity;';
-  const ringInner = document.createElement('span');
-  ringInner.style.cssText =
-    'position:absolute;inset:0;border-radius:9999px;border:2px solid #34d399;pointer-events:none;will-change:transform,opacity;';
-
-  container.appendChild(ringOuter);
-  container.appendChild(ringInner);
+  container.append(ringOuter, ringInner);
   dotWrapperEl.appendChild(container);
 
-  const tl = gsap.timeline({
-    onComplete: () => {
-      container.remove();
-    },
-  });
-
-  tl.fromTo(
-    ringOuter,
-    { scale: 1, opacity: 0.95 },
-    { scale: 4.6, opacity: 0, duration: 0.68, ease: 'power2.out' },
-    0,
-  ).fromTo(
-    ringInner,
-    { scale: 1, opacity: 0.8 },
-    { scale: 3.2, opacity: 0, duration: 0.58, ease: 'power2.out' },
-    0.12,
-  );
-
-  return tl;
+  return createTempTimeline([container])
+    .fromTo(
+      ringOuter,
+      { scale: 1, opacity: 0.95 },
+      { scale: 4.6, opacity: 0, duration: 0.68, ease: 'power2.out' },
+      0,
+    )
+    .fromTo(
+      ringInner,
+      { scale: 1, opacity: 0.8 },
+      { scale: 3.2, opacity: 0, duration: 0.58, ease: 'power2.out' },
+      0.12,
+    );
 }
 
 /** 徽章通過門檻時的蓋章落位彈跳 */
@@ -357,19 +305,20 @@ export function animateBadgeStamp(el: HTMLElement | null): gsap.core.Timeline | 
     return null;
   }
   gsap.killTweensOf(el);
-  const tl = gsap.timeline();
-  tl.fromTo(
-    el,
-    { scale: 0.4, rotate: -12 },
-    { scale: 1.15, rotate: 4, duration: 0.2, ease: 'back.out(2.6)' },
-  ).to(el, {
-    scale: 1,
-    rotate: 0,
-    duration: 0.28,
-    ease: 'elastic.out(1, 0.55)',
-    clearProps: 'transform',
-  });
-  return tl;
+  return gsap
+    .timeline()
+    .fromTo(
+      el,
+      { scale: 0.4, rotate: -12 },
+      { scale: 1.15, rotate: 4, duration: 0.2, ease: 'back.out(2.6)' },
+    )
+    .to(el, {
+      scale: 1,
+      rotate: 0,
+      duration: 0.28,
+      ease: 'elastic.out(1, 0.55)',
+      clearProps: 'transform',
+    });
 }
 
 /** 左欄異動色格的高對比雙峰掃光與彈性脈衝回饋 */
@@ -380,26 +329,17 @@ export function animateSwatchFlash(
   if (!cardEl || !shouldAnimate() || typeof document === 'undefined') {
     return null;
   }
-  gsap.killTweensOf(cardEl);
-  if (swatchEl) {
-    gsap.killTweensOf(swatchEl);
-  }
-  cardEl.querySelectorAll('[data-motion-temp="swatch-flash"]').forEach((node) => node.remove());
+  gsap.killTweensOf(swatchEl ? [cardEl, swatchEl] : cardEl);
+  clearMotionTempNodes(cardEl, 'swatch-flash');
 
-  const shimmer = document.createElement('span');
-  shimmer.setAttribute('data-motion-temp', 'swatch-flash');
-  shimmer.setAttribute('aria-hidden', 'true');
-  shimmer.style.cssText =
-    'position:absolute;inset:0;pointer-events:none;background:linear-gradient(115deg,transparent 14%,rgba(242,125,22,0.34) 38%,rgba(255,255,255,0.6) 50%,rgba(242,125,22,0.28) 64%,transparent 86%);will-change:transform;';
+  const shimmer = createTempNode(
+    'position:absolute;inset:0;pointer-events:none;background:linear-gradient(115deg,transparent 14%,rgba(242,125,22,0.34) 38%,rgba(255,255,255,0.6) 50%,rgba(242,125,22,0.28) 64%,transparent 86%);will-change:transform;',
+    'swatch-flash',
+  );
   cardEl.appendChild(shimmer);
 
-  const tl = gsap.timeline({
-    onComplete: () => {
-      shimmer.remove();
-    },
-  });
-
-  tl.fromTo(cardEl, { scale: 1 }, { scale: 1.075, duration: 0.14, ease: 'power2.out' }, 0)
+  const tl = createTempTimeline([shimmer])
+    .fromTo(cardEl, { scale: 1 }, { scale: 1.075, duration: 0.14, ease: 'power2.out' }, 0)
     .to(
       cardEl,
       { scale: 1, duration: 0.4, ease: 'elastic.out(1, 0.55)', clearProps: 'transform' },
@@ -440,12 +380,13 @@ export function animateHeartToggle(
   gsap.killTweensOf(iconEl);
 
   if (liked) {
-    const tl = gsap.timeline();
-    tl.fromTo(
-      iconEl,
-      { scale: 0.45, rotate: -22 },
-      { scale: 1.62, rotate: 14, duration: 0.16, ease: 'back.out(2.8)' },
-    )
+    return gsap
+      .timeline()
+      .fromTo(
+        iconEl,
+        { scale: 0.45, rotate: -22 },
+        { scale: 1.62, rotate: 14, duration: 0.16, ease: 'back.out(2.8)' },
+      )
       .to(iconEl, { scale: 0.88, rotate: -6, duration: 0.12, ease: 'power2.inOut' })
       .to(iconEl, {
         scale: 1,
@@ -454,52 +395,35 @@ export function animateHeartToggle(
         ease: 'elastic.out(1, 0.5)',
         clearProps: 'transform',
       });
-    return tl;
   }
 
   return gsap.fromTo(
     iconEl,
     { scale: 0.72, rotate: -10 },
-    {
-      scale: 1,
-      rotate: 0,
-      duration: 0.24,
-      ease: 'back.out(2)',
-      clearProps: 'transform',
-    },
+    { scale: 1, rotate: 0, duration: 0.24, ease: 'back.out(2)', clearProps: 'transform' },
   );
 }
+
+const HEART_PARTICLE_COLORS = ['#EF4444', '#F27D16', '#FCA5A5', '#FB7185', '#F43F5E', '#FBBF24'];
 
 /** 從愛心按鈕中心炸開 12 顆幾何粒子（圓點／菱形／星芒條）與粉紅擴散波紋 */
 export function spawnHeartParticles(originEl: HTMLElement | null): gsap.core.Timeline | null {
   if (!originEl || !shouldAnimate() || typeof document === 'undefined') {
     return null;
   }
-  originEl
-    .querySelectorAll('[data-motion-temp="heart-particles"], [data-motion-temp="heart-ring"]')
-    .forEach((node) => node.remove());
+  clearMotionTempNodes(originEl, 'heart-particles');
+  clearMotionTempNodes(originEl, 'heart-ring');
 
-  const ring = document.createElement('span');
-  ring.setAttribute('data-motion-temp', 'heart-ring');
-  ring.setAttribute('aria-hidden', 'true');
-  ring.style.cssText =
-    'position:absolute;inset:0;border-radius:9999px;border:2px solid #FB7185;pointer-events:none;z-index:19;will-change:transform,opacity;';
+  const ring = createTempNode(
+    'position:absolute;inset:0;border-radius:9999px;border:2px solid #FB7185;pointer-events:none;z-index:19;will-change:transform,opacity;',
+    'heart-ring',
+  );
+  const container = createTempNode(
+    'position:absolute;left:50%;top:50%;width:0;height:0;overflow:visible;pointer-events:none;z-index:20;',
+    'heart-particles',
+  );
 
-  const container = document.createElement('span');
-  container.setAttribute('data-motion-temp', 'heart-particles');
-  container.setAttribute('aria-hidden', 'true');
-  container.style.cssText =
-    'position:absolute;left:50%;top:50%;width:0;height:0;overflow:visible;pointer-events:none;z-index:20;';
-
-  const colors = ['#EF4444', '#F27D16', '#FCA5A5', '#FB7185', '#F43F5E', '#FBBF24'];
-  const tl = gsap.timeline({
-    onComplete: () => {
-      ring.remove();
-      container.remove();
-    },
-  });
-
-  tl.fromTo(
+  const tl = createTempTimeline([ring, container]).fromTo(
     ring,
     { scale: 0.6, opacity: 0.9 },
     { scale: 3.4, opacity: 0, duration: 0.48, ease: 'power2.out' },
@@ -510,33 +434,26 @@ export function spawnHeartParticles(originEl: HTMLElement | null): gsap.core.Tim
   for (let i = 0; i < count; i += 1) {
     const angle = (Math.PI * 2 * i) / count + (i % 2 === 0 ? 0.08 : -0.08);
     const radius = 26 + (i % 3) * 9;
-    const tx = Math.cos(angle) * radius;
-    const ty = Math.sin(angle) * radius + 9;
-    const color = colors[i % colors.length]!;
+    const color = HEART_PARTICLE_COLORS[i % HEART_PARTICLE_COLORS.length]!;
     const shapeKind = i % 3;
+    const particleStyle =
+      shapeKind === 2
+        ? `position:absolute;left:-1.5px;top:-4.5px;width:3px;height:9px;background:${color};border-radius:9999px;pointer-events:none;`
+        : `position:absolute;left:-3px;top:-3px;width:6px;height:6px;background:${color};border-radius:${shapeKind === 0 ? '9999px' : '0'};pointer-events:none;`;
 
-    const particle = document.createElement('span');
-    if (shapeKind === 0) {
-      particle.style.cssText = `position:absolute;left:-3px;top:-3px;width:6px;height:6px;background:${color};border-radius:9999px;pointer-events:none;will-change:transform,opacity;`;
-    } else if (shapeKind === 1) {
-      particle.style.cssText = `position:absolute;left:-3px;top:-3px;width:6px;height:6px;background:${color};border-radius:0;pointer-events:none;will-change:transform,opacity;`;
-    } else {
-      particle.style.cssText = `position:absolute;left:-1.5px;top:-4.5px;width:3px;height:9px;background:${color};border-radius:9999px;pointer-events:none;will-change:transform,opacity;`;
-    }
+    const particle = createTempNode(particleStyle);
     container.appendChild(particle);
 
     const startRot = shapeKind === 1 ? 45 : shapeKind === 2 ? (angle * 180) / Math.PI + 90 : 0;
-    const endRot = startRot + (i % 2 === 0 ? 220 : -220);
-
     tl.fromTo(
       particle,
       { x: 0, y: 0, scale: 1.15, opacity: 1, rotation: startRot },
       {
-        x: tx,
-        y: ty,
+        x: Math.cos(angle) * radius,
+        y: Math.sin(angle) * radius + 9,
         scale: 0,
         opacity: 0,
-        rotation: endRot,
+        rotation: startRot + (i % 2 === 0 ? 220 : -220),
         duration: 0.62,
         ease: 'power3.out',
       },
@@ -544,8 +461,7 @@ export function spawnHeartParticles(originEl: HTMLElement | null): gsap.core.Tim
     );
   }
 
-  originEl.appendChild(ring);
-  originEl.appendChild(container);
+  originEl.append(ring, container);
   return tl;
 }
 
@@ -558,33 +474,28 @@ export function animateBookmarkPinPromote(
   if (!cardEl || !shouldAnimate() || typeof document === 'undefined') {
     return null;
   }
-  if (badgeEl) {
-    gsap.killTweensOf(badgeEl);
+  const killTargets = [badgeEl, pinIconEl].filter((el): el is HTMLElement => Boolean(el));
+  if (killTargets.length > 0) {
+    gsap.killTweensOf(killTargets);
   }
-  if (pinIconEl) {
-    gsap.killTweensOf(pinIconEl);
-  }
-  cardEl.querySelectorAll('[data-motion-temp="pin-sweep"]').forEach((node) => node.remove());
+  clearMotionTempNodes(cardEl, 'pin-sweep');
 
-  const sweepOverlay = document.createElement('span');
-  sweepOverlay.setAttribute('data-motion-temp', 'pin-sweep');
-  sweepOverlay.setAttribute('aria-hidden', 'true');
-  sweepOverlay.style.cssText =
-    'position:absolute;inset:0;overflow:hidden;pointer-events:none;z-index:15;';
-
-  const beam = document.createElement('span');
-  beam.style.cssText =
-    'position:absolute;inset-block:0;left:0;width:55%;pointer-events:none;background:linear-gradient(108deg,transparent 0%,rgba(242,125,22,0.34) 44%,rgba(251,191,36,0.58) 54%,transparent 100%);will-change:transform;';
+  const sweepOverlay = createTempNode(
+    'position:absolute;inset:0;overflow:hidden;pointer-events:none;z-index:15;',
+    'pin-sweep',
+  );
+  const beam = createTempNode(
+    'position:absolute;inset-block:0;left:0;width:55%;pointer-events:none;background:linear-gradient(108deg,transparent 0%,rgba(242,125,22,0.34) 44%,rgba(251,191,36,0.58) 54%,transparent 100%);will-change:transform;',
+  );
   sweepOverlay.appendChild(beam);
   cardEl.appendChild(sweepOverlay);
 
-  const tl = gsap.timeline({
-    onComplete: () => {
-      sweepOverlay.remove();
-    },
-  });
-
-  tl.fromTo(beam, { xPercent: -130 }, { xPercent: 250, duration: 0.64, ease: 'power2.out' }, 0);
+  const tl = createTempTimeline([sweepOverlay]).fromTo(
+    beam,
+    { xPercent: -130 },
+    { xPercent: 250, duration: 0.64, ease: 'power2.out' },
+    0,
+  );
 
   if (badgeEl) {
     tl.fromTo(
@@ -609,13 +520,7 @@ export function animateBookmarkPinPromote(
     tl.fromTo(
       pinIconEl,
       { rotate: -28, scale: 1.35 },
-      {
-        rotate: 0,
-        scale: 1,
-        duration: 0.36,
-        ease: 'back.out(2.4)',
-        clearProps: 'transform',
-      },
+      { rotate: 0, scale: 1, duration: 0.36, ease: 'back.out(2.4)', clearProps: 'transform' },
       0,
     );
   }
@@ -652,25 +557,6 @@ export function animateModalContentStagger(
   );
 }
 
-/** 驅動 Toast 底部倒數進度條（scaleX: 1 -> 0） */
-export function animateCountdownBar(
-  barEl: HTMLElement | null,
-  durationMs: number,
-): gsap.core.Tween | null {
-  if (!barEl || durationMs <= 0) {
-    return null;
-  }
-  gsap.killTweensOf(barEl);
-  if (!shouldAnimate()) {
-    return null;
-  }
-  return gsap.fromTo(
-    barEl,
-    { scaleX: 1, transformOrigin: 'left center' },
-    { scaleX: 0, duration: durationMs / 1000, ease: 'none' },
-  );
-}
-
 /** 遮罩＋對話框阻尼進場 Hook（供 Vue Transition :css="false"，如導覽遮罩） */
 export function enterModal(el: Element, done: () => void): void {
   if (!shouldAnimate() || !(el instanceof HTMLElement)) {
@@ -680,13 +566,14 @@ export function enterModal(el: Element, done: () => void): void {
   const dialog = el.querySelector<HTMLElement>('[role="dialog"]');
   gsap.killTweensOf(dialog ? [el, dialog] : el);
 
-  const tl = gsap.timeline({ onComplete: done });
-  tl.fromTo(
-    el,
-    { opacity: 0 },
-    { opacity: 1, duration: 0.2, ease: 'power2.out', clearProps: 'opacity' },
-    0,
-  );
+  const tl = gsap
+    .timeline({ onComplete: done })
+    .fromTo(
+      el,
+      { opacity: 0 },
+      { opacity: 1, duration: 0.2, ease: 'power2.out', clearProps: 'opacity' },
+      0,
+    );
   if (dialog) {
     tl.fromTo(
       dialog,
@@ -754,10 +641,7 @@ export function runCircularThemeTransition(
   root.classList.add('theme-transitioning');
 
   try {
-    const transition = startVT.call(document, () => {
-      applyTheme();
-    });
-
+    const transition = startVT.call(document, applyTheme);
     void transition.ready
       .then(() => {
         if (typeof root.animate === 'function') {
@@ -773,9 +657,7 @@ export function runCircularThemeTransition(
           );
         }
       })
-      .catch(() => {
-        // 忽略瀏覽器中斷或未支援 pseudoElement 動畫之例外
-      });
+      .catch(() => {});
 
     void transition.finished.finally(() => {
       root.classList.remove('theme-transitioning');
@@ -799,25 +681,18 @@ export function animatePresetCardScan(
     return null;
   }
   gsap.killTweensOf(cardEl);
-  cardEl.querySelectorAll('[data-motion-temp="preset-card-scan"]').forEach((node) => node.remove());
+  clearMotionTempNodes(cardEl, 'preset-card-scan');
 
-  const beam = document.createElement('span');
-  beam.setAttribute('data-motion-temp', 'preset-card-scan');
-  beam.setAttribute('aria-hidden', 'true');
-  beam.style.cssText = `position:absolute;inset:0;pointer-events:none;z-index:20;background:linear-gradient(112deg,transparent 12%,${primaryHex}40 36%,rgba(255,255,255,0.72) 50%,${secondaryHex}44 64%,transparent 88%);will-change:transform;`;
+  const beam = createTempNode(
+    `position:absolute;inset:0;pointer-events:none;z-index:20;background:linear-gradient(112deg,transparent 12%,${primaryHex}40 36%,rgba(255,255,255,0.72) 50%,${secondaryHex}44 64%,transparent 88%);will-change:transform;`,
+    'preset-card-scan',
+  );
   cardEl.appendChild(beam);
 
-  const tl = gsap.timeline({
-    onComplete: () => {
-      beam.remove();
-    },
-  });
-
-  tl.fromTo(beam, { xPercent: -130 }, { xPercent: 145, duration: 0.56, ease: 'power2.out' }, 0)
+  return createTempTimeline([beam])
+    .fromTo(beam, { xPercent: -130 }, { xPercent: 145, duration: 0.56, ease: 'power2.out' }, 0)
     .fromTo(cardEl, { scale: 0.94 }, { scale: 1.035, duration: 0.16, ease: 'power2.out' }, 0)
     .to(cardEl, { scale: 1, duration: 0.34, ease: 'back.out(2.2)', clearProps: 'transform' }, 0.16);
-
-  return tl;
 }
 
 /** 切換起手色票時，在預覽舞台播放高能光譜掃描光束＋頂部進度線＋內部卡片錯峰落位 */
@@ -830,36 +705,26 @@ export function animatePresetStageScan(
   if (!stageEl || !shouldAnimate() || typeof document === 'undefined') {
     return null;
   }
-  stageEl
-    .querySelectorAll('[data-motion-temp="preset-stage-scan"]')
-    .forEach((node) => node.remove());
+  clearMotionTempNodes(stageEl, 'preset-stage-scan');
   if (itemEls.length > 0) {
     gsap.killTweensOf(itemEls);
   }
 
-  const overlay = document.createElement('span');
-  overlay.setAttribute('data-motion-temp', 'preset-stage-scan');
-  overlay.setAttribute('aria-hidden', 'true');
-  overlay.style.cssText =
-    'position:absolute;inset:0;overflow:hidden;pointer-events:none;z-index:35;';
-
-  const beam = document.createElement('span');
-  beam.style.cssText = `position:absolute;inset-block:-12px;left:0;width:36%;transform:skewX(-8deg);pointer-events:none;background:linear-gradient(90deg,transparent 0%,${primaryHex}28 45%,${secondaryHex}44 82%,rgba(255,255,255,0.85) 98%,transparent 100%);border-right:2px solid rgba(255,255,255,0.9);will-change:transform;`;
-
-  const topLine = document.createElement('span');
-  topLine.style.cssText = `position:absolute;inset-x:0;top:0;height:3px;pointer-events:none;background:linear-gradient(90deg,${primaryHex},${secondaryHex});transform-origin:left center;will-change:transform,opacity;`;
-
-  overlay.appendChild(beam);
-  overlay.appendChild(topLine);
+  const overlay = createTempNode(
+    'position:absolute;inset:0;overflow:hidden;pointer-events:none;z-index:35;',
+    'preset-stage-scan',
+  );
+  const beam = createTempNode(
+    `position:absolute;inset-block:-12px;left:0;width:36%;transform:skewX(-8deg);pointer-events:none;background:linear-gradient(90deg,transparent 0%,${primaryHex}28 45%,${secondaryHex}44 82%,rgba(255,255,255,0.85) 98%,transparent 100%);border-right:2px solid rgba(255,255,255,0.9);will-change:transform;`,
+  );
+  const topLine = createTempNode(
+    `position:absolute;left:0;right:0;top:0;height:3px;pointer-events:none;background:linear-gradient(90deg,${primaryHex},${secondaryHex});transform-origin:left center;will-change:transform,opacity;`,
+  );
+  overlay.append(beam, topLine);
   stageEl.appendChild(overlay);
 
-  const tl = gsap.timeline({
-    onComplete: () => {
-      overlay.remove();
-    },
-  });
-
-  tl.fromTo(beam, { xPercent: -120 }, { xPercent: 320, duration: 0.68, ease: 'power2.inOut' }, 0)
+  const tl = createTempTimeline([overlay])
+    .fromTo(beam, { xPercent: -120 }, { xPercent: 320, duration: 0.68, ease: 'power2.inOut' }, 0)
     .fromTo(
       topLine,
       { scaleX: 0, opacity: 1 },

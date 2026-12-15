@@ -29,15 +29,17 @@ export function acquireBodyScrollLock(): () => void {
 
     const scrollbarWidth =
       typeof window !== 'undefined' ? window.innerWidth - document.documentElement.clientWidth : 0;
+    const computedPaddingRight =
+      scrollbarWidth > 0 &&
+      typeof window !== 'undefined' &&
+      typeof window.getComputedStyle === 'function'
+        ? Number.parseFloat(window.getComputedStyle(document.body).paddingRight) || 0
+        : 0;
 
     htmlStyle.overflow = 'hidden';
     bodyStyle.overflow = 'hidden';
 
     if (scrollbarWidth > 0) {
-      const computedPaddingRight =
-        typeof window !== 'undefined' && typeof window.getComputedStyle === 'function'
-          ? Number.parseFloat(window.getComputedStyle(document.body).paddingRight) || 0
-          : 0;
       bodyStyle.paddingRight = `${computedPaddingRight + scrollbarWidth}px`;
     }
   }

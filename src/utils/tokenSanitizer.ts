@@ -8,14 +8,7 @@ import {
   TOKEN_SHADOW_OPTIONS,
   TOKEN_SPACING_OPTIONS,
 } from '@/constants/tokens';
-import type {
-  DesignTokenConfig,
-  PrimaryTextMode,
-  TokenColorKey,
-  TokenFontFamilyId,
-  TokenShadowElevation,
-  TokenSpacingDensity,
-} from '@/types/tokens';
+import type { DesignTokenConfig, PrimaryTextMode, TokenColorKey } from '@/types/tokens';
 import { normalizeHexColor } from '@/utils/color';
 
 const REQUIRED_COLOR_KEYS: readonly TokenColorKey[] = [
@@ -27,7 +20,7 @@ const REQUIRED_COLOR_KEYS: readonly TokenColorKey[] = [
   'textMuted',
 ];
 
-function isPlainRecord(value: unknown): value is Record<string, unknown> {
+export function isPlainRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === 'object' && value !== null && !Array.isArray(value);
 }
 
@@ -36,54 +29,30 @@ export function clampTokenInt(value: number, min: number, max: number): number |
   if (!Number.isFinite(value)) {
     return null;
   }
-  const rounded = Math.round(value);
-  return Math.min(max, Math.max(min, rounded));
+  return Math.min(max, Math.max(min, Math.round(value)));
 }
 
 function sanitizePrimaryTextMode(rawMode: unknown): PrimaryTextMode | null {
   if (rawMode === undefined || rawMode === null) {
     return 'light';
   }
-  if (rawMode === 'light' || rawMode === 'dark') {
-    return rawMode;
-  }
-  return null;
+  return rawMode === 'light' || rawMode === 'dark' ? rawMode : null;
 }
 
-function sanitizeFontFamily(rawFont: unknown): TokenFontFamilyId | null {
-  if (rawFont === undefined || rawFont === null) {
-    return DEFAULT_FONT_FAMILY;
+function sanitizeOptionId<T extends string>(
+  raw: unknown,
+  options: ReadonlyArray<{ id: T }>,
+  fallback: T,
+  aliases?: Record<string, T>,
+): T | null {
+  if (raw === undefined || raw === null) {
+    return fallback;
   }
-  if (typeof rawFont !== 'string') {
+  if (typeof raw !== 'string') {
     return null;
   }
-  if (rawFont === 'huninn') {
-    return 'chiron-goround';
-  }
-  const matched = TOKEN_FONT_OPTIONS.find((item) => item.id === rawFont);
-  return matched ? matched.id : null;
-}
-
-function sanitizeSpacingDensity(rawSpacing: unknown): TokenSpacingDensity | null {
-  if (rawSpacing === undefined || rawSpacing === null) {
-    return DEFAULT_SPACING_DENSITY;
-  }
-  if (typeof rawSpacing !== 'string') {
-    return null;
-  }
-  const matched = TOKEN_SPACING_OPTIONS.find((item) => item.id === rawSpacing);
-  return matched ? matched.id : null;
-}
-
-function sanitizeShadowElevation(rawShadow: unknown): TokenShadowElevation | null {
-  if (rawShadow === undefined || rawShadow === null) {
-    return DEFAULT_SHADOW_ELEVATION;
-  }
-  if (typeof rawShadow !== 'string') {
-    return null;
-  }
-  const matched = TOKEN_SHADOW_OPTIONS.find((item) => item.id === rawShadow);
-  return matched ? matched.id : null;
+  const mapped = aliases?.[raw] ?? raw;
+  return options.find((item) => item.id === mapped)?.id ?? null;
 }
 
 /**
@@ -112,34 +81,41 @@ export function sanitizeTokenConfig(raw: unknown): DesignTokenConfig | null {
   }
 
   const primaryTextMode = sanitizePrimaryTextMode(raw.primaryTextMode);
-  if (primaryTextMode === null) {
+  if (
+    primaryTextMode === null ||
+    typeof raw.radiusPx !== 'number' ||
+    typeof raw.fontSizeBasePx !== 'number'
+  ) {
     return null;
   }
 
-  if (typeof raw.radiusPx !== 'number') {
-    return null;
-  }
   const radiusPx = clampTokenInt(raw.radiusPx, RADIUS_RANGE.min, RADIUS_RANGE.max);
-  if (radiusPx === null) {
-    return null;
-  }
-
-  if (typeof raw.fontSizeBasePx !== 'number') {
-    return null;
-  }
   const fontSizeBasePx = clampTokenInt(
     raw.fontSizeBasePx,
     FONT_SIZE_RANGE.min,
     FONT_SIZE_RANGE.max,
   );
-  if (fontSizeBasePx === null) {
-    return null;
-  }
+  const fontFamily = sanitizeOptionId(raw.fontFamily, TOKEN_FONT_OPTIONS, DEFAULT_FONT_FAMILY, {
+    huninn: 'chiron-goround',
+  });
+  const spacingDensity = sanitizeOptionId(
+    raw.spacingDensity,
+    TOKEN_SPACING_OPTIONS,
+    DEFAULT_SPACING_DENSITY,
+  );
+  const shadowElevation = sanitizeOptionId(
+    raw.shadowElevation,
+    TOKEN_SHADOW_OPTIONS,
+    DEFAULT_SHADOW_ELEVATION,
+  );
 
-  const fontFamily = sanitizeFontFamily(raw.fontFamily);
-  const spacingDensity = sanitizeSpacingDensity(raw.spacingDensity);
-  const shadowElevation = sanitizeShadowElevation(raw.shadowElevation);
-  if (fontFamily === null || spacingDensity === null || shadowElevation === null) {
+  if (
+    radiusPx === null ||
+    fontSizeBasePx === null ||
+    fontFamily === null ||
+    spacingDensity === null ||
+    shadowElevation === null
+  ) {
     return null;
   }
 

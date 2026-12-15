@@ -1,8 +1,8 @@
 import { defineStore } from 'pinia';
-import { computed, ref } from 'vue';
+import { computed, shallowRef } from 'vue';
 import { cloneTokens } from '@/constants/tokens';
 import type { DesignTokenConfig, LocalColorBookmark } from '@/types/tokens';
-import { sanitizeTokenConfig } from '@/utils/tokenSanitizer';
+import { isPlainRecord, sanitizeTokenConfig } from '@/utils/tokenSanitizer';
 
 export const LOCAL_BOOKMARKS_STORAGE_KEY = 'tokenbridge:local-bookmarks';
 export const MAX_LOCAL_BOOKMARKS = 12;
@@ -23,10 +23,6 @@ export interface RemovedBookmarkPayload {
   index: number;
 }
 
-function isRecord(value: unknown): value is Record<string, unknown> {
-  return typeof value === 'object' && value !== null && !Array.isArray(value);
-}
-
 function generateBookmarkId(): string {
   if (typeof crypto !== 'undefined' && typeof crypto.randomUUID === 'function') {
     return crypto.randomUUID();
@@ -35,7 +31,7 @@ function generateBookmarkId(): string {
 }
 
 function sanitizeStoredBookmark(raw: unknown): LocalColorBookmark | null {
-  if (!isRecord(raw)) {
+  if (!isPlainRecord(raw)) {
     return null;
   }
   if (typeof raw.id !== 'string' || raw.id.trim().length === 0) {
@@ -113,23 +109,23 @@ function persistBookmarksToStorage(items: LocalColorBookmark[]): void {
   }
 }
 
-/** 本機配色書籤狀態管理（localStorage 持久化，作為單機比較與 GSAP Flip 載體） */
+/** 本機配色書籤狀態管理（localStorage 持久化，作為單機比較與 Motion layout 載體） */
 export const useBookmarkStore = defineStore('bookmarks', () => {
-  const bookmarks = ref<LocalColorBookmark[]>(loadBookmarksFromStorage());
+  const bookmarks = shallowRef<LocalColorBookmark[]>(loadBookmarksFromStorage());
 
   const isAtLimit = computed(() => bookmarks.value.length >= MAX_LOCAL_BOOKMARKS);
 
   const sortedBookmarks = computed<LocalColorBookmark[]>(() => {
-    return [...bookmarks.value].sort((a, b) => {
-      if (a.isFinal !== b.isFinal) {
-        return a.isFinal ? -1 : 1;
-      }
-      const timeDiff = Date.parse(b.createdAt) - Date.parse(a.createdAt);
-      if (timeDiff !== 0) {
-        return timeDiff;
-      }
-      return b.id.localeCompare(a.id);
-    });
+    return bookmarks.value
+      .map((item) => ({ item, ts: Date.parse(item.createdAt) }))
+      .sort((a, b) => {
+        if (a.item.isFinal !== b.item.isFinal) {
+          return a.item.isFinal ? -1 : 1;
+        }
+        const timeDiff = b.ts - a.ts;
+        return timeDiff !== 0 ? timeDiff : b.item.id.localeCompare(a.item.id);
+      })
+      .map((entry) => entry.item);
   });
 
   function resolveDefaultName(): string {
@@ -145,8 +141,7 @@ export const useBookmarkStore = defineStore('bookmarks', () => {
     if (bookmarks.value.length >= MAX_LOCAL_BOOKMARKS) {
       return { status: 'limit' };
     }
-    const sanitized = sanitizeTokenConfig(cloneTokens(tokens));
-    const safeTokens = sanitized ?? cloneTokens(tokens);
+    const safeTokens = sanitizeTokenConfig(cloneTokens(tokens)) ?? cloneTokens(tokens);
     const trimmed = rawName?.trim() ?? '';
     const name = trimmed.length > 0 ? trimmed.slice(0, 32) : resolveDefaultName();
 
@@ -159,19 +154,27 @@ export const useBookmarkStore = defineStore('bookmarks', () => {
       createdAt: new Date().toISOString(),
     };
 
-    bookmarks.value = [bookmark, ...bookmarks.value];
-    persistBookmarksToStorage(bookmarks.value);
+    const next = [bookmark, ...bookmarks.value];
+    bookmarks.value = next;
+    persistBookmarksToStorage(next);
     return { status: 'saved', bookmark };
   }
 
   function toggleLike(id: string): LocalColorBookmark | null {
-    const target = bookmarks.value.find((item) => item.id === id);
-    if (!target) {
+    let updated: LocalColorBookmark | null = null;
+    const next = bookmarks.value.map((item) => {
+      if (item.id !== id) {
+        return item;
+      }
+      updated = { ...item, liked: !item.liked };
+      return updated;
+    });
+    if (!updated) {
       return null;
     }
-    target.liked = !target.liked;
-    persistBookmarksToStorage(bookmarks.value);
-    return target;
+    bookmarks.value = next;
+    persistBookmarksToStorage(next);
+    return updated;
   }
 
   function toggleFinal(id: string): LocalColorBookmark | null {
@@ -180,11 +183,19 @@ export const useBookmarkStore = defineStore('bookmarks', () => {
       return null;
     }
     const nextFinal = !target.isFinal;
-    for (const item of bookmarks.value) {
-      item.isFinal = item.id === id ? nextFinal : false;
-    }
-    persistBookmarksToStorage(bookmarks.value);
-    return target;
+    let updated: LocalColorBookmark | null = null;
+    const next = bookmarks.value.map((item) => {
+      const isTarget = item.id === id;
+      const itemFinal = isTarget ? nextFinal : false;
+      if (isTarget) {
+        updated = { ...item, isFinal: itemFinal };
+        return updated;
+      }
+      return item.isFinal === itemFinal ? item : { ...item, isFinal: itemFinal };
+    });
+    bookmarks.value = next;
+    persistBookmarksToStorage(next);
+    return updated;
   }
 
   function removeBookmark(id: string): RemoveBookmarkResult {
@@ -196,9 +207,10 @@ export const useBookmarkStore = defineStore('bookmarks', () => {
     if (target.isFinal) {
       return { status: 'locked', bookmark: target };
     }
-    const [removed] = bookmarks.value.splice(index, 1);
-    persistBookmarksToStorage(bookmarks.value);
-    return { status: 'removed', bookmark: removed!, index };
+    const next = [...bookmarks.value.slice(0, index), ...bookmarks.value.slice(index + 1)];
+    bookmarks.value = next;
+    persistBookmarksToStorage(next);
+    return { status: 'removed', bookmark: target, index };
   }
 
   function restoreBookmark(
@@ -211,8 +223,8 @@ export const useBookmarkStore = defineStore('bookmarks', () => {
     if (bookmarks.value.length >= MAX_LOCAL_BOOKMARKS) {
       return { status: 'limit' };
     }
-    const sanitized = sanitizeTokenConfig(cloneTokens(bookmark.tokens));
-    const safeTokens = sanitized ?? cloneTokens(bookmark.tokens);
+    const safeTokens =
+      sanitizeTokenConfig(cloneTokens(bookmark.tokens)) ?? cloneTokens(bookmark.tokens);
     const hasExistingFinal = bookmarks.value.some((item) => item.isFinal);
     const restored: LocalColorBookmark = {
       ...bookmark,
@@ -220,14 +232,19 @@ export const useBookmarkStore = defineStore('bookmarks', () => {
       isFinal: bookmark.isFinal && !hasExistingFinal,
     };
     const insertIndex = Math.min(Math.max(0, Math.trunc(preferredIndex)), bookmarks.value.length);
-    bookmarks.value.splice(insertIndex, 0, restored);
-    persistBookmarksToStorage(bookmarks.value);
+    const next = [
+      ...bookmarks.value.slice(0, insertIndex),
+      restored,
+      ...bookmarks.value.slice(insertIndex),
+    ];
+    bookmarks.value = next;
+    persistBookmarksToStorage(next);
     return { status: 'restored', bookmark: restored };
   }
 
   function clearAll(): void {
     bookmarks.value = [];
-    persistBookmarksToStorage(bookmarks.value);
+    persistBookmarksToStorage([]);
   }
 
   return {

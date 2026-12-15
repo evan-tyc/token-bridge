@@ -2,6 +2,7 @@
 import { ChevronDown, ChevronUp, X } from 'lucide-vue-next';
 import { AnimatePresence, Motion, type PanInfo, useDragControls } from 'motion-v';
 import { nextTick, onBeforeUnmount, ref, watch } from 'vue';
+import { useDialogA11y } from '@/composables/useDialogA11y';
 import { SPRING_DRAWER } from '@/utils/motion';
 import { scrollElementInsideContainer } from '@/utils/scroll';
 
@@ -10,6 +11,9 @@ const BADGE_TONE_CLASS_MAP: Record<'success' | 'danger' | 'neutral', string> = {
   success: 'bg-emerald-800 text-white dark:bg-emerald-700',
   neutral: 'bg-zinc-900 text-white dark:bg-lava dark:text-lava-ink',
 };
+
+const DRAWER_ICON_BTN_CLASS =
+  'inline-flex h-9 cursor-pointer items-center justify-center border border-zinc-900 bg-white text-zinc-900 transition-colors hover:bg-zinc-100 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-zinc-900 dark:border-gorilla-border-strong dark:bg-gorilla dark:text-zinc-100 dark:hover:bg-gorilla-hover dark:focus-visible:outline-lava';
 
 const props = withDefaults(
   defineProps<{
@@ -47,8 +51,7 @@ const dragControls = useDragControls();
 let savedScrollTop = 0;
 let pendingProgrammaticScrollTop: number | null = null;
 let programmaticScrollTimer: ReturnType<typeof setTimeout> | null = null;
-let previousFocused: HTMLElement | null = null;
-let isKeydownBound = false;
+let isDrawerSessionOpen = false;
 
 function clearProgrammaticScrollGuard(): void {
   pendingProgrammaticScrollTop = null;
@@ -74,11 +77,9 @@ function handleContentScroll(): void {
 
 function scrollToElementById(targetId: string, options?: { instant?: boolean }): boolean {
   const container = scrollContainerRef.value;
-  if (!container) {
-    return false;
-  }
-  const target = document.getElementById(targetId);
-  if (!target || !container.contains(target)) {
+  const target =
+    container && typeof document !== 'undefined' ? document.getElementById(targetId) : null;
+  if (!container || !target || !container.contains(target)) {
     return false;
   }
   clearProgrammaticScrollGuard();
@@ -86,9 +87,7 @@ function scrollToElementById(targetId: string, options?: { instant?: boolean }):
   savedScrollTop = nextTop;
   if (!options?.instant) {
     pendingProgrammaticScrollTop = nextTop;
-    programmaticScrollTimer = setTimeout(() => {
-      clearProgrammaticScrollGuard();
-    }, 450);
+    programmaticScrollTimer = setTimeout(clearProgrammaticScrollGuard, 450);
   }
   target.focus({ preventScroll: true });
   return true;
@@ -96,75 +95,50 @@ function scrollToElementById(targetId: string, options?: { instant?: boolean }):
 
 defineExpose({ scrollToElementById });
 
-function handleWindowKeydown(event: KeyboardEvent): void {
-  if (!props.disableEscape && event.key === 'Escape') {
-    event.preventDefault();
-    emit('close');
-  }
-}
-
-function bindKeydown(): void {
-  if (!isKeydownBound) {
-    window.addEventListener('keydown', handleWindowKeydown);
-    isKeydownBound = true;
-  }
-}
-
-function unbindKeydown(): void {
-  if (isKeydownBound) {
-    window.removeEventListener('keydown', handleWindowKeydown);
-    isKeydownBound = false;
-  }
-}
+useDialogA11y({
+  open: () => props.open,
+  onCloseRequest: () => emit('close'),
+  returnFocusEl: () => props.returnFocusEl,
+  trapFocus: false,
+  lockScroll: false,
+  disableEscape: () => props.disableEscape,
+  restoreFocusOnNextTick: true,
+  onOpen: async () => {
+    await nextTick();
+    if (!props.open) {
+      return;
+    }
+    isDrawerSessionOpen = true;
+    if (props.pendingScrollTargetId) {
+      scrollToElementById(props.pendingScrollTargetId, { instant: true });
+      emit('scroll-target-handled');
+      return;
+    }
+    if (scrollContainerRef.value && savedScrollTop > 0) {
+      scrollContainerRef.value.scrollTop = savedScrollTop;
+    }
+    expandButtonRef.value?.focus({ preventScroll: true });
+  },
+  onClose: () => {
+    isDrawerSessionOpen = false;
+    clearProgrammaticScrollGuard();
+  },
+});
 
 watch(
-  [() => props.open, () => props.pendingScrollTargetId],
-  async ([isOpen, pendingTargetId], prevTuple) => {
-    const wasOpen = prevTuple?.[0] ?? false;
-    const prevTargetId = prevTuple?.[1] ?? null;
-
-    if (isOpen && !wasOpen) {
-      previousFocused =
-        props.returnFocusEl ??
-        (document.activeElement instanceof HTMLElement ? document.activeElement : null);
-      bindKeydown();
-      await nextTick();
-      if (!props.open) {
-        return;
-      }
-      if (props.pendingScrollTargetId) {
-        scrollToElementById(props.pendingScrollTargetId, { instant: true });
-        emit('scroll-target-handled');
-        return;
-      }
-      if (scrollContainerRef.value && savedScrollTop > 0) {
-        scrollContainerRef.value.scrollTop = savedScrollTop;
-      }
-      expandButtonRef.value?.focus({ preventScroll: true });
-    } else if (isOpen && wasOpen && pendingTargetId && pendingTargetId !== prevTargetId) {
-      await nextTick();
-      if (!props.open || !props.pendingScrollTargetId) {
-        return;
-      }
-      scrollToElementById(props.pendingScrollTargetId);
-      emit('scroll-target-handled');
-    } else if (!isOpen && wasOpen) {
-      unbindKeydown();
-      clearProgrammaticScrollGuard();
-      const target = props.returnFocusEl ?? previousFocused;
-      previousFocused = null;
-      await nextTick();
-      if (!props.open) {
-        target?.focus({ preventScroll: true });
-      }
+  () => props.pendingScrollTargetId,
+  async (pendingTargetId) => {
+    if (!isDrawerSessionOpen || !props.open || !pendingTargetId) {
+      return;
     }
+    await nextTick();
+    if (!props.open || !props.pendingScrollTargetId) {
+      return;
+    }
+    scrollToElementById(props.pendingScrollTargetId);
+    emit('scroll-target-handled');
   },
-  { immediate: true },
 );
-
-function handleDragHandlePointerDown(event: PointerEvent): void {
-  dragControls.start(event);
-}
 
 function handleDragEnd(_event: MouseEvent | TouchEvent | PointerEvent, info: PanInfo): void {
   if (info.offset.y > 70 || info.velocity.y > 420) {
@@ -180,10 +154,7 @@ function handleDragEnd(_event: MouseEvent | TouchEvent | PointerEvent, info: Pan
   }
 }
 
-onBeforeUnmount(() => {
-  unbindKeydown();
-  clearProgrammaticScrollGuard();
-});
+onBeforeUnmount(clearProgrammaticScrollGuard);
 </script>
 
 <template>
@@ -197,7 +168,7 @@ onBeforeUnmount(() => {
       :animate="{ opacity: 1 }"
       :exit="{ opacity: 0, pointerEvents: 'none' }"
       :transition="{ duration: 0.18, ease: 'easeOut' }"
-      class="fixed inset-0 z-30 bg-zinc-950/35 backdrop-blur-[1px] lg:hidden"
+      class="fixed inset-0 z-30 bg-zinc-950/45 lg:hidden"
       @click="emit('close')"
     />
 
@@ -219,7 +190,7 @@ onBeforeUnmount(() => {
       :drag-listener="false"
       :drag-constraints="{ top: 0, bottom: 0 }"
       :drag-elastic="{ top: 0.14, bottom: 0.45 }"
-      class="fixed inset-x-0 bottom-0 z-40 flex flex-col border-t-2 border-zinc-900 bg-white shadow-2xl transition-[height] duration-300 ease-[cubic-bezier(0.34,1.3,0.64,1)] motion-reduce:transition-none lg:hidden dark:border-lava dark:bg-gorilla"
+      class="fixed inset-x-0 bottom-0 z-40 flex flex-col border-t-2 border-zinc-900 bg-white shadow-2xl lg:hidden dark:border-lava dark:bg-gorilla"
       :class="props.expanded ? 'mobile-drawer-expanded' : 'mobile-drawer-half'"
       @drag-end="handleDragEnd"
     >
@@ -227,7 +198,7 @@ onBeforeUnmount(() => {
         data-testid="drawer-drag-handle"
         aria-hidden="true"
         class="flex shrink-0 cursor-grab touch-none items-center justify-center bg-zinc-50 pt-2 pb-1 active:cursor-grabbing dark:bg-gorilla-recess"
-        @pointerdown="handleDragHandlePointerDown"
+        @pointerdown="(e) => dragControls.start(e)"
       >
         <span class="h-1 w-9 rounded-full bg-zinc-300 dark:bg-gorilla-border-strong" />
       </div>
@@ -265,7 +236,8 @@ onBeforeUnmount(() => {
             :aria-label="
               props.expanded ? `收合${props.title}抽屜高度` : `展開${props.title}抽屜高度`
             "
-            class="inline-flex h-9 cursor-pointer items-center gap-1 border border-zinc-900 bg-white px-3 font-mono text-xs font-medium text-zinc-900 transition-colors hover:bg-zinc-100 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-zinc-900 dark:border-gorilla-border-strong dark:bg-gorilla dark:text-zinc-100 dark:hover:bg-gorilla-hover dark:focus-visible:outline-lava"
+            class="gap-1 px-3 font-mono text-xs font-medium"
+            :class="DRAWER_ICON_BTN_CLASS"
             @click="emit('toggle-expand')"
           >
             <ChevronDown v-if="props.expanded" class="h-3.5 w-3.5" aria-hidden="true" />
@@ -277,12 +249,17 @@ onBeforeUnmount(() => {
             type="button"
             data-testid="drawer-close-button"
             :aria-label="`關閉${props.title}抽屜`"
-            class="inline-flex h-9 w-9 cursor-pointer items-center justify-center border border-zinc-900 bg-white text-zinc-900 transition-colors hover:bg-zinc-100 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-zinc-900 dark:border-gorilla-border-strong dark:bg-gorilla dark:text-zinc-100 dark:hover:bg-gorilla-hover dark:focus-visible:outline-lava"
+            class="w-9"
+            :class="DRAWER_ICON_BTN_CLASS"
             @click="emit('close')"
           >
             <X class="h-4 w-4" aria-hidden="true" />
           </button>
         </div>
+      </div>
+
+      <div v-if="$slots.tabs" class="shrink-0">
+        <slot name="tabs" />
       </div>
 
       <div

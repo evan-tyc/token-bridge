@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { ChevronDown, Eye, Monitor, Smartphone } from 'lucide-vue-next';
-import { Motion } from 'motion-v';
 import { computed, nextTick, onBeforeUnmount, ref, useId, watch } from 'vue';
+import ActivePill from '@/components/common/ActivePill.vue';
 import PreviewEventCard from '@/components/preview/PreviewEventCard.vue';
 import PreviewMiniForm from '@/components/preview/PreviewMiniForm.vue';
 import PreviewNavbar from '@/components/preview/PreviewNavbar.vue';
@@ -27,13 +27,14 @@ import {
 } from '@/utils/a11ySimulation';
 import { ensureTokenFontLoaded } from '@/utils/fontLoader';
 import {
-  SPRING_SEGMENT,
   animateDeviceChassisMorph,
   animatePresetStageScan,
   clearMotionProps,
+  clearMotionTempNodes,
   killTweens,
   shouldAnimate,
 } from '@/utils/motion';
+import { setButtonRef } from '@/utils/rovingFocus';
 
 const VIEWPORT_OPTIONS: ReadonlyArray<{
   id: ViewportPreview;
@@ -47,19 +48,24 @@ const VIEWPORT_OPTIONS: ReadonlyArray<{
 const props = withDefaults(
   defineProps<{
     presetScanEvent?: PresetScanAnimationEvent | null;
+    suppressPresetScan?: boolean;
   }>(),
   {
     presetScanEvent: null,
+    suppressPresetScan: false,
   },
 );
 
 const tokenStore = useTokenStore();
 const viewport = ref<ViewportPreview>('desktop');
 const viewportFrameRef = ref<HTMLDivElement | null>(null);
-const optionRefs = ref<Array<HTMLButtonElement | null>>([]);
+const optionRefs: Array<HTMLButtonElement | null> = [];
 const viewportPillLayoutId = `preview-viewport-pill-${useId()}`;
 let activeMorphTimeline: ReturnType<typeof animateDeviceChassisMorph> = null;
 let activePresetScanTimeline: ReturnType<typeof animatePresetStageScan> = null;
+let isUnmounted = false;
+let lastScanNonce = 0;
+let viewportSwitchSeq = 0;
 
 const isSimPanelOpen = ref(false);
 const simulation = ref<PreviewA11ySimulationState>(createDefaultA11ySimulation());
@@ -79,22 +85,28 @@ watch(
   { immediate: true },
 );
 
+function killPresetScan(): void {
+  if (activePresetScanTimeline) {
+    activePresetScanTimeline.kill();
+    activePresetScanTimeline = null;
+  }
+  clearMotionTempNodes(viewportFrameRef.value, 'preset-stage-scan');
+}
+
 watch(
   () => props.presetScanEvent?.nonce ?? 0,
   async (nonce) => {
     const scanEvent = props.presetScanEvent;
-    if (!nonce || !scanEvent || !shouldAnimate()) {
+    if (!nonce || !scanEvent || props.suppressPresetScan || !shouldAnimate()) {
       return;
     }
+    lastScanNonce = nonce;
     await nextTick();
     const frameEl = viewportFrameRef.value;
-    if (!frameEl) {
+    if (isUnmounted || nonce !== lastScanNonce || props.suppressPresetScan || !frameEl) {
       return;
     }
-    if (activePresetScanTimeline) {
-      activePresetScanTimeline.kill();
-      activePresetScanTimeline = null;
-    }
+    killPresetScan();
     const itemEls = Array.from(
       frameEl.querySelectorAll<HTMLElement>(
         '[data-testid="preview-bg-header"], [data-preview-flip]',
@@ -109,14 +121,6 @@ watch(
   },
 );
 
-function toggleSimPanel(): void {
-  isSimPanelOpen.value = !isSimPanelOpen.value;
-}
-
-function resetSimulation(): void {
-  simulation.value = createDefaultA11ySimulation();
-}
-
 async function handleSimPanelEscape(event: KeyboardEvent): Promise<void> {
   event.stopPropagation();
   isSimPanelOpen.value = false;
@@ -124,14 +128,10 @@ async function handleSimPanelEscape(event: KeyboardEvent): Promise<void> {
   simToggleRef.value?.focus();
 }
 
-function setOptionRef(index: number, el: unknown): void {
-  optionRefs.value[index] = el instanceof HTMLButtonElement ? el : null;
-}
-
 async function selectViewport(next: ViewportPreview, focusIndex?: number): Promise<void> {
   if (next === viewport.value) {
     if (focusIndex !== undefined) {
-      optionRefs.value[focusIndex]?.focus();
+      optionRefs[focusIndex]?.focus();
     }
     return;
   }
@@ -145,20 +145,14 @@ async function selectViewport(next: ViewportPreview, focusIndex?: number): Promi
   if (!isDesktop || !frameEl || !shouldAnimate()) {
     viewport.value = next;
     if (focusIndex !== undefined) {
-      optionRefs.value[focusIndex]?.focus();
+      optionRefs[focusIndex]?.focus();
     }
     return;
   }
 
   const cardEls = Array.from(frameEl.querySelectorAll<HTMLElement>('[data-preview-flip]'));
   const prevAccentEls = Array.from(frameEl.querySelectorAll<HTMLElement>('[data-preview-accent]'));
-  if (activePresetScanTimeline) {
-    activePresetScanTimeline.kill();
-    activePresetScanTimeline = null;
-    frameEl
-      .querySelectorAll('[data-motion-temp="preset-stage-scan"]')
-      .forEach((node) => node.remove());
-  }
+  killPresetScan();
   if (activeMorphTimeline) {
     activeMorphTimeline.kill();
     activeMorphTimeline = null;
@@ -166,20 +160,20 @@ async function selectViewport(next: ViewportPreview, focusIndex?: number): Promi
     clearMotionProps([...cardEls, ...prevAccentEls], 'transform,opacity');
   }
 
-  const fromRect = frameEl.getBoundingClientRect();
+  const fromWidth = frameEl.getBoundingClientRect().width;
   const computed =
     typeof window.getComputedStyle === 'function' ? window.getComputedStyle(frameEl) : null;
-  const fromWidth = fromRect.width;
   const fromRadius = computed ? Number.parseFloat(computed.borderTopLeftRadius) || 0 : 0;
   const fromBorder = computed ? Number.parseFloat(computed.borderTopWidth) || 1 : 1;
 
+  const seq = ++viewportSwitchSeq;
   viewport.value = next;
   if (focusIndex !== undefined) {
-    optionRefs.value[focusIndex]?.focus();
+    optionRefs[focusIndex]?.focus();
   }
 
   await nextTick();
-  if (!viewportFrameRef.value || fromWidth <= 0) {
+  if (isUnmounted || seq !== viewportSwitchSeq || !viewportFrameRef.value || fromWidth <= 0) {
     return;
   }
 
@@ -189,15 +183,10 @@ async function selectViewport(next: ViewportPreview, focusIndex?: number): Promi
     return;
   }
 
-  const nextCardEls = Array.from(targetFrame.querySelectorAll<HTMLElement>('[data-preview-flip]'));
-  const nextAccentEls = Array.from(
-    targetFrame.querySelectorAll<HTMLElement>('[data-preview-accent]'),
-  );
-
   activeMorphTimeline = animateDeviceChassisMorph({
     frameEl: targetFrame,
-    cardEls: nextCardEls,
-    accentEls: nextAccentEls,
+    cardEls: Array.from(targetFrame.querySelectorAll<HTMLElement>('[data-preview-flip]')),
+    accentEls: Array.from(targetFrame.querySelectorAll<HTMLElement>('[data-preview-accent]')),
     fromWidth,
     toWidth,
     fromRadius,
@@ -224,17 +213,17 @@ function handleViewportKeydown(event: KeyboardEvent, currentIndex: number): void
 }
 
 onBeforeUnmount(() => {
+  isUnmounted = true;
+  lastScanNonce += 1;
+  viewportSwitchSeq += 1;
   if (activeMorphTimeline) {
     activeMorphTimeline.kill();
     activeMorphTimeline = null;
   }
-  if (activePresetScanTimeline) {
-    activePresetScanTimeline.kill();
-    activePresetScanTimeline = null;
-  }
+  killPresetScan();
   if (viewportFrameRef.value) {
     killTweens(viewportFrameRef.value);
-    viewportFrameRef.value.querySelectorAll('[data-motion-temp]').forEach((node) => node.remove());
+    clearMotionTempNodes(viewportFrameRef.value);
   }
 });
 </script>
@@ -289,7 +278,7 @@ onBeforeUnmount(() => {
               ? 'bg-zinc-900 text-white dark:border-lava dark:bg-lava dark:text-lava-ink dark:focus-visible:outline-white'
               : 'bg-white text-zinc-900 hover:bg-zinc-100 dark:bg-gorilla-recess dark:text-zinc-100 dark:hover:bg-gorilla-hover'
           "
-          @click="toggleSimPanel"
+          @click="isSimPanelOpen = !isSimPanelOpen"
         >
           <Eye class="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
           <span>無障礙模擬</span>
@@ -316,12 +305,12 @@ onBeforeUnmount(() => {
         <div
           role="radiogroup"
           aria-label="預覽視角切換"
-          class="hidden h-9 min-w-[168px] grid-cols-2 border border-zinc-900 bg-white lg:grid dark:border-gorilla-border-strong dark:bg-gorilla-recess"
+          class="isolate hidden h-9 min-w-[168px] grid-cols-2 border border-zinc-900 bg-white lg:grid dark:border-gorilla-border-strong dark:bg-gorilla-recess"
         >
           <button
             v-for="(option, index) in VIEWPORT_OPTIONS"
             :key="option.id"
-            :ref="(el) => setOptionRef(index, el)"
+            :ref="(el) => setButtonRef(optionRefs, index, el)"
             type="button"
             role="radio"
             :data-testid="`viewport-option-${option.id}`"
@@ -337,15 +326,7 @@ onBeforeUnmount(() => {
             @click="selectViewport(option.id)"
             @keydown="handleViewportKeydown($event, index)"
           >
-            <Motion
-              v-if="viewport === option.id"
-              as="span"
-              :layout-id="viewportPillLayoutId"
-              :transition="SPRING_SEGMENT"
-              data-testid="segmented-active-pill"
-              aria-hidden="true"
-              class="pointer-events-none absolute inset-0 z-0 bg-zinc-900 dark:bg-lava"
-            />
+            <ActivePill v-if="viewport === option.id" :layout-id="viewportPillLayoutId" />
             <span class="relative z-10 inline-flex items-center gap-1.5">
               <component :is="option.icon" class="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
               <span>{{ option.label }}</span>
@@ -434,7 +415,7 @@ onBeforeUnmount(() => {
               ? 'cursor-pointer border-zinc-900 bg-white text-zinc-900 hover:bg-zinc-100 dark:border-gorilla-border-strong dark:bg-gorilla dark:text-zinc-100 dark:hover:bg-gorilla-hover'
               : 'cursor-not-allowed border-zinc-300 bg-zinc-50 text-zinc-400 dark:border-gorilla-divider dark:bg-gorilla-disabled dark:text-zinc-500'
           "
-          @click="resetSimulation"
+          @click="simulation = createDefaultA11ySimulation()"
         >
           還原
         </button>

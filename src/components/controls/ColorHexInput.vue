@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { onBeforeUnmount, ref, watch } from 'vue';
 import { normalizeFullHexColor, normalizeHexColor } from '@/utils/color';
-import { animateSwatchFlash, killTweens } from '@/utils/motion';
+import { animateSwatchFlash, clearMotionTempNodes, createMotionContext } from '@/utils/motion';
 
 const props = withDefaults(
   defineProps<{
@@ -27,22 +27,24 @@ const invalidNotice = ref<string | null>(null);
 const textInputRef = ref<HTMLInputElement | null>(null);
 const cardRef = ref<HTMLDivElement | null>(null);
 const swatchRef = ref<HTMLLabelElement | null>(null);
+const motionCtx = createMotionContext();
 let invalidTimer: ReturnType<typeof setTimeout> | null = null;
+let pickerRafId: number | null = null;
+let pendingPickerHex: string | null = null;
+
+function cancelPickerFrame(): void {
+  if (pickerRafId !== null && typeof window !== 'undefined') {
+    window.cancelAnimationFrame(pickerRafId);
+  }
+  pickerRafId = null;
+  pendingPickerHex = null;
+}
 
 function clearInvalidTimer(): void {
   if (invalidTimer !== null) {
     clearTimeout(invalidTimer);
     invalidTimer = null;
   }
-}
-
-function showInvalidNotice(): void {
-  clearInvalidTimer();
-  invalidNotice.value = '已還原：請輸入 3 或 6 碼色碼';
-  invalidTimer = setTimeout(() => {
-    invalidNotice.value = null;
-    invalidTimer = null;
-  }, 2000);
 }
 
 watch(
@@ -60,31 +62,49 @@ watch(
   () => props.highlighted,
   (isHighlighted, wasHighlighted) => {
     if (isHighlighted && !wasHighlighted) {
-      animateSwatchFlash(cardRef.value, swatchRef.value);
+      motionCtx.revert();
+      motionCtx.add(() => {
+        animateSwatchFlash(cardRef.value, swatchRef.value);
+      });
     }
   },
 );
 
 onBeforeUnmount(() => {
   clearInvalidTimer();
-  if (cardRef.value) {
-    killTweens(cardRef.value);
-  }
-  if (swatchRef.value) {
-    killTweens(swatchRef.value);
-  }
+  cancelPickerFrame();
+  motionCtx.revert();
+  clearMotionTempNodes(cardRef.value);
 });
 
 function handlePickerInput(event: Event): void {
-  const target = event.target as HTMLInputElement;
-  const normalized = normalizeHexColor(target.value);
+  const normalized = normalizeHexColor((event.target as HTMLInputElement).value);
   if (!normalized) {
     return;
   }
   clearInvalidTimer();
   invalidNotice.value = null;
   draft.value = normalized;
-  emit('update:modelValue', normalized);
+
+  if (typeof window === 'undefined' || typeof window.requestAnimationFrame !== 'function') {
+    emit('update:modelValue', normalized);
+    return;
+  }
+
+  if (pickerRafId === null) {
+    emit('update:modelValue', normalized);
+    pickerRafId = window.requestAnimationFrame(() => {
+      pickerRafId = null;
+      const queued = pendingPickerHex;
+      pendingPickerHex = null;
+      if (queued) {
+        emit('update:modelValue', queued);
+      }
+    });
+    return;
+  }
+
+  pendingPickerHex = normalized;
 }
 
 function handleTextFocus(): void {
@@ -93,9 +113,9 @@ function handleTextFocus(): void {
 }
 
 function handleTextInput(event: Event): void {
-  const target = event.target as HTMLInputElement;
-  draft.value = target.value;
-  const normalized = normalizeFullHexColor(target.value);
+  const value = (event.target as HTMLInputElement).value;
+  draft.value = value;
+  const normalized = normalizeFullHexColor(value);
   if (normalized) {
     clearInvalidTimer();
     invalidNotice.value = null;
@@ -113,15 +133,16 @@ function commitDraft(): void {
     return;
   }
   draft.value = props.modelValue;
-  showInvalidNotice();
+  clearInvalidTimer();
+  invalidNotice.value = '已還原：請輸入 3 或 6 碼色碼';
+  invalidTimer = setTimeout(() => {
+    invalidNotice.value = null;
+    invalidTimer = null;
+  }, 2000);
 }
 
 function handleTextBlur(): void {
   isFocused.value = false;
-  commitDraft();
-}
-
-function handleEnter(): void {
   commitDraft();
 }
 
@@ -188,7 +209,7 @@ function handleEscape(): void {
         @focus="handleTextFocus"
         @input="handleTextInput"
         @blur="handleTextBlur"
-        @keydown.enter="handleEnter"
+        @keydown.enter="commitDraft"
         @keydown.escape.stop="handleEscape"
       />
     </div>

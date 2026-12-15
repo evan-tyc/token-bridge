@@ -11,14 +11,7 @@ import {
   TOKEN_SHADOW_OPTIONS,
   TOKEN_SPACING_OPTIONS,
 } from '@/constants/tokens';
-import type {
-  DesignTokenConfig,
-  PrimaryTextMode,
-  TokenColorKey,
-  TokenFontFamilyId,
-  TokenShadowElevation,
-  TokenSpacingDensity,
-} from '@/types/tokens';
+import type { DesignTokenConfig, PrimaryTextMode, TokenColorKey } from '@/types/tokens';
 import { normalizeHexColor } from '@/utils/color';
 
 export const SHARE_QUERY_PARAM = 't';
@@ -58,10 +51,9 @@ function validateIntInRange(value: number, min: number, max: number, fieldName: 
 }
 
 function parseStrictColorSegment(segment: string | undefined): string | null {
-  if (segment === undefined || !STRICT_SIX_HEX_BODY_RE.test(segment)) {
-    return null;
-  }
-  return `#${segment.toUpperCase()}`;
+  return segment !== undefined && STRICT_SIX_HEX_BODY_RE.test(segment)
+    ? `#${segment.toUpperCase()}`
+    : null;
 }
 
 function parsePrimaryTextModeSegment(segment: string | undefined): PrimaryTextMode | null {
@@ -83,37 +75,18 @@ function parseStrictIntInRange(
     return null;
   }
   const parsed = Number.parseInt(segment, 10);
-  if (!Number.isInteger(parsed) || parsed < min || parsed > max) {
-    return null;
-  }
-  return parsed;
+  return Number.isInteger(parsed) && parsed >= min && parsed <= max ? parsed : null;
 }
 
-function parseFontCodeSegment(segment: string | undefined): TokenFontFamilyId | null {
+function findOptionIdByShareCode<T extends string>(
+  segment: string | undefined,
+  options: ReadonlyArray<{ id: T; shareCode: string }>,
+): T | null {
   if (segment === undefined) {
     return null;
   }
   const normalized = segment.toLowerCase();
-  const matched = TOKEN_FONT_OPTIONS.find((item) => item.shareCode === normalized);
-  return matched ? matched.id : null;
-}
-
-function parseSpacingCodeSegment(segment: string | undefined): TokenSpacingDensity | null {
-  if (segment === undefined) {
-    return null;
-  }
-  const normalized = segment.toLowerCase();
-  const matched = TOKEN_SPACING_OPTIONS.find((item) => item.shareCode === normalized);
-  return matched ? matched.id : null;
-}
-
-function parseShadowCodeSegment(segment: string | undefined): TokenShadowElevation | null {
-  if (segment === undefined) {
-    return null;
-  }
-  const normalized = segment.toLowerCase();
-  const matched = TOKEN_SHADOW_OPTIONS.find((item) => item.shareCode === normalized);
-  return matched ? matched.id : null;
+  return options.find((item) => item.shareCode === normalized)?.id ?? null;
 }
 
 /**
@@ -135,9 +108,6 @@ export function encodeTokensToShareParam(config: DesignTokenConfig): string {
     FONT_SIZE_RANGE.max,
     'fontSizeBasePx',
   );
-  const fontCode = resolveFontOption(config.fontFamily).shareCode;
-  const spacingCode = resolveSpacingOption(config.spacingDensity).shareCode;
-  const shadowCode = resolveShadowOption(config.shadowElevation).shareCode;
 
   return [
     SHARE_FORMAT_VERSION,
@@ -145,9 +115,9 @@ export function encodeTokensToShareParam(config: DesignTokenConfig): string {
     modeSegment,
     String(radius),
     String(fontSize),
-    fontCode,
-    spacingCode,
-    shadowCode,
+    resolveFontOption(config.fontFamily).shareCode,
+    resolveSpacingOption(config.spacingDensity).shareCode,
+    resolveShadowOption(config.shadowElevation).shareCode,
   ].join('.');
 }
 
@@ -155,75 +125,54 @@ export function encodeTokensToShareParam(config: DesignTokenConfig): string {
  * 嚴格解碼分享參數值（支援 `v2` 13 段與向下相容 `v1` 10 段，不靜默 clamp 超界數值）；格式非法回傳 `null`。
  */
 export function decodeShareParamToTokens(rawParam: string): DesignTokenConfig | null {
-  const trimmed = rawParam.trim();
-  const segments = trimmed.split('.');
+  const segments = rawParam.trim().split('.');
   const version = segments[0];
-
   const isV1 = version === LEGACY_SHARE_FORMAT_VERSION && segments.length === 10;
   const isV2 = version === SHARE_FORMAT_VERSION && segments.length === 13;
   if (!isV1 && !isV2) {
     return null;
   }
 
-  const primary = parseStrictColorSegment(segments[1]);
-  const secondary = parseStrictColorSegment(segments[2]);
-  const background = parseStrictColorSegment(segments[3]);
-  const surface = parseStrictColorSegment(segments[4]);
-  const textPrimary = parseStrictColorSegment(segments[5]);
-  const textMuted = parseStrictColorSegment(segments[6]);
-  if (!primary || !secondary || !background || !surface || !textPrimary || !textMuted) {
+  const parsedColors = SHARE_COLOR_KEYS.map((_, idx) => parseStrictColorSegment(segments[idx + 1]));
+  if (parsedColors.some((hex) => hex === null)) {
     return null;
   }
 
   const primaryTextMode = parsePrimaryTextModeSegment(segments[7]);
-  if (!primaryTextMode) {
-    return null;
-  }
-
   const radiusPx = parseStrictIntInRange(segments[8], RADIUS_RANGE.min, RADIUS_RANGE.max);
   const fontSizeBasePx = parseStrictIntInRange(
     segments[9],
     FONT_SIZE_RANGE.min,
     FONT_SIZE_RANGE.max,
   );
-  if (radiusPx === null || fontSizeBasePx === null) {
+  if (!primaryTextMode || radiusPx === null || fontSizeBasePx === null) {
     return null;
   }
 
-  if (isV1) {
-    return {
-      colors: {
-        primary,
-        secondary,
-        background,
-        surface,
-        textPrimary,
-        textMuted,
-      },
-      primaryTextMode,
-      radiusPx,
-      fontSizeBasePx,
-      fontFamily: DEFAULT_FONT_FAMILY,
-      spacingDensity: DEFAULT_SPACING_DENSITY,
-      shadowElevation: DEFAULT_SHADOW_ELEVATION,
-    };
-  }
+  const fontFamily = isV1
+    ? DEFAULT_FONT_FAMILY
+    : findOptionIdByShareCode(segments[10], TOKEN_FONT_OPTIONS);
+  const spacingDensity = isV1
+    ? DEFAULT_SPACING_DENSITY
+    : findOptionIdByShareCode(segments[11], TOKEN_SPACING_OPTIONS);
+  const shadowElevation = isV1
+    ? DEFAULT_SHADOW_ELEVATION
+    : findOptionIdByShareCode(segments[12], TOKEN_SHADOW_OPTIONS);
 
-  const fontFamily = parseFontCodeSegment(segments[10]);
-  const spacingDensity = parseSpacingCodeSegment(segments[11]);
-  const shadowElevation = parseShadowCodeSegment(segments[12]);
   if (!fontFamily || !spacingDensity || !shadowElevation) {
     return null;
   }
 
+  const [primary, secondary, background, surface, textPrimary, textMuted] =
+    parsedColors as string[];
   return {
     colors: {
-      primary,
-      secondary,
-      background,
-      surface,
-      textPrimary,
-      textMuted,
+      primary: primary!,
+      secondary: secondary!,
+      background: background!,
+      surface: surface!,
+      textPrimary: textPrimary!,
+      textMuted: textMuted!,
     },
     primaryTextMode,
     radiusPx,
@@ -253,12 +202,8 @@ export function parseShareTokensFromSearch(search: string): ShareUrlParseResult 
   if (!params.has(SHARE_QUERY_PARAM)) {
     return { status: 'absent' };
   }
-  const rawValue = params.get(SHARE_QUERY_PARAM) ?? '';
-  const tokens = decodeShareParamToTokens(rawValue);
-  if (!tokens) {
-    return { status: 'invalid' };
-  }
-  return { status: 'valid', tokens };
+  const tokens = decodeShareParamToTokens(params.get(SHARE_QUERY_PARAM) ?? '');
+  return tokens ? { status: 'valid', tokens } : { status: 'invalid' };
 }
 
 /**
@@ -287,7 +232,6 @@ export function clearShareParamFromLocation(): boolean {
   }
 
   url.searchParams.delete(SHARE_QUERY_PARAM);
-  const nextPath = `${url.pathname}${url.search}${url.hash}`;
-  window.history.replaceState(window.history.state, '', nextPath);
+  window.history.replaceState(window.history.state, '', `${url.pathname}${url.search}${url.hash}`);
   return true;
 }

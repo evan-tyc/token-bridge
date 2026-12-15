@@ -37,10 +37,20 @@ interface SearchCandidate {
   minRatio: number;
 }
 
-function minContrastAgainst(candidateHex: string, anchorHexes: readonly string[]): number {
+function normalizeRequiredHex(rawHex: string, label: string): string {
+  const normalized = normalizeHexColor(rawHex);
+  if (!normalized) {
+    throw new RangeError(`Invalid ${label} hex color: "${rawHex}"`);
+  }
+  return normalized;
+}
+
+function minContrastFromLums(candidateLum: number, anchorLums: readonly number[]): number {
   let minRatio = Number.POSITIVE_INFINITY;
-  for (const anchor of anchorHexes) {
-    const ratio = getContrastRatio(candidateHex, anchor);
+  for (const anchorLum of anchorLums) {
+    const lighter = candidateLum > anchorLum ? candidateLum : anchorLum;
+    const darker = candidateLum > anchorLum ? anchorLum : candidateLum;
+    const ratio = (lighter + 0.05) / (darker + 0.05);
     if (ratio < minRatio) {
       minRatio = ratio;
     }
@@ -50,13 +60,13 @@ function minContrastAgainst(candidateHex: string, anchorHexes: readonly string[]
 
 function searchDirection(
   base: OklchColor,
-  anchorHexes: readonly string[],
+  anchorLums: readonly number[],
   direction: 'darker' | 'lighter',
   minRatio: number,
 ): SearchCandidate | null {
   const extremeHex = direction === 'darker' ? '#000000' : '#FFFFFF';
   const extremeL = direction === 'darker' ? 0 : 1;
-  const extremeRatio = minContrastAgainst(extremeHex, anchorHexes);
+  const extremeRatio = minContrastFromLums(direction === 'darker' ? 0 : 1, anchorLums);
   if (extremeRatio < minRatio) {
     return null;
   }
@@ -68,12 +78,8 @@ function searchDirection(
 
   for (let i = 0; i < LIGHTNESS_SEARCH_ITERATIONS; i += 1) {
     const mid = (passL + failL) / 2;
-    const candidateHex = oklchToGamutMappedHex({
-      L: mid,
-      C: base.C,
-      H: base.H,
-    });
-    const ratio = minContrastAgainst(candidateHex, anchorHexes);
+    const candidateHex = oklchToGamutMappedHex({ L: mid, C: base.C, H: base.H });
+    const ratio = minContrastFromLums(getRelativeLuminance(candidateHex), anchorLums);
     if (ratio >= minRatio) {
       passL = mid;
       passHex = candidateHex;
@@ -83,11 +89,7 @@ function searchDirection(
     }
   }
 
-  return {
-    hex: passHex,
-    L: passL,
-    minRatio: passMinRatio,
-  };
+  return { hex: passHex, L: passL, minRatio: passMinRatio };
 }
 
 /**
@@ -99,30 +101,22 @@ export function solveColorForContrast(
   anchorHexes: readonly string[],
   minRatio = WCAG_AA_THRESHOLD,
 ): ColorAutoFixResult {
-  const normalizedTarget = normalizeHexColor(targetHex);
-  if (!normalizedTarget) {
-    throw new RangeError(`Invalid target hex color: "${targetHex}"`);
-  }
+  const normalizedTarget = normalizeRequiredHex(targetHex, 'target');
+  const anchorLums = anchorHexes.map((hex) =>
+    getRelativeLuminance(normalizeRequiredHex(hex, 'anchor')),
+  );
 
-  const anchors = anchorHexes.map((hex) => {
-    const normalized = normalizeHexColor(hex);
-    if (!normalized) {
-      throw new RangeError(`Invalid anchor hex color: "${hex}"`);
-    }
-    return normalized;
-  });
-
-  if (anchors.length === 0) {
+  if (anchorLums.length === 0) {
     return {};
   }
 
-  if (minContrastAgainst(normalizedTarget, anchors) >= minRatio) {
+  if (minContrastFromLums(getRelativeLuminance(normalizedTarget), anchorLums) >= minRatio) {
     return {};
   }
 
   const base = hexToOklch(normalizedTarget);
-  const darker = searchDirection(base, anchors, 'darker', minRatio);
-  const lighter = searchDirection(base, anchors, 'lighter', minRatio);
+  const darker = searchDirection(base, anchorLums, 'darker', minRatio);
+  const lighter = searchDirection(base, anchorLums, 'lighter', minRatio);
 
   if (!darker && !lighter) {
     return { unfixableReason: UNFIXABLE_DUAL_BG_REASON };
@@ -141,10 +135,7 @@ export function solveColorForContrast(
     };
   }
 
-  const selected = darker ?? lighter;
-  return selected
-    ? { suggestedFixHex: selected.hex }
-    : { unfixableReason: UNFIXABLE_DUAL_BG_REASON };
+  return { suggestedFixHex: (darker ?? lighter)!.hex };
 }
 
 /**
@@ -157,11 +148,7 @@ export function resolvePrimaryButtonFix(
   currentMode: PrimaryTextMode,
   minRatio = WCAG_AA_THRESHOLD,
 ): PrimaryButtonFixSuggestion {
-  const normalizedPrimary = normalizeHexColor(primaryHex);
-  if (!normalizedPrimary) {
-    throw new RangeError(`Invalid primary hex color: "${primaryHex}"`);
-  }
-
+  const normalizedPrimary = normalizeRequiredHex(primaryHex, 'primary');
   const currentOnPrimary = ON_PRIMARY_HEX[currentMode];
   if (getContrastRatio(currentOnPrimary, normalizedPrimary) >= minRatio) {
     return {};
@@ -173,26 +160,13 @@ export function resolvePrimaryButtonFix(
 
   return {
     ...(alternateRatio >= minRatio ? { suggestedPrimaryTextMode: alternateMode } : {}),
-    ...(colorFix.suggestedFixHex !== undefined
-      ? { suggestedFixHex: colorFix.suggestedFixHex }
-      : {}),
-    ...(colorFix.unfixableReason !== undefined
-      ? { unfixableReason: colorFix.unfixableReason }
-      : {}),
+    ...colorFix,
   };
-}
-
-function normalizeRequiredHex(rawHex: string, label: string): string {
-  const normalized = normalizeHexColor(rawHex);
-  if (!normalized) {
-    throw new RangeError(`Invalid ${label} hex color: "${rawHex}"`);
-  }
-  return normalized;
 }
 
 function searchBackgroundForPolarity(
   baseHex: string,
-  anchorHexes: readonly string[],
+  anchorLums: readonly number[],
   direction: 'darker' | 'lighter',
   minRatio: number,
 ): string {
@@ -203,18 +177,14 @@ function searchBackgroundForPolarity(
 
   for (let i = 0; i < LIGHTNESS_SEARCH_ITERATIONS; i += 1) {
     const mid = (passL + failL) / 2;
-    const candidateHex = oklchToGamutMappedHex({
-      L: mid,
-      C: base.C,
-      H: base.H,
-    });
-    const candidateLuminance = getRelativeLuminance(candidateHex);
+    const candidateHex = oklchToGamutMappedHex({ L: mid, C: base.C, H: base.H });
+    const candidateLum = getRelativeLuminance(candidateHex);
     const passesPolarity =
       direction === 'lighter'
-        ? candidateLuminance >= DUAL_BG_DARK_LUMINANCE_LIMIT
-        : candidateLuminance <= DUAL_BG_LIGHT_LUMINANCE_LIMIT;
+        ? candidateLum >= DUAL_BG_DARK_LUMINANCE_LIMIT
+        : candidateLum <= DUAL_BG_LIGHT_LUMINANCE_LIMIT;
 
-    if (passesPolarity && minContrastAgainst(candidateHex, anchorHexes) >= minRatio) {
+    if (passesPolarity && minContrastFromLums(candidateLum, anchorLums) >= minRatio) {
       passL = mid;
       passHex = candidateHex;
     } else {
@@ -239,10 +209,11 @@ export function resolveDualBackgroundConflict(
 
   const bgLum = getRelativeLuminance(background);
   const surfaceLum = getRelativeLuminance(surface);
-  const minLum = Math.min(bgLum, surfaceLum);
-  const maxLum = Math.max(bgLum, surfaceLum);
 
-  if (!(minLum < DUAL_BG_DARK_LUMINANCE_LIMIT && maxLum > DUAL_BG_LIGHT_LUMINANCE_LIMIT)) {
+  if (!(
+    Math.min(bgLum, surfaceLum) < DUAL_BG_DARK_LUMINANCE_LIMIT &&
+    Math.max(bgLum, surfaceLum) > DUAL_BG_LIGHT_LUMINANCE_LIMIT
+  )) {
     return null;
   }
 
@@ -265,10 +236,15 @@ export function resolveDualBackgroundConflict(
     );
     const targetBgHex =
       anchors.length > 0
-        ? searchBackgroundForPolarity(baseBgHex, anchors, direction, WCAG_AA_THRESHOLD)
+        ? searchBackgroundForPolarity(
+            baseBgHex,
+            anchors.map(getRelativeLuminance),
+            direction,
+            WCAG_AA_THRESHOLD,
+          )
         : searchBackgroundForPolarity(
             baseBgHex,
-            [fallbackAnchor],
+            [getRelativeLuminance(fallbackAnchor)],
             direction,
             FALLBACK_BG_CONTRAST_RATIO,
           );
@@ -277,24 +253,23 @@ export function resolveDualBackgroundConflict(
     const nextSurface = adjustedBgKey === 'surface' ? targetBgHex : surface;
     const nextDualAnchors: readonly [string, string] = [nextBackground, nextSurface];
 
-    const patch: DualBackgroundColorPatch = {
-      [adjustedBgKey]: targetBgHex,
-    };
+    const patch: DualBackgroundColorPatch = { [adjustedBgKey]: targetBgHex };
     const changedKeys: DualBackgroundFixColorKey[] = [adjustedBgKey];
     let previewTextHex = textPrimary;
 
-    if (minContrastAgainst(textPrimary, nextDualAnchors) < WCAG_AA_THRESHOLD) {
-      const fix = solveColorForContrast(textPrimary, nextDualAnchors, WCAG_AA_THRESHOLD);
-      const nextTextPrimary = fix.suggestedFixHex ?? (isLight ? '#000000' : '#FFFFFF');
-      patch.textPrimary = nextTextPrimary;
-      changedKeys.push('textPrimary');
-      previewTextHex = nextTextPrimary;
-    }
-
-    if (minContrastAgainst(textMuted, nextDualAnchors) < WCAG_AA_THRESHOLD) {
-      const fix = solveColorForContrast(textMuted, nextDualAnchors, WCAG_AA_THRESHOLD);
-      patch.textMuted = fix.suggestedFixHex ?? (isLight ? '#000000' : '#FFFFFF');
-      changedKeys.push('textMuted');
+    for (const [key, hex] of [
+      ['textPrimary', textPrimary],
+      ['textMuted', textMuted],
+    ] as const) {
+      const fix = solveColorForContrast(hex, nextDualAnchors, WCAG_AA_THRESHOLD);
+      if (fix.suggestedFixHex !== undefined || fix.unfixableReason !== undefined) {
+        const nextHex = fix.suggestedFixHex ?? (isLight ? '#000000' : '#FFFFFF');
+        patch[key] = nextHex;
+        changedKeys.push(key);
+        if (key === 'textPrimary') {
+          previewTextHex = nextHex;
+        }
+      }
     }
 
     return {
@@ -315,15 +290,13 @@ export function resolveDualBackgroundConflict(
       ? [darkOption, lightOption]
       : [lightOption, darkOption];
 
-  const description =
-    darkBgKey === 'background'
-      ? '頁面底色偏深、卡片底色偏淺，單一文字無法同時兼顧'
-      : '卡片底色偏深、頁面底色偏淺，單一文字無法同時兼顧';
-
   return {
     darkBgKey,
     lightBgKey,
-    description,
+    description:
+      darkBgKey === 'background'
+        ? '頁面底色偏深、卡片底色偏淺，單一文字無法同時兼顧'
+        : '卡片底色偏深、頁面底色偏淺，單一文字無法同時兼顧',
     options,
   };
 }

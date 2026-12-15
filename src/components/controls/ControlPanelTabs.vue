@@ -1,8 +1,8 @@
 <script setup lang="ts">
-import { Motion } from 'motion-v';
-import { ref, useId } from 'vue';
+import { useId } from 'vue';
+import ActivePill from '@/components/common/ActivePill.vue';
 import type { WorkbenchControlTab } from '@/types/tokens';
-import { SPRING_SEGMENT } from '@/utils/motion';
+import { resolveRovingIndex, setButtonRef } from '@/utils/rovingFocus';
 
 const TAB_ITEMS: ReadonlyArray<{ id: WorkbenchControlTab; label: string }> = [
   { id: 'controls', label: '調色與檢核' },
@@ -26,43 +26,20 @@ const emit = defineEmits<{
   'update:modelValue': [tab: WorkbenchControlTab];
 }>();
 
-const tabRefs = ref<Array<HTMLButtonElement | null>>([]);
+const tabRefs: Array<HTMLButtonElement | null> = [];
 const pillLayoutId = `control-panel-tabs-${useId()}`;
 
-function scopedId(base: string): string {
-  return props.idPrefix ? `${props.idPrefix}-${base}` : base;
-}
-
-function setTabRef(index: number, el: unknown): void {
-  tabRefs.value[index] = el instanceof HTMLButtonElement ? el : null;
-}
-
-function selectTab(index: number): void {
-  const item = TAB_ITEMS[index];
-  if (!item) {
-    return;
-  }
-  emit('update:modelValue', item.id);
-  tabRefs.value[index]?.focus();
-}
+const scopedId = (base: string): string => (props.idPrefix ? `${props.idPrefix}-${base}` : base);
 
 function handleKeydown(event: KeyboardEvent, currentIndex: number): void {
-  let nextIndex: number | null = null;
-  if (event.key === 'ArrowRight' || event.key === 'ArrowDown') {
-    nextIndex = (currentIndex + 1) % TAB_ITEMS.length;
-  } else if (event.key === 'ArrowLeft' || event.key === 'ArrowUp') {
-    nextIndex = (currentIndex - 1 + TAB_ITEMS.length) % TAB_ITEMS.length;
-  } else if (event.key === 'Home') {
-    nextIndex = 0;
-  } else if (event.key === 'End') {
-    nextIndex = TAB_ITEMS.length - 1;
-  }
-
-  if (nextIndex === null) {
+  const nextIndex = resolveRovingIndex(event, currentIndex, TAB_ITEMS.length);
+  const item = nextIndex !== null ? TAB_ITEMS[nextIndex] : undefined;
+  if (!item || nextIndex === null) {
     return;
   }
   event.preventDefault();
-  selectTab(nextIndex);
+  emit('update:modelValue', item.id);
+  tabRefs[nextIndex]?.focus();
 }
 </script>
 
@@ -70,13 +47,13 @@ function handleKeydown(event: KeyboardEvent, currentIndex: number): void {
   <div
     role="tablist"
     aria-label="工作台控制頁籤"
-    class="grid shrink-0 grid-cols-2 border-b border-zinc-900 bg-zinc-50 dark:border-gorilla-border-strong dark:bg-gorilla-recess"
+    class="isolate grid shrink-0 grid-cols-2 border-b border-zinc-900 bg-zinc-50 dark:border-gorilla-border-strong dark:bg-gorilla-recess"
   >
     <button
       v-for="(tab, index) in TAB_ITEMS"
       :id="scopedId(`tab-${tab.id}`)"
       :key="tab.id"
-      :ref="(el) => setTabRef(index, el)"
+      :ref="(el) => setButtonRef(tabRefs, index, el)"
       type="button"
       role="tab"
       :data-testid="`${props.testIdPrefix}-${tab.id}`"
@@ -93,15 +70,7 @@ function handleKeydown(event: KeyboardEvent, currentIndex: number): void {
       @click="emit('update:modelValue', tab.id)"
       @keydown="handleKeydown($event, index)"
     >
-      <Motion
-        v-if="props.modelValue === tab.id"
-        as="span"
-        :layout-id="pillLayoutId"
-        :transition="SPRING_SEGMENT"
-        data-testid="segmented-active-pill"
-        aria-hidden="true"
-        class="pointer-events-none absolute inset-0 z-0 bg-zinc-900 dark:bg-lava"
-      />
+      <ActivePill v-if="props.modelValue === tab.id" :layout-id="pillLayoutId" />
       <span class="relative z-10 inline-flex items-center gap-1.5">
         <span>{{ tab.label }}</span>
         <span

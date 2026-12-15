@@ -11,10 +11,33 @@ describe('App', () => {
   const originalClipboard = Object.getOwnPropertyDescriptor(navigator, 'clipboard');
   const originalCreateObjectURL = Object.getOwnPropertyDescriptor(URL, 'createObjectURL');
   const originalRevokeObjectURL = Object.getOwnPropertyDescriptor(URL, 'revokeObjectURL');
+  const originalMatchMedia = Object.getOwnPropertyDescriptor(window, 'matchMedia');
+
+  function mockDesktopMedia(isDesktop: boolean): void {
+    Object.defineProperty(window, 'matchMedia', {
+      writable: true,
+      configurable: true,
+      value: vi.fn().mockImplementation((query: string) => ({
+        matches: query === '(min-width: 1024px)' ? isDesktop : false,
+        media: query,
+        onchange: null,
+        addListener: vi.fn(),
+        removeListener: vi.fn(),
+        addEventListener: vi.fn(),
+        removeEventListener: vi.fn(),
+        dispatchEvent: vi.fn(),
+      })),
+    });
+  }
 
   afterEach(() => {
     vi.useRealTimers();
     vi.restoreAllMocks();
+    if (originalMatchMedia) {
+      Object.defineProperty(window, 'matchMedia', originalMatchMedia);
+    } else {
+      Reflect.deleteProperty(window, 'matchMedia');
+    }
     if (originalClipboard) {
       Object.defineProperty(navigator, 'clipboard', originalClipboard);
     } else {
@@ -114,6 +137,7 @@ describe('App', () => {
   });
 
   it('opens mobile half-height drawer from bottom bar, syncs fail count, and closes on Escape returning focus', async () => {
+    mockDesktopMedia(false);
     const pinia = createPinia();
     const wrapper = mount(App, {
       attachTo: document.body,
@@ -357,6 +381,7 @@ describe('App', () => {
   });
 
   it('keeps mobile drawer open when Escape closes ExportCodeModal on top of it', async () => {
+    mockDesktopMedia(false);
     const wrapper = mount(App, {
       attachTo: document.body,
       global: {
@@ -504,6 +529,7 @@ describe('App', () => {
   });
 
   it('opens mobile drawer directly at WCAG section via split bottom WCAG button and returns focus to it on Escape', async () => {
+    mockDesktopMedia(false);
     const wrapper = mount(App, {
       attachTo: document.body,
       global: {
@@ -745,6 +771,7 @@ describe('App', () => {
   });
 
   it('keeps MobileControlDrawer open when Escape closes HelpModal on top of it', async () => {
+    mockDesktopMedia(false);
     const wrapper = mount(App, {
       attachTo: document.body,
       global: {
@@ -775,6 +802,7 @@ describe('App', () => {
   });
 
   it('supports mobile reset inside drawer, sets inert on bottom bar while open, and avoids modal/expanded drawer overlap in AppToast', async () => {
+    mockDesktopMedia(false);
     const pinia = createPinia();
     const wrapper = mount(App, {
       attachTo: document.body,
@@ -1022,5 +1050,46 @@ describe('App', () => {
     expect(tokenStore.canUndo).toBe(false);
 
     wrapper.unmount();
+  });
+
+  it('keeps desktop and mobile ControlPanelTabs outside scroll containers and mounts only active viewport panel', async () => {
+    mockDesktopMedia(true);
+    const desktopWrapper = mount(App, {
+      attachTo: document.body,
+      global: {
+        plugins: [createPinia()],
+      },
+    });
+
+    const aside = desktopWrapper.get('aside');
+    const desktopTab = aside.get('[data-testid="sidebar-tab-controls"]').element;
+    const desktopScroll = aside.get('[data-testid="desktop-aside-scroll"]').element;
+    expect(desktopScroll.contains(desktopTab)).toBe(false);
+    expect(desktopScroll.contains(aside.get('#tabpanel-controls').element)).toBe(true);
+    expect(desktopWrapper.find('[data-testid="mobile-bottom-action-bar"]').exists()).toBe(false);
+    desktopWrapper.unmount();
+
+    mockDesktopMedia(false);
+    const mobileWrapper = mount(App, {
+      attachTo: document.body,
+      global: {
+        plugins: [createPinia()],
+      },
+    });
+
+    expect(mobileWrapper.find('aside').exists()).toBe(false);
+    await mobileWrapper.get('[data-testid="mobile-drawer-trigger"]').trigger('click');
+    await mobileWrapper.vm.$nextTick();
+
+    const drawer = mobileWrapper.get('[data-testid="mobile-control-drawer"]');
+    const mobileTab = drawer.get('[data-testid="mobile-drawer-tab-controls"]').element;
+    const drawerScroll = drawer.element.querySelector('.overflow-y-auto') as HTMLElement;
+    expect(drawerScroll).toBeTruthy();
+    expect(drawerScroll.contains(mobileTab)).toBe(false);
+    expect(drawerScroll.contains(drawer.get('#mobile-drawer-tabpanel-controls').element)).toBe(
+      true,
+    );
+
+    mobileWrapper.unmount();
   });
 });
