@@ -54,6 +54,7 @@ let isKeydownBound = false;
 let isResizeBound = false;
 let resizeRafId: number | null = null;
 let syncRequestId = 0;
+let isUnmounted = false;
 
 const activeStep = computed<TourStepConfig | null>(() => props.steps[currentIndex.value] ?? null);
 const isFirstStep = computed(() => currentIndex.value === 0);
@@ -171,7 +172,7 @@ async function syncStepPosition(index: number, options?: { animate?: boolean }):
   const requestId = ++syncRequestId;
   await props.prepareStep?.(step);
   await nextTick();
-  if (!props.open || requestId !== syncRequestId || currentIndex.value !== index) {
+  if (isUnmounted || !props.open || requestId !== syncRequestId || currentIndex.value !== index) {
     return;
   }
 
@@ -348,6 +349,7 @@ watch(currentIndex, (nextIdx) => {
 });
 
 onBeforeUnmount(() => {
+  isUnmounted = true;
   syncRequestId += 1;
   killTweens(spotlightRect);
   killTweens(popoverPos);

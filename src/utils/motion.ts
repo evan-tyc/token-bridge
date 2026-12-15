@@ -1,8 +1,5 @@
 import gsap from 'gsap';
-import { Flip } from 'gsap/Flip';
 import { prefersReducedMotion } from '@/utils/scroll';
-
-gsap.registerPlugin(Flip);
 
 export const SPRING_SNAPPY = {
   type: 'spring' as const,
@@ -62,6 +59,11 @@ export function resolveElement(target: unknown): HTMLElement | null {
   return null;
 }
 
+/** 建立受控 GSAP 生命週期上下文，便於在元件卸載或重觸發時一次回收全部 Tween／Timeline */
+export function createMotionContext(scope?: Element | string | object): gsap.Context {
+  return gsap.context(() => {}, scope);
+}
+
 /** 停止指定 DOM 元素或目標上進行中的 GSAP Tween */
 export function killTweens(target: gsap.TweenTarget): void {
   gsap.killTweensOf(target);
@@ -70,41 +72,6 @@ export function killTweens(target: gsap.TweenTarget): void {
 /** 清除元素的內聯動畫屬性，避免殘留 transform 建立非預期層疊上下文 */
 export function clearMotionProps(target: gsap.TweenTarget, props = 'transform,opacity'): void {
   gsap.set(target, { clearProps: props });
-}
-
-function hasValidFlipTargets(targets: gsap.DOMTarget): boolean {
-  if (typeof document === 'undefined' || !targets) {
-    return false;
-  }
-  const list = gsap.utils.toArray<Element>(targets);
-  return list.length > 0;
-}
-
-/** 在狀態變更前捕捉 Flip 幾何快照；reduced-motion 或無有效節點時回傳 null */
-export function captureFlipState(
-  targets: gsap.DOMTarget,
-  vars?: Flip.FlipStateVars,
-): Flip.FlipState | null {
-  if (!shouldAnimate() || !hasValidFlipTargets(targets)) {
-    return null;
-  }
-  return Flip.getState(targets, vars);
-}
-
-/** 自先前快照播放 Flip 轉場；若無快照或處於 reduced-motion 則略過 */
-export function playFlipFrom(
-  state: Flip.FlipState | null,
-  vars?: Flip.FromToVars,
-): gsap.core.Timeline | null {
-  if (!state || !shouldAnimate()) {
-    return null;
-  }
-  return Flip.from(state, {
-    duration: 0.34,
-    ease: 'power3.out',
-    prune: true,
-    ...vars,
-  });
 }
 
 export interface DeviceMorphParams {
@@ -280,11 +247,16 @@ export function animatePulse(
 }
 
 /** WCAG 列通過門檻時播放雙層翠綠雷射掃描與輕微衝擊彈跳 */
-export function animateWcagRowSweep(rowEl: HTMLElement | null): gsap.core.Timeline | null {
+export function animateWcagRowSweep(
+  rowEl: HTMLElement | null,
+  options?: { skipScale?: boolean },
+): gsap.core.Timeline | null {
   if (!rowEl || !shouldAnimate() || typeof document === 'undefined') {
     return null;
   }
-  gsap.killTweensOf(rowEl);
+  if (!options?.skipScale) {
+    gsap.killTweensOf(rowEl);
+  }
   rowEl.querySelectorAll('[data-motion-temp="wcag-sweep"]').forEach((node) => node.remove());
 
   const bar = document.createElement('span');
@@ -300,9 +272,14 @@ export function animateWcagRowSweep(rowEl: HTMLElement | null): gsap.core.Timeli
     },
   });
 
-  tl.fromTo(bar, { xPercent: -115 }, { xPercent: 135, duration: 0.68, ease: 'power2.out' }, 0)
-    .fromTo(rowEl, { scale: 1 }, { scale: 1.028, duration: 0.16, ease: 'power2.out' }, 0)
-    .to(rowEl, { scale: 1, duration: 0.32, ease: 'back.out(2.4)', clearProps: 'transform' }, 0.16);
+  tl.fromTo(bar, { xPercent: -115 }, { xPercent: 135, duration: 0.68, ease: 'power2.out' }, 0);
+  if (!options?.skipScale) {
+    tl.fromTo(rowEl, { scale: 1 }, { scale: 1.028, duration: 0.16, ease: 'power2.out' }, 0).to(
+      rowEl,
+      { scale: 1, duration: 0.32, ease: 'back.out(2.4)', clearProps: 'transform' },
+      0.16,
+    );
+  }
 
   return tl;
 }
@@ -517,11 +494,11 @@ export function spawnHeartParticles(originEl: HTMLElement | null): gsap.core.Tim
 
     const particle = document.createElement('span');
     if (shapeKind === 0) {
-      particle.style.cssText = `position:absolute;left:-3px;top:-3px;width:6px;height:6px;background:${color};border-radius:9999px;pointer-events:none;will-change:transform,opacity;`;
+      particle.style.cssText = `position:absolute;left:-3px;top:-3px;width:6px;height:6px;background:${color};border-radius:9999px;pointer-events:none;`;
     } else if (shapeKind === 1) {
-      particle.style.cssText = `position:absolute;left:-3px;top:-3px;width:6px;height:6px;background:${color};border-radius:0;pointer-events:none;will-change:transform,opacity;`;
+      particle.style.cssText = `position:absolute;left:-3px;top:-3px;width:6px;height:6px;background:${color};border-radius:0;pointer-events:none;`;
     } else {
-      particle.style.cssText = `position:absolute;left:-1.5px;top:-4.5px;width:3px;height:9px;background:${color};border-radius:9999px;pointer-events:none;will-change:transform,opacity;`;
+      particle.style.cssText = `position:absolute;left:-1.5px;top:-4.5px;width:3px;height:9px;background:${color};border-radius:9999px;pointer-events:none;`;
     }
     container.appendChild(particle);
 
@@ -649,25 +626,6 @@ export function animateModalContentStagger(
       ease: 'back.out(1.45)',
       clearProps: 'transform,opacity',
     },
-  );
-}
-
-/** 驅動 Toast 底部倒數進度條（scaleX: 1 -> 0） */
-export function animateCountdownBar(
-  barEl: HTMLElement | null,
-  durationMs: number,
-): gsap.core.Tween | null {
-  if (!barEl || durationMs <= 0) {
-    return null;
-  }
-  gsap.killTweensOf(barEl);
-  if (!shouldAnimate()) {
-    return null;
-  }
-  return gsap.fromTo(
-    barEl,
-    { scaleX: 1, transformOrigin: 'left center' },
-    { scaleX: 0, duration: durationMs / 1000, ease: 'none' },
   );
 }
 

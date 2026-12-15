@@ -1,8 +1,7 @@
 <script setup lang="ts">
 import { Check, RotateCcw, X } from 'lucide-vue-next';
 import { AnimatePresence, Motion } from 'motion-v';
-import { nextTick, onBeforeUnmount, ref, watch } from 'vue';
-import { SPRING_BOUNCY, animateCountdownBar, killTweens } from '@/utils/motion';
+import { SPRING_BOUNCY } from '@/utils/motion';
 
 const props = withDefaults(
   defineProps<{
@@ -26,29 +25,6 @@ const emit = defineEmits<{
   action: [];
   dismiss: [];
 }>();
-
-const progressBarRef = ref<HTMLSpanElement | null>(null);
-
-watch(
-  [() => props.message, () => props.toastKey, () => props.durationMs],
-  async ([message, _key, durationMs]) => {
-    if (!message || !durationMs || durationMs <= 0) {
-      if (progressBarRef.value) {
-        killTweens(progressBarRef.value);
-      }
-      return;
-    }
-    await nextTick();
-    animateCountdownBar(progressBarRef.value, durationMs);
-  },
-  { immediate: true },
-);
-
-onBeforeUnmount(() => {
-  if (progressBarRef.value) {
-    killTweens(progressBarRef.value);
-  }
-});
 </script>
 
 <template>
@@ -117,10 +93,11 @@ onBeforeUnmount(() => {
 
         <span
           v-if="props.durationMs && props.durationMs > 0"
-          ref="progressBarRef"
+          :key="`${props.toastKey}-${props.durationMs}`"
           data-testid="toast-progress-bar"
           aria-hidden="true"
-          class="pointer-events-none absolute inset-x-0 bottom-0 h-[3px] bg-brand shadow-[0_0_8px_rgba(242,125,22,0.55)] dark:bg-lava dark:shadow-[0_0_8px_rgba(244,244,245,0.45)]"
+          :style="{ animationDuration: `${props.durationMs}ms` }"
+          class="toast-countdown-bar pointer-events-none absolute inset-x-0 bottom-0 h-[3px] bg-brand dark:bg-lava"
         />
       </Motion>
     </AnimatePresence>

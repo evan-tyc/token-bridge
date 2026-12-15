@@ -9,6 +9,7 @@ import {
   SPRING_SEGMENT,
   SPRING_SNAPPY,
   animateModalContentStagger,
+  createMotionContext,
   resolveElement,
 } from '@/utils/motion';
 import { acquireBodyScrollLock } from '@/utils/scroll';
@@ -47,6 +48,7 @@ const dialogRef = ref<unknown>(null);
 const bodyRef = ref<HTMLDivElement | null>(null);
 const tabRefs = ref<Array<HTMLButtonElement | null>>([]);
 const exportTabPillLayoutId = `export-format-tabs-${useId()}`;
+const motionCtx = createMotionContext();
 let previousFocused: HTMLElement | null = null;
 let copiedResetTimer: ReturnType<typeof setTimeout> | null = null;
 let shareCopiedResetTimer: ReturnType<typeof setTimeout> | null = null;
@@ -160,10 +162,14 @@ watch(
       }
       if (bodyRef.value) {
         bodyRef.value.scrollTop = 0;
-        animateModalContentStagger(bodyRef.value);
+        motionCtx.revert();
+        motionCtx.add(() => {
+          animateModalContentStagger(bodyRef.value);
+        });
       }
       focusTabByFormat(activeFormat.value);
     } else if (wasOpen) {
+      motionCtx.revert();
       unbindKeydown();
       releaseBodyLock();
       clearCopiedTimer();
@@ -191,6 +197,7 @@ watch(activeFormat, () => {
 });
 
 onBeforeUnmount(() => {
+  motionCtx.revert();
   unbindKeydown();
   releaseBodyLock();
   clearCopiedTimer();

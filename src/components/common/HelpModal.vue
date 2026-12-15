@@ -2,7 +2,12 @@
 import { Compass, X } from 'lucide-vue-next';
 import { AnimatePresence, Motion } from 'motion-v';
 import { nextTick, onBeforeUnmount, ref, watch } from 'vue';
-import { SPRING_SNAPPY, animateModalContentStagger, resolveElement } from '@/utils/motion';
+import {
+  SPRING_SNAPPY,
+  animateModalContentStagger,
+  createMotionContext,
+  resolveElement,
+} from '@/utils/motion';
 import { acquireBodyScrollLock } from '@/utils/scroll';
 
 const props = defineProps<{
@@ -137,6 +142,7 @@ const dialogRef = ref<unknown>(null);
 const closeButtonRef = ref<HTMLButtonElement | null>(null);
 const bodyRef = ref<HTMLDivElement | null>(null);
 
+const motionCtx = createMotionContext();
 let previousFocused: HTMLElement | null = null;
 let releaseScrollLock: (() => void) | null = null;
 let isKeydownBound = false;
@@ -221,10 +227,14 @@ watch(
       }
       if (bodyRef.value) {
         bodyRef.value.scrollTop = 0;
-        animateModalContentStagger(bodyRef.value);
+        motionCtx.revert();
+        motionCtx.add(() => {
+          animateModalContentStagger(bodyRef.value);
+        });
       }
       closeButtonRef.value?.focus({ preventScroll: true });
     } else if (wasOpen) {
+      motionCtx.revert();
       unbindKeydown();
       releaseBodyLock();
       const target = previousFocused;
@@ -238,6 +248,7 @@ watch(
 );
 
 onBeforeUnmount(() => {
+  motionCtx.revert();
   unbindKeydown();
   releaseBodyLock();
   previousFocused = null;

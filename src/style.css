@@ -239,7 +239,27 @@ html.theme-transitioning::view-transition-new(root) {
   z-index: 9999;
 }
 
+@keyframes toast-countdown {
+  from {
+    transform: scaleX(1);
+  }
+  to {
+    transform: scaleX(0);
+  }
+}
+
+.toast-countdown-bar {
+  transform-origin: left center;
+  animation-name: toast-countdown;
+  animation-timing-function: linear;
+  animation-fill-mode: forwards;
+}
+
 @media (prefers-reduced-motion: reduce) {
+  .toast-countdown-bar {
+    animation: none !important;
+  }
+
   .console-slider::-webkit-slider-thumb,
   .console-slider::-moz-range-thumb {
     transition: none;

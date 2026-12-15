@@ -15,7 +15,7 @@ import {
   animateDotRipple,
   animatePulse,
   animateWcagRowSweep,
-  killTweens,
+  createMotionContext,
   shouldAnimate,
 } from '@/utils/motion';
 import { formatContrastRatio } from '@/utils/wcag';
@@ -60,13 +60,14 @@ const allPassed = computed(
 
 const displayedRatios = ref<Partial<Record<WcagPairId, number>>>({});
 const rollingPairIds = ref<Set<WcagPairId>>(new Set());
-const activeRatioTweens = new Map<WcagPairId, ReturnType<typeof animateContrastNumber>>();
+const motionCtx = createMotionContext();
 const rowRefs = new Map<WcagPairId, HTMLElement>();
 const dotWrapperRefs = new Map<WcagPairId, HTMLElement>();
 const dotRefs = new Map<WcagPairId, HTMLElement>();
 const ratioRefs = new Map<WcagPairId, HTMLElement>();
 const badgeRefs = new Map<WcagPairId, HTMLElement>();
 let lastHandledNonce = 0;
+let isUnmounted = false;
 
 function setRowRef(pairId: WcagPairId, el: unknown): void {
   if (el instanceof HTMLElement) {
@@ -113,25 +114,12 @@ function getDisplayedRatio(item: WcagCheckResult): number {
 }
 
 function stopAllAnimations(): void {
-  for (const tween of activeRatioTweens.values()) {
-    tween?.kill();
-  }
-  activeRatioTweens.clear();
+  motionCtx.revert();
   for (const el of rowRefs.values()) {
     el.querySelectorAll('[data-motion-temp]').forEach((node) => node.remove());
-    killTweens(el);
   }
   for (const el of dotWrapperRefs.values()) {
     el.querySelectorAll('[data-motion-temp]').forEach((node) => node.remove());
-  }
-  for (const el of dotRefs.values()) {
-    killTweens(el);
-  }
-  for (const el of ratioRefs.values()) {
-    killTweens(el);
-  }
-  for (const el of badgeRefs.values()) {
-    killTweens(el);
   }
   displayedRatios.value = {};
   if (rollingPairIds.value.size > 0) {
@@ -151,70 +139,71 @@ watch(
     const fixEvent = props.fixAnimation;
     stopAllAnimations();
 
-    if (!fixEvent || !shouldAnimate()) {
+    if (isUnmounted || !fixEvent || !shouldAnimate()) {
       return;
     }
 
     const newlyPassedIds: WcagPairId[] = [];
     const nextRolling = new Set<WcagPairId>();
-    for (const item of results) {
-      const prevRatio = fixEvent.prevRatios[item.pairId];
-      if (prevRatio !== undefined && Math.abs(item.ratio - prevRatio) >= 0.01) {
-        displayedRatios.value[item.pairId] = prevRatio;
-        nextRolling.add(item.pairId);
-        const tween = animateContrastNumber(
-          prevRatio,
-          item.ratio,
-          (value) => {
-            displayedRatios.value[item.pairId] = value;
-          },
-          () => {
-            delete displayedRatios.value[item.pairId];
-            activeRatioTweens.delete(item.pairId);
-            if (rollingPairIds.value.has(item.pairId)) {
-              const updated = new Set(rollingPairIds.value);
-              updated.delete(item.pairId);
-              rollingPairIds.value = updated;
-            }
-          },
-        );
-        if (tween) {
-          activeRatioTweens.set(item.pairId, tween);
+    motionCtx.add(() => {
+      for (const item of results) {
+        const prevRatio = fixEvent.prevRatios[item.pairId];
+        if (prevRatio !== undefined && Math.abs(item.ratio - prevRatio) >= 0.01) {
+          displayedRatios.value[item.pairId] = prevRatio;
+          nextRolling.add(item.pairId);
+          animateContrastNumber(
+            prevRatio,
+            item.ratio,
+            (value) => {
+              displayedRatios.value[item.pairId] = value;
+            },
+            () => {
+              delete displayedRatios.value[item.pairId];
+              if (rollingPairIds.value.has(item.pairId)) {
+                const updated = new Set(rollingPairIds.value);
+                updated.delete(item.pairId);
+                rollingPairIds.value = updated;
+              }
+            },
+          );
+        }
+        if (fixEvent.prevPassAA[item.pairId] === false && item.passAA) {
+          newlyPassedIds.push(item.pairId);
         }
       }
-      if (fixEvent.prevPassAA[item.pairId] === false && item.passAA) {
-        newlyPassedIds.push(item.pairId);
-      }
-    }
+    });
     if (nextRolling.size > 0) {
       rollingPairIds.value = nextRolling;
     }
 
     if (newlyPassedIds.length > 0) {
       await nextTick();
-      if (lastHandledNonce !== nonce) {
+      if (isUnmounted || lastHandledNonce !== nonce) {
         return;
       }
-      for (const pairId of newlyPassedIds) {
-        animateWcagRowSweep(rowRefs.get(pairId) ?? null);
-        animateDotRipple(dotWrapperRefs.get(pairId) ?? null);
-        animatePulse(dotRefs.get(pairId) ?? null, {
-          fromScale: 0.4,
-          duration: 0.48,
-          ease: 'back.out(3.4)',
-        });
-        animatePulse(ratioRefs.get(pairId) ?? null, {
-          fromScale: 1.24,
-          duration: 0.44,
-          ease: 'back.out(2.2)',
-        });
-        animateBadgeStamp(badgeRefs.get(pairId) ?? null);
-      }
+      motionCtx.add(() => {
+        for (const pairId of newlyPassedIds) {
+          animateWcagRowSweep(rowRefs.get(pairId) ?? null);
+          animateDotRipple(dotWrapperRefs.get(pairId) ?? null);
+          animatePulse(dotRefs.get(pairId) ?? null, {
+            fromScale: 0.4,
+            duration: 0.48,
+            ease: 'back.out(3.4)',
+          });
+          animatePulse(ratioRefs.get(pairId) ?? null, {
+            fromScale: 1.24,
+            duration: 0.44,
+            ease: 'back.out(2.2)',
+          });
+          animateBadgeStamp(badgeRefs.get(pairId) ?? null);
+        }
+      });
     }
   },
 );
 
 onBeforeUnmount(() => {
+  isUnmounted = true;
   stopAllAnimations();
 });
 

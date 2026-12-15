@@ -15,7 +15,7 @@ import {
   SPRING_SNAPPY,
   animateBookmarkPinPromote,
   animateHeartToggle,
-  killTweens,
+  createMotionContext,
   spawnHeartParticles,
 } from '@/utils/motion';
 import { scrollElementInsideContainer } from '@/utils/scroll';
@@ -51,8 +51,10 @@ const confirmingDeleteId = ref<string | null>(null);
 const heartIconRefs = new Map<string, HTMLElement>();
 const heartButtonRefs = new Map<string, HTMLElement>();
 const pinIconRefs = new Map<string, HTMLElement>();
+const motionCtx = createMotionContext();
 let promotedTimer: ReturnType<typeof setTimeout> | null = null;
 let confirmDeleteTimer: ReturnType<typeof setTimeout> | null = null;
+let isUnmounted = false;
 
 function setHeartRef(id: string, el: unknown): void {
   if (el instanceof HTMLElement) {
@@ -160,10 +162,15 @@ async function handleToggleLike(id: string): Promise<void> {
   }
   emit('toggled-like', updated);
   await nextTick();
-  animateHeartToggle(heartIconRefs.get(id) ?? null, updated.liked);
-  if (updated.liked) {
-    spawnHeartParticles(heartButtonRefs.get(id) ?? null);
+  if (isUnmounted) {
+    return;
   }
+  motionCtx.add(() => {
+    animateHeartToggle(heartIconRefs.get(id) ?? null, updated.liked);
+    if (updated.liked) {
+      spawnHeartParticles(heartButtonRefs.get(id) ?? null);
+    }
+  });
 }
 
 async function handleToggleFinal(id: string): Promise<void> {
@@ -186,6 +193,9 @@ async function handleToggleFinal(id: string): Promise<void> {
   }
 
   await nextTick();
+  if (isUnmounted) {
+    return;
+  }
 
   if (updated.isFinal) {
     const pinnedCard = listRef.value
@@ -195,7 +205,9 @@ async function handleToggleFinal(id: string): Promise<void> {
       : null;
     const badgeEl =
       pinnedCard?.querySelector<HTMLElement>('[data-testid="bookmark-final-badge"]') ?? null;
-    animateBookmarkPinPromote(pinnedCard, badgeEl, pinIconRefs.get(id) ?? null);
+    motionCtx.add(() => {
+      animateBookmarkPinPromote(pinnedCard, badgeEl, pinIconRefs.get(id) ?? null);
+    });
 
     if (listSectionRef.value) {
       const scrollContainer = findScrollableAncestor(listSectionRef.value);
@@ -234,14 +246,10 @@ function handleDeleteKeydown(event: KeyboardEvent, id: string): void {
 }
 
 onBeforeUnmount(() => {
+  isUnmounted = true;
   clearPromotedTimer();
   clearConfirmDelete();
-  for (const el of heartIconRefs.values()) {
-    killTweens(el);
-  }
-  for (const el of pinIconRefs.values()) {
-    killTweens(el);
-  }
+  motionCtx.revert();
   for (const btn of heartButtonRefs.values()) {
     btn.querySelectorAll('[data-motion-temp]').forEach((node) => node.remove());
   }

@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { onBeforeUnmount, ref, watch } from 'vue';
 import { normalizeFullHexColor, normalizeHexColor } from '@/utils/color';
-import { animateSwatchFlash, killTweens } from '@/utils/motion';
+import { animateSwatchFlash, createMotionContext } from '@/utils/motion';
 
 const props = withDefaults(
   defineProps<{
@@ -27,7 +27,18 @@ const invalidNotice = ref<string | null>(null);
 const textInputRef = ref<HTMLInputElement | null>(null);
 const cardRef = ref<HTMLDivElement | null>(null);
 const swatchRef = ref<HTMLLabelElement | null>(null);
+const motionCtx = createMotionContext();
 let invalidTimer: ReturnType<typeof setTimeout> | null = null;
+let pickerRafId: number | null = null;
+let pendingPickerHex: string | null = null;
+
+function cancelPickerFrame(): void {
+  if (pickerRafId !== null && typeof window !== 'undefined') {
+    window.cancelAnimationFrame(pickerRafId);
+  }
+  pickerRafId = null;
+  pendingPickerHex = null;
+}
 
 function clearInvalidTimer(): void {
   if (invalidTimer !== null) {
@@ -60,18 +71,20 @@ watch(
   () => props.highlighted,
   (isHighlighted, wasHighlighted) => {
     if (isHighlighted && !wasHighlighted) {
-      animateSwatchFlash(cardRef.value, swatchRef.value);
+      motionCtx.revert();
+      motionCtx.add(() => {
+        animateSwatchFlash(cardRef.value, swatchRef.value);
+      });
     }
   },
 );
 
 onBeforeUnmount(() => {
   clearInvalidTimer();
+  cancelPickerFrame();
+  motionCtx.revert();
   if (cardRef.value) {
-    killTweens(cardRef.value);
-  }
-  if (swatchRef.value) {
-    killTweens(swatchRef.value);
+    cardRef.value.querySelectorAll('[data-motion-temp]').forEach((node) => node.remove());
   }
 });
 
@@ -84,7 +97,26 @@ function handlePickerInput(event: Event): void {
   clearInvalidTimer();
   invalidNotice.value = null;
   draft.value = normalized;
-  emit('update:modelValue', normalized);
+
+  if (typeof window === 'undefined' || typeof window.requestAnimationFrame !== 'function') {
+    emit('update:modelValue', normalized);
+    return;
+  }
+
+  if (pickerRafId === null) {
+    emit('update:modelValue', normalized);
+    pickerRafId = window.requestAnimationFrame(() => {
+      pickerRafId = null;
+      const queued = pendingPickerHex;
+      pendingPickerHex = null;
+      if (queued) {
+        emit('update:modelValue', queued);
+      }
+    });
+    return;
+  }
+
+  pendingPickerHex = normalized;
 }
 
 function handleTextFocus(): void {

@@ -3,7 +3,12 @@ import { CircleHelp, Code2, Moon, RotateCcw, RotateCw, Sun } from 'lucide-vue-ne
 import { AnimatePresence, Motion } from 'motion-v';
 import { computed, onBeforeUnmount, ref, watch } from 'vue';
 import type { WorkbenchTheme } from '@/types/tokens';
-import { SPRING_SNAPPY, animatePulse, animateWcagRowSweep, killTweens } from '@/utils/motion';
+import {
+  SPRING_SNAPPY,
+  animatePulse,
+  animateWcagRowSweep,
+  createMotionContext,
+} from '@/utils/motion';
 
 const props = withDefaults(
   defineProps<{
@@ -68,24 +73,32 @@ const themeToggleLabel = computed(() =>
 );
 
 const wcagBadgeRef = ref<HTMLButtonElement | null>(null);
+const motionCtx = createMotionContext();
 
 watch(
   () => props.wcagFailCount,
   (nextFail, prevFail) => {
+    const badgeEl = wcagBadgeRef.value;
+    if (!badgeEl || badgeEl.offsetParent === null) {
+      return;
+    }
     if (prevFail !== undefined && prevFail > 0 && nextFail === 0) {
-      animateWcagRowSweep(wcagBadgeRef.value);
-      animatePulse(wcagBadgeRef.value, {
-        fromScale: 0.72,
-        duration: 0.56,
-        ease: 'elastic.out(1, 0.48)',
+      motionCtx.revert();
+      motionCtx.add(() => {
+        animateWcagRowSweep(badgeEl, { skipScale: true });
+        animatePulse(badgeEl, {
+          fromScale: 0.72,
+          duration: 0.56,
+          ease: 'elastic.out(1, 0.48)',
+        });
       });
     }
   },
 );
 
 onBeforeUnmount(() => {
+  motionCtx.revert();
   if (wcagBadgeRef.value) {
-    killTweens(wcagBadgeRef.value);
     wcagBadgeRef.value.querySelectorAll('[data-motion-temp]').forEach((node) => node.remove());
   }
 });

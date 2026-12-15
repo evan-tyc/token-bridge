@@ -64,7 +64,9 @@ describe('AppToast', () => {
       },
     });
 
-    expect(wrapper.find('[data-testid="toast-progress-bar"]').exists()).toBe(true);
+    const progressBar = wrapper.get('[data-testid="toast-progress-bar"]');
+    expect(progressBar.classes()).toContain('toast-countdown-bar');
+    expect(progressBar.attributes('style')).toContain('animation-duration: 2400ms');
 
     await wrapper.setProps({ durationMs: null });
     expect(wrapper.find('[data-testid="toast-progress-bar"]').exists()).toBe(false);

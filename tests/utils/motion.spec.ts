@@ -2,7 +2,6 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import {
   animateBookmarkPinPromote,
   animateContrastNumber,
-  animateCountdownBar,
   animateDotRipple,
   animateHeartToggle,
   animatePresetCardScan,
@@ -11,10 +10,9 @@ import {
   animateRectTo,
   animateSwatchFlash,
   animateWcagRowSweep,
-  captureFlipState,
+  createMotionContext,
   enterModal,
   leaveModal,
-  playFlipFrom,
   resolveElement,
   runCircularThemeTransition,
   shouldAnimate,
@@ -66,21 +64,17 @@ describe('motion utilities', () => {
     expect(resolveElement(null)).toBeNull();
   });
 
-  it('short-circuits Flip, pulse, sweep, ripple, swatch flash, countdown bar, and heart particles under reduced motion', () => {
+  it('short-circuits pulse, sweep, ripple, swatch flash, and heart particles under reduced motion', () => {
     mockReducedMotion(true);
     const div = document.createElement('div');
     document.body.appendChild(div);
 
-    const state = captureFlipState(div);
-    expect(state).toBeNull();
-    expect(playFlipFrom(state)).toBeNull();
     expect(animatePulse(div)).toBeNull();
     expect(animateWcagRowSweep(div)).toBeNull();
     expect(animateDotRipple(div)).toBeNull();
     expect(animateSwatchFlash(div)).toBeNull();
     expect(animateHeartToggle(div, true)).toBeNull();
     expect(spawnHeartParticles(div)).toBeNull();
-    expect(animateCountdownBar(div, 2400)).toBeNull();
     expect(animateBookmarkPinPromote(div, div, div)).toBeNull();
     expect(animatePresetCardScan(div, '#1D4ED8', '#0369A1')).toBeNull();
     expect(animatePresetStageScan(div, [div], '#1D4ED8', '#0369A1')).toBeNull();
@@ -244,5 +238,29 @@ describe('motion utilities', () => {
     expect(rect).toEqual({ x: 24, y: 48, width: 240, height: 180 });
     expect(onUpdate).toHaveBeenCalledTimes(1);
     expect(onComplete).toHaveBeenCalledTimes(1);
+  });
+
+  it('reverts active timelines via createMotionContext and supports skipScale on animateWcagRowSweep', () => {
+    mockReducedMotion(false);
+    const host = document.createElement('div');
+    document.body.appendChild(host);
+
+    const ctx = createMotionContext();
+    let tl: ReturnType<typeof animateWcagRowSweep> = null;
+    ctx.add(() => {
+      tl = animateWcagRowSweep(host, { skipScale: true });
+    });
+
+    expect(tl).not.toBeNull();
+    tl!.progress(0.5);
+    expect(tl!.isActive()).toBe(true);
+    expect(ctx.data.length).toBeGreaterThan(0);
+    expect(host.querySelector('[data-motion-temp="wcag-sweep"]')).not.toBeNull();
+    expect(host.style.transform).toBe('');
+
+    ctx.revert();
+    expect(tl!.isActive()).toBe(false);
+    expect(ctx.data).toHaveLength(0);
+    host.remove();
   });
 });

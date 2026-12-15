@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { onBeforeUnmount } from 'vue';
 import type { TokenPreset, TokenPresetId } from '@/types/tokens';
-import { animatePresetCardScan, killTweens } from '@/utils/motion';
+import { animatePresetCardScan, createMotionContext } from '@/utils/motion';
 
 const props = withDefaults(
   defineProps<{
@@ -19,6 +19,7 @@ const emit = defineEmits<{
 }>();
 
 const buttonRefs = new Map<TokenPresetId, HTMLButtonElement>();
+const motionCtx = createMotionContext();
 
 function setButtonRef(presetId: TokenPresetId, el: unknown): void {
   if (el instanceof HTMLButtonElement) {
@@ -30,18 +31,20 @@ function setButtonRef(presetId: TokenPresetId, el: unknown): void {
 
 function handleSelect(preset: TokenPreset): void {
   if (preset.id !== props.activePresetId) {
-    animatePresetCardScan(
-      buttonRefs.get(preset.id) ?? null,
-      preset.colors.primary,
-      preset.colors.secondary,
-    );
+    motionCtx.add(() => {
+      animatePresetCardScan(
+        buttonRefs.get(preset.id) ?? null,
+        preset.colors.primary,
+        preset.colors.secondary,
+      );
+    });
   }
   emit('select', preset.id);
 }
 
 onBeforeUnmount(() => {
+  motionCtx.revert();
   for (const el of buttonRefs.values()) {
-    killTweens(el);
     el.querySelectorAll('[data-motion-temp]').forEach((node) => node.remove());
   }
 });
