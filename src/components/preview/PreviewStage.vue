@@ -47,9 +47,11 @@ const VIEWPORT_OPTIONS: ReadonlyArray<{
 const props = withDefaults(
   defineProps<{
     presetScanEvent?: PresetScanAnimationEvent | null;
+    suppressPresetScan?: boolean;
   }>(),
   {
     presetScanEvent: null,
+    suppressPresetScan: false,
   },
 );
 
@@ -60,6 +62,9 @@ const optionRefs = ref<Array<HTMLButtonElement | null>>([]);
 const viewportPillLayoutId = `preview-viewport-pill-${useId()}`;
 let activeMorphTimeline: ReturnType<typeof animateDeviceChassisMorph> = null;
 let activePresetScanTimeline: ReturnType<typeof animatePresetStageScan> = null;
+let isUnmounted = false;
+let lastScanNonce = 0;
+let viewportSwitchSeq = 0;
 
 const isSimPanelOpen = ref(false);
 const simulation = ref<PreviewA11ySimulationState>(createDefaultA11ySimulation());
@@ -83,18 +88,22 @@ watch(
   () => props.presetScanEvent?.nonce ?? 0,
   async (nonce) => {
     const scanEvent = props.presetScanEvent;
-    if (!nonce || !scanEvent || !shouldAnimate()) {
+    if (!nonce || !scanEvent || props.suppressPresetScan || !shouldAnimate()) {
       return;
     }
+    lastScanNonce = nonce;
     await nextTick();
     const frameEl = viewportFrameRef.value;
-    if (!frameEl) {
+    if (isUnmounted || nonce !== lastScanNonce || props.suppressPresetScan || !frameEl) {
       return;
     }
     if (activePresetScanTimeline) {
       activePresetScanTimeline.kill();
       activePresetScanTimeline = null;
     }
+    frameEl
+      .querySelectorAll('[data-motion-temp="preset-stage-scan"]')
+      .forEach((node) => node.remove());
     const itemEls = Array.from(
       frameEl.querySelectorAll<HTMLElement>(
         '[data-testid="preview-bg-header"], [data-preview-flip]',
@@ -173,13 +182,14 @@ async function selectViewport(next: ViewportPreview, focusIndex?: number): Promi
   const fromRadius = computed ? Number.parseFloat(computed.borderTopLeftRadius) || 0 : 0;
   const fromBorder = computed ? Number.parseFloat(computed.borderTopWidth) || 1 : 1;
 
+  const seq = ++viewportSwitchSeq;
   viewport.value = next;
   if (focusIndex !== undefined) {
     optionRefs.value[focusIndex]?.focus();
   }
 
   await nextTick();
-  if (!viewportFrameRef.value || fromWidth <= 0) {
+  if (isUnmounted || seq !== viewportSwitchSeq || !viewportFrameRef.value || fromWidth <= 0) {
     return;
   }
 
@@ -224,6 +234,9 @@ function handleViewportKeydown(event: KeyboardEvent, currentIndex: number): void
 }
 
 onBeforeUnmount(() => {
+  isUnmounted = true;
+  lastScanNonce += 1;
+  viewportSwitchSeq += 1;
   if (activeMorphTimeline) {
     activeMorphTimeline.kill();
     activeMorphTimeline = null;
@@ -316,7 +329,7 @@ onBeforeUnmount(() => {
         <div
           role="radiogroup"
           aria-label="預覽視角切換"
-          class="hidden h-9 min-w-[168px] grid-cols-2 border border-zinc-900 bg-white lg:grid dark:border-gorilla-border-strong dark:bg-gorilla-recess"
+          class="isolate hidden h-9 min-w-[168px] grid-cols-2 border border-zinc-900 bg-white lg:grid dark:border-gorilla-border-strong dark:bg-gorilla-recess"
         >
           <button
             v-for="(option, index) in VIEWPORT_OPTIONS"

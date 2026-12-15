@@ -68,7 +68,7 @@ function handleKeydown(event: KeyboardEvent, currentIndex: number): void {
   <div
     role="radiogroup"
     :aria-labelledby="props.labelledby"
-    class="inline-grid min-h-9 auto-cols-[1fr] grid-flow-col items-stretch border border-zinc-900 bg-white dark:border-gorilla-border-strong dark:bg-gorilla"
+    class="isolate inline-grid min-h-9 auto-cols-[1fr] grid-flow-col items-stretch border border-zinc-900 bg-white dark:border-gorilla-border-strong dark:bg-gorilla"
   >
     <button
       v-for="(option, index) in props.options"

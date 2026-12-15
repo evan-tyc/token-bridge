@@ -197,7 +197,7 @@ onBeforeUnmount(() => {
       :animate="{ opacity: 1 }"
       :exit="{ opacity: 0, pointerEvents: 'none' }"
       :transition="{ duration: 0.18, ease: 'easeOut' }"
-      class="fixed inset-0 z-30 bg-zinc-950/35 backdrop-blur-[1px] lg:hidden"
+      class="fixed inset-0 z-30 bg-zinc-950/45 lg:hidden"
       @click="emit('close')"
     />
 
@@ -219,7 +219,7 @@ onBeforeUnmount(() => {
       :drag-listener="false"
       :drag-constraints="{ top: 0, bottom: 0 }"
       :drag-elastic="{ top: 0.14, bottom: 0.45 }"
-      class="fixed inset-x-0 bottom-0 z-40 flex flex-col border-t-2 border-zinc-900 bg-white shadow-2xl transition-[height] duration-300 ease-[cubic-bezier(0.34,1.3,0.64,1)] motion-reduce:transition-none lg:hidden dark:border-lava dark:bg-gorilla"
+      class="fixed inset-x-0 bottom-0 z-40 flex flex-col border-t-2 border-zinc-900 bg-white shadow-2xl lg:hidden dark:border-lava dark:bg-gorilla"
       :class="props.expanded ? 'mobile-drawer-expanded' : 'mobile-drawer-half'"
       @drag-end="handleDragEnd"
     >
@@ -283,6 +283,10 @@ onBeforeUnmount(() => {
             <X class="h-4 w-4" aria-hidden="true" />
           </button>
         </div>
+      </div>
+
+      <div v-if="$slots.tabs" class="shrink-0">
+        <slot name="tabs" />
       </div>
 
       <div

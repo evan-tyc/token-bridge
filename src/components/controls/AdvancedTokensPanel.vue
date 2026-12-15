@@ -131,7 +131,7 @@ function selectShadow(value: TokenShadowElevation): void {
         <div
           role="radiogroup"
           :aria-labelledby="scopedId('advanced-font-label')"
-          class="grid grid-cols-2 gap-1.5"
+          class="isolate grid grid-cols-2 gap-1.5"
         >
           <button
             v-for="(option, index) in TOKEN_FONT_OPTIONS"
@@ -198,7 +198,7 @@ function selectShadow(value: TokenShadowElevation): void {
         <div
           role="radiogroup"
           :aria-labelledby="scopedId('advanced-spacing-label')"
-          class="grid grid-cols-3 border border-zinc-300 bg-white dark:border-gorilla-border-strong dark:bg-gorilla"
+          class="isolate grid grid-cols-3 border border-zinc-300 bg-white dark:border-gorilla-border-strong dark:bg-gorilla"
         >
           <button
             v-for="(option, index) in TOKEN_SPACING_OPTIONS"
@@ -269,7 +269,7 @@ function selectShadow(value: TokenShadowElevation): void {
         <div
           role="radiogroup"
           :aria-labelledby="scopedId('advanced-shadow-label')"
-          class="grid grid-cols-3 border border-zinc-300 bg-white dark:border-gorilla-border-strong dark:bg-gorilla"
+          class="isolate grid grid-cols-3 border border-zinc-300 bg-white dark:border-gorilla-border-strong dark:bg-gorilla"
         >
           <button
             v-for="(option, index) in TOKEN_SHADOW_OPTIONS"

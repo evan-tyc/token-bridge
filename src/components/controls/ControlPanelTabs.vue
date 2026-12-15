@@ -70,7 +70,7 @@ function handleKeydown(event: KeyboardEvent, currentIndex: number): void {
   <div
     role="tablist"
     aria-label="工作台控制頁籤"
-    class="grid shrink-0 grid-cols-2 border-b border-zinc-900 bg-zinc-50 dark:border-gorilla-border-strong dark:bg-gorilla-recess"
+    class="isolate grid shrink-0 grid-cols-2 border-b border-zinc-900 bg-zinc-50 dark:border-gorilla-border-strong dark:bg-gorilla-recess"
   >
     <button
       v-for="(tab, index) in TAB_ITEMS"

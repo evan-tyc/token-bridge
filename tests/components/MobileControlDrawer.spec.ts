@@ -274,4 +274,28 @@ describe('MobileControlDrawer', () => {
     expect(reopenedScrollEl.scrollTop).toBe(300);
     wrapper.unmount();
   });
+
+  it('renders tabs slot above and outside the overflow-y-auto scroll container', () => {
+    const wrapper = mount(MobileControlDrawer, {
+      props: {
+        open: true,
+        expanded: false,
+      },
+      slots: {
+        tabs: '<div data-testid="drawer-tabs-slot">固定頁籤列</div>',
+        default: '<div data-testid="drawer-body-slot">捲動內容</div>',
+      },
+    });
+
+    const drawer = wrapper.get('[data-testid="mobile-control-drawer"]');
+    const tabsEl = drawer.get('[data-testid="drawer-tabs-slot"]').element;
+    const bodyEl = drawer.get('[data-testid="drawer-body-slot"]').element;
+    const scrollEl = drawer.element.querySelector('.overflow-y-auto') as HTMLDivElement;
+
+    expect(scrollEl).toBeTruthy();
+    expect(drawer.element.contains(tabsEl)).toBe(true);
+    expect(scrollEl.contains(tabsEl)).toBe(false);
+    expect(scrollEl.contains(bodyEl)).toBe(true);
+    wrapper.unmount();
+  });
 });

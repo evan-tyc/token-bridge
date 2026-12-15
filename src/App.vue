@@ -71,6 +71,15 @@ let highlightTimer: ReturnType<typeof setTimeout> | null = null;
 let anchorTimer: ReturnType<typeof setTimeout> | null = null;
 let desktopMediaQuery: MediaQueryList | null = null;
 
+function resolveIsDesktopViewport(): boolean {
+  if (typeof window === 'undefined' || typeof window.matchMedia !== 'function') {
+    return true;
+  }
+  return window.matchMedia('(min-width: 1024px)').matches;
+}
+
+const isDesktopViewport = ref(resolveIsDesktopViewport());
+
 const toastOffsetClass = computed(() => {
   if (hasOpenModal.value) {
     return 'inset-x-3 top-3 sm:inset-x-auto sm:top-4 sm:right-5';
@@ -492,6 +501,7 @@ function closeMobileDrawer(): void {
 }
 
 function handleDesktopMediaChange(event: MediaQueryListEvent): void {
+  isDesktopViewport.value = event.matches;
   if (event.matches && isDrawerOpen.value) {
     closeMobileDrawer();
   }
@@ -514,6 +524,7 @@ onMounted(() => {
 
   if (typeof window.matchMedia === 'function') {
     desktopMediaQuery = window.matchMedia('(min-width: 1024px)');
+    isDesktopViewport.value = desktopMediaQuery.matches;
     desktopMediaQuery.addEventListener('change', handleDesktopMediaChange);
   }
   window.addEventListener('keydown', handleGlobalKeydown);
@@ -558,55 +569,54 @@ defineExpose({ showToast });
         class="grid min-h-0 flex-1 grid-cols-1 lg:grid-cols-[348px_minmax(0,1fr)] lg:grid-rows-[minmax(0,1fr)] xl:grid-cols-[380px_minmax(0,1fr)]"
       >
         <aside
-          ref="desktopAsideRef"
-          class="hidden border-b border-zinc-900 bg-white lg:block lg:min-h-0 lg:overflow-x-hidden lg:overflow-y-auto lg:overscroll-contain lg:border-r lg:border-b-0 lg:[scrollbar-gutter:stable] dark:border-gorilla-border-strong dark:bg-gorilla"
+          v-if="isDesktopViewport"
+          class="hidden border-b border-zinc-900 bg-white lg:flex lg:min-h-0 lg:flex-col lg:overflow-x-hidden lg:border-r lg:border-b-0 dark:border-gorilla-border-strong dark:bg-gorilla"
         >
           <ControlPanelTabs
             v-model="activeControlTab"
             :bookmark-count="bookmarkStore.bookmarks.length"
-            class="sticky top-0 z-10"
           />
 
           <div
-            v-if="activeControlTab === 'controls'"
-            id="tabpanel-controls"
-            role="tabpanel"
-            aria-labelledby="tab-controls"
+            ref="desktopAsideRef"
+            data-testid="desktop-aside-scroll"
+            class="min-h-0 flex-1 overflow-x-hidden overflow-y-auto overscroll-contain [scrollbar-gutter:stable]"
           >
-            <TokenControlPanel
-              :highlighted-keys="highlightedColorKeys"
-              :wcag-anchored="isWcagAnchored"
-              @preset-applied="handlePresetApplied"
-              @wcag-fixed="handleWcagFixed"
-            />
-          </div>
+            <div
+              v-if="activeControlTab === 'controls'"
+              id="tabpanel-controls"
+              role="tabpanel"
+              aria-labelledby="tab-controls"
+            >
+              <TokenControlPanel
+                :highlighted-keys="highlightedColorKeys"
+                :wcag-anchored="isWcagAnchored"
+                @preset-applied="handlePresetApplied"
+                @wcag-fixed="handleWcagFixed"
+              />
+            </div>
 
-          <div v-else id="tabpanel-bookmarks" role="tabpanel" aria-labelledby="tab-bookmarks">
-            <LocalBookmarksPanel
-              @saved="handleBookmarkSaved"
-              @applied="handleBookmarkApplied"
-              @toggled-like="handleBookmarkToggledLike"
-              @toggled-final="handleBookmarkToggledFinal"
-              @removed="handleBookmarkRemoved"
-              @limit-reached="handleBookmarkLimitReached"
-            />
+            <div v-else id="tabpanel-bookmarks" role="tabpanel" aria-labelledby="tab-bookmarks">
+              <LocalBookmarksPanel
+                @saved="handleBookmarkSaved"
+                @applied="handleBookmarkApplied"
+                @toggled-like="handleBookmarkToggledLike"
+                @toggled-final="handleBookmarkToggledFinal"
+                @removed="handleBookmarkRemoved"
+                @limit-reached="handleBookmarkLimitReached"
+              />
+            </div>
           </div>
         </aside>
         <main
-          class="flex min-h-0 min-w-0 flex-col"
-          :class="
-            isDrawerOpen
-              ? isDrawerExpanded
-                ? 'pb-[calc(88dvh+env(safe-area-inset-bottom,0px))] lg:pb-0'
-                : 'pb-[calc(58dvh+env(safe-area-inset-bottom,0px))] lg:pb-0'
-              : 'pb-[calc(5rem+env(safe-area-inset-bottom,0px))] lg:pb-0'
-          "
+          class="flex min-h-0 min-w-0 flex-col pb-[calc(5rem+env(safe-area-inset-bottom,0px))] lg:pb-0"
         >
-          <PreviewStage :preset-scan-event="presetScanEvent" />
+          <PreviewStage :preset-scan-event="presetScanEvent" :suppress-preset-scan="isDrawerOpen" />
         </main>
       </div>
 
       <div
+        v-if="!isDesktopViewport"
         data-testid="mobile-bottom-action-bar"
         :inert="isDrawerOpen"
         class="fixed inset-x-0 bottom-0 z-30 border-t border-zinc-900 bg-white px-3 py-2.5 pb-[max(0.625rem,env(safe-area-inset-bottom,0px))] lg:hidden dark:border-gorilla-border-strong dark:bg-gorilla"
@@ -645,6 +655,7 @@ defineExpose({ showToast });
       </div>
 
       <MobileControlDrawer
+        v-if="!isDesktopViewport"
         ref="mobileDrawerRef"
         :open="isDrawerOpen"
         :expanded="isDrawerExpanded"
@@ -660,13 +671,14 @@ defineExpose({ showToast });
         @badge-click="handleMobileDrawerWcagAnchor"
         @scroll-target-handled="pendingDrawerAnchorId = null"
       >
-        <ControlPanelTabs
-          v-model="activeControlTab"
-          :bookmark-count="bookmarkStore.bookmarks.length"
-          id-prefix="mobile-drawer"
-          test-id-prefix="mobile-drawer-tab"
-          class="sticky top-0 z-10"
-        />
+        <template #tabs>
+          <ControlPanelTabs
+            v-model="activeControlTab"
+            :bookmark-count="bookmarkStore.bookmarks.length"
+            id-prefix="mobile-drawer"
+            test-id-prefix="mobile-drawer-tab"
+          />
+        </template>
 
         <div
           v-if="activeControlTab === 'controls'"
@@ -716,6 +728,7 @@ defineExpose({ showToast });
       <HelpModal :open="isHelpOpen" @close="isHelpOpen = false" @start-tour="startDesktopTour" />
 
       <InteractiveTourOverlay
+        v-if="isDesktopViewport"
         :open="isTourOpen"
         :steps="DESKTOP_TOUR_STEPS"
         :prepare-step="prepareTourStep"
