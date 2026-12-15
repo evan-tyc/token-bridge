@@ -43,6 +43,6 @@ src/
 └── utils/        # WCAG/OKLCH 演算法、動效、分享與 4 格式匯出
 ```
 
-後續規劃：`v1.2` 多版型情境與自訂品牌、`v2.0` Supabase 雲端建房與投票協作（詳見 [開發規格書](docs/design_token_previewer_spec.md)）。
+後續規劃：`v1.2` 多版型情境與自訂品牌、`v2.0` Supabase 雲端建房與投票協作（詳見 [開發規格書](docs/TokenBridge_spec.md)）。
 
 > 預覽中「臺中市政府青年局」等文案僅為 UI 排版示意假字，非官方網站。授權：[MIT License](LICENSE)。
