@@ -1,7 +1,8 @@
 <script setup lang="ts">
 import { AlertTriangle } from 'lucide-vue-next';
-import { Motion } from 'motion-v';
-import { ref, useId } from 'vue';
+import { useId } from 'vue';
+import ActivePill from '@/components/common/ActivePill.vue';
+import SectionHeader from '@/components/common/SectionHeader.vue';
 import {
   resolveSpacingOption,
   TOKEN_FONT_OPTIONS,
@@ -9,8 +10,7 @@ import {
   TOKEN_SPACING_OPTIONS,
 } from '@/constants/tokens';
 import { useTokenStore } from '@/stores/useTokenStore';
-import type { TokenFontFamilyId, TokenShadowElevation, TokenSpacingDensity } from '@/types/tokens';
-import { SPRING_SEGMENT } from '@/utils/motion';
+import { resolveRovingIndex, setButtonRef } from '@/utils/rovingFocus';
 
 const props = withDefaults(
   defineProps<{
@@ -24,22 +24,15 @@ const props = withDefaults(
 );
 
 const tokenStore = useTokenStore();
-
-const fontRefs = ref<Array<HTMLButtonElement | null>>([]);
-const spacingRefs = ref<Array<HTMLButtonElement | null>>([]);
-const shadowRefs = ref<Array<HTMLButtonElement | null>>([]);
+const fontRefs: Array<HTMLButtonElement | null> = [];
+const spacingRefs: Array<HTMLButtonElement | null> = [];
+const shadowRefs: Array<HTMLButtonElement | null> = [];
 const instanceUid = useId();
 const fontPillLayoutId = `advanced-font-pill-${instanceUid}`;
 const spacingPillLayoutId = `advanced-spacing-pill-${instanceUid}`;
 const shadowPillLayoutId = `advanced-shadow-pill-${instanceUid}`;
 
-function scopedId(base: string): string {
-  return props.idPrefix ? `${props.idPrefix}-${base}` : base;
-}
-
-function setButtonRef(target: Array<HTMLButtonElement | null>, index: number, el: unknown): void {
-  target[index] = el instanceof HTMLButtonElement ? el : null;
-}
+const scopedId = (base: string): string => (props.idPrefix ? `${props.idPrefix}-${base}` : base);
 
 function handleRadioGroupKeydown<T extends string>(
   event: KeyboardEvent,
@@ -48,67 +41,33 @@ function handleRadioGroupKeydown<T extends string>(
   buttonRefs: Array<HTMLButtonElement | null>,
   onSelect: (value: T) => void,
 ): void {
-  const count = options.length;
-  if (count === 0) {
+  const nextIndex = resolveRovingIndex(event, currentIndex, options.length);
+  const nextOption = nextIndex !== null ? options[nextIndex] : undefined;
+  if (!nextOption || nextIndex === null) {
     return;
   }
-
-  let nextIndex: number | null = null;
-  if (event.key === 'ArrowRight' || event.key === 'ArrowDown') {
-    nextIndex = (currentIndex + 1) % count;
-  } else if (event.key === 'ArrowLeft' || event.key === 'ArrowUp') {
-    nextIndex = (currentIndex - 1 + count) % count;
-  } else if (event.key === 'Home') {
-    nextIndex = 0;
-  } else if (event.key === 'End') {
-    nextIndex = count - 1;
-  }
-
-  if (nextIndex === null) {
-    return;
-  }
-
-  const nextOption = options[nextIndex];
-  if (!nextOption) {
-    return;
-  }
-
   event.preventDefault();
   onSelect(nextOption.id);
   buttonRefs[nextIndex]?.focus();
 }
 
-function selectFont(value: TokenFontFamilyId): void {
-  tokenStore.setFontFamily(value);
-}
-
-function selectSpacing(value: TokenSpacingDensity): void {
-  tokenStore.setSpacingDensity(value);
-}
-
-function selectShadow(value: TokenShadowElevation): void {
-  tokenStore.setShadowElevation(value);
-}
+const SEGMENT_BTN_BASE =
+  'relative flex cursor-pointer flex-col items-center justify-center overflow-hidden py-1 text-center transition-colors focus-visible:outline-2 focus-visible:outline-offset-[-2px] focus-visible:outline-zinc-900 dark:focus-visible:outline-lava';
+const SEGMENT_BTN_ACTIVE =
+  'text-white focus-visible:outline-white dark:text-lava-ink dark:focus-visible:outline-lava-ink';
+const SEGMENT_BTN_IDLE =
+  'text-zinc-800 hover:bg-zinc-100/80 dark:text-zinc-200 dark:hover:bg-gorilla-hover/80';
 </script>
 
 <template>
   <section :aria-labelledby="scopedId('section-advanced-heading')" class="px-4 pt-3.5 pb-5">
-    <div class="mb-2.5 flex items-center justify-between gap-2">
-      <div class="flex items-center gap-2">
-        <span
-          class="bg-zinc-900 px-1.5 py-0.5 font-mono text-xs font-semibold text-white dark:bg-lava dark:text-lava-ink"
-        >
-          {{ props.stepNumber }}
-        </span>
-        <h2
-          :id="scopedId('section-advanced-heading')"
-          class="text-sm font-semibold tracking-wide text-zinc-900 dark:text-zinc-100"
-        >
-          風格與材質
-        </h2>
-      </div>
-      <span class="font-mono text-xs text-zinc-500 dark:text-gorilla-muted">STYLE</span>
-    </div>
+    <SectionHeader
+      :step="props.stepNumber"
+      title="風格與材質"
+      :heading-id="scopedId('section-advanced-heading')"
+      meta="STYLE"
+      class="mb-2.5"
+    />
 
     <div
       :id="scopedId('advanced-tokens-body')"
@@ -149,19 +108,20 @@ function selectShadow(value: TokenShadowElevation): void {
                 ? 'border-zinc-900 bg-transparent text-white focus-visible:outline-white dark:border-lava dark:text-lava-ink dark:focus-visible:outline-lava-ink'
                 : 'border-zinc-300 bg-white text-zinc-800 hover:bg-zinc-100/80 dark:border-gorilla-border-strong dark:bg-gorilla dark:text-zinc-200 dark:hover:bg-gorilla-hover/80'
             "
-            @click="selectFont(option.id)"
+            @click="tokenStore.setFontFamily(option.id)"
             @keydown="
-              handleRadioGroupKeydown($event, index, TOKEN_FONT_OPTIONS, fontRefs, selectFont)
+              handleRadioGroupKeydown(
+                $event,
+                index,
+                TOKEN_FONT_OPTIONS,
+                fontRefs,
+                tokenStore.setFontFamily,
+              )
             "
           >
-            <Motion
+            <ActivePill
               v-if="tokenStore.tokens.fontFamily === option.id"
-              as="span"
               :layout-id="fontPillLayoutId"
-              :transition="SPRING_SEGMENT"
-              data-testid="segmented-active-pill"
-              aria-hidden="true"
-              class="pointer-events-none absolute inset-0 z-0 bg-zinc-900 dark:bg-lava"
             />
             <span class="relative z-10 flex w-full flex-col items-start">
               <span class="text-xs leading-tight font-semibold">{{ option.shortLabel }}</span>
@@ -209,32 +169,28 @@ function selectShadow(value: TokenShadowElevation): void {
             :data-testid="`advanced-spacing-option-${option.id}`"
             :aria-checked="tokenStore.tokens.spacingDensity === option.id"
             :tabindex="tokenStore.tokens.spacingDensity === option.id ? 0 : -1"
-            class="relative flex min-h-10 cursor-pointer flex-col items-center justify-center overflow-hidden px-2 py-1 text-center transition-colors focus-visible:outline-2 focus-visible:outline-offset-[-2px] focus-visible:outline-zinc-900 dark:focus-visible:outline-lava"
+            class="min-h-10 px-2"
             :class="[
+              SEGMENT_BTN_BASE,
               index > 0 ? 'border-l border-zinc-300 dark:border-gorilla-border-strong' : '',
               tokenStore.tokens.spacingDensity === option.id
-                ? 'text-white focus-visible:outline-white dark:text-lava-ink dark:focus-visible:outline-lava-ink'
-                : 'text-zinc-800 hover:bg-zinc-100/80 dark:text-zinc-200 dark:hover:bg-gorilla-hover/80',
+                ? SEGMENT_BTN_ACTIVE
+                : SEGMENT_BTN_IDLE,
             ]"
-            @click="selectSpacing(option.id)"
+            @click="tokenStore.setSpacingDensity(option.id)"
             @keydown="
               handleRadioGroupKeydown(
                 $event,
                 index,
                 TOKEN_SPACING_OPTIONS,
                 spacingRefs,
-                selectSpacing,
+                tokenStore.setSpacingDensity,
               )
             "
           >
-            <Motion
+            <ActivePill
               v-if="tokenStore.tokens.spacingDensity === option.id"
-              as="span"
               :layout-id="spacingPillLayoutId"
-              :transition="SPRING_SEGMENT"
-              data-testid="segmented-active-pill"
-              aria-hidden="true"
-              class="pointer-events-none absolute inset-0 z-0 bg-zinc-900 dark:bg-lava"
             />
             <span class="relative z-10 flex flex-col items-center">
               <span class="text-xs font-medium">{{ option.label }}</span>
@@ -280,26 +236,28 @@ function selectShadow(value: TokenShadowElevation): void {
             :data-testid="`advanced-shadow-option-${option.id}`"
             :aria-checked="tokenStore.tokens.shadowElevation === option.id"
             :tabindex="tokenStore.tokens.shadowElevation === option.id ? 0 : -1"
-            class="relative flex min-h-11 cursor-pointer flex-col items-center justify-center overflow-hidden px-1.5 py-1 text-center transition-colors focus-visible:outline-2 focus-visible:outline-offset-[-2px] focus-visible:outline-zinc-900 dark:focus-visible:outline-lava"
+            class="min-h-11 px-1.5"
             :class="[
+              SEGMENT_BTN_BASE,
               index > 0 ? 'border-l border-zinc-300 dark:border-gorilla-border-strong' : '',
               tokenStore.tokens.shadowElevation === option.id
-                ? 'text-white focus-visible:outline-white dark:text-lava-ink dark:focus-visible:outline-lava-ink'
-                : 'text-zinc-800 hover:bg-zinc-100/80 dark:text-zinc-200 dark:hover:bg-gorilla-hover/80',
+                ? SEGMENT_BTN_ACTIVE
+                : SEGMENT_BTN_IDLE,
             ]"
-            @click="selectShadow(option.id)"
+            @click="tokenStore.setShadowElevation(option.id)"
             @keydown="
-              handleRadioGroupKeydown($event, index, TOKEN_SHADOW_OPTIONS, shadowRefs, selectShadow)
+              handleRadioGroupKeydown(
+                $event,
+                index,
+                TOKEN_SHADOW_OPTIONS,
+                shadowRefs,
+                tokenStore.setShadowElevation,
+              )
             "
           >
-            <Motion
+            <ActivePill
               v-if="tokenStore.tokens.shadowElevation === option.id"
-              as="span"
               :layout-id="shadowPillLayoutId"
-              :transition="SPRING_SEGMENT"
-              data-testid="segmented-active-pill"
-              aria-hidden="true"
-              class="pointer-events-none absolute inset-0 z-0 bg-zinc-900 dark:bg-lava"
             />
             <span class="relative z-10 flex flex-col items-center">
               <span class="text-xs font-medium">{{ option.label }}</span>
@@ -334,7 +292,7 @@ function selectShadow(value: TokenShadowElevation): void {
             type="button"
             data-testid="surface-separation-fix-btn"
             class="inline-flex cursor-pointer items-center border border-amber-800 bg-white px-2.5 py-1 text-[11px] font-semibold text-amber-950 transition-colors hover:bg-amber-100 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-zinc-900 dark:border-amber-400/60 dark:bg-gorilla dark:text-amber-100 dark:hover:bg-gorilla-hover dark:focus-visible:outline-lava"
-            @click="selectShadow('flat')"
+            @click="tokenStore.setShadowElevation('flat')"
           >
             切換為線框
           </button>

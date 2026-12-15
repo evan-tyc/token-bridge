@@ -1,23 +1,26 @@
 <script setup lang="ts">
 import { Bookmark, Check, Heart, Pin, Trash2 } from 'lucide-vue-next';
 import { Motion } from 'motion-v';
-import { nextTick, onBeforeUnmount, ref } from 'vue';
+import { computed, nextTick, onBeforeUnmount, ref } from 'vue';
 import { resolveFontOption, resolveShadowOption, resolveSpacingOption } from '@/constants/tokens';
+import { UI_BTN_PRIMARY_SM } from '@/constants/uiClasses';
 import {
   MAX_LOCAL_BOOKMARKS,
   type RemovedBookmarkPayload,
   useBookmarkStore,
 } from '@/stores/useBookmarkStore';
 import { useTokenStore } from '@/stores/useTokenStore';
-import type { LocalColorBookmark } from '@/types/tokens';
+import type { DesignTokenConfig, LocalColorBookmark } from '@/types/tokens';
 import {
   SPRING_LAYOUT,
   SPRING_SNAPPY,
   animateBookmarkPinPromote,
   animateHeartToggle,
+  clearMotionTempNodes,
   createMotionContext,
   spawnHeartParticles,
 } from '@/utils/motion';
+import { setMapElRef } from '@/utils/rovingFocus';
 import { scrollElementInsideContainer } from '@/utils/scroll';
 import { evaluateWcagChecks } from '@/utils/wcag';
 
@@ -40,6 +43,24 @@ const emit = defineEmits<{
 }>();
 
 const CONFIRM_DELETE_TIMEOUT_MS = 2500;
+const wcagSummaryCache = new WeakMap<
+  DesignTokenConfig,
+  { passCount: number; totalCount: number }
+>();
+
+function getWcagSummary(tokens: DesignTokenConfig): { passCount: number; totalCount: number } {
+  const cached = wcagSummaryCache.get(tokens);
+  if (cached) {
+    return cached;
+  }
+  const results = evaluateWcagChecks(tokens);
+  const summary = {
+    passCount: results.filter((entry) => entry.passAA).length,
+    totalCount: results.length,
+  };
+  wcagSummaryCache.set(tokens, summary);
+  return summary;
+}
 
 const tokenStore = useTokenStore();
 const bookmarkStore = useBookmarkStore();
@@ -56,29 +77,20 @@ let promotedTimer: ReturnType<typeof setTimeout> | null = null;
 let confirmDeleteTimer: ReturnType<typeof setTimeout> | null = null;
 let isUnmounted = false;
 
-function setHeartRef(id: string, el: unknown): void {
-  if (el instanceof HTMLElement) {
-    heartIconRefs.set(id, el);
-  } else {
-    heartIconRefs.delete(id);
-  }
-}
-
-function setHeartButtonRef(id: string, el: unknown): void {
-  if (el instanceof HTMLElement) {
-    heartButtonRefs.set(id, el);
-  } else {
-    heartButtonRefs.delete(id);
-  }
-}
-
-function setPinRef(id: string, el: unknown): void {
-  if (el instanceof HTMLElement) {
-    pinIconRefs.set(id, el);
-  } else {
-    pinIconRefs.delete(id);
-  }
-}
+const bookmarkRows = computed(() =>
+  bookmarkStore.sortedBookmarks.map((item) => {
+    const wcag = getWcagSummary(item.tokens);
+    const font = resolveFontOption(item.tokens.fontFamily).shortLabel;
+    const spacing = resolveSpacingOption(item.tokens.spacingDensity).label;
+    const shadow = resolveShadowOption(item.tokens.shadowElevation).label;
+    return {
+      item,
+      wcag,
+      allPass: wcag.passCount === wcag.totalCount,
+      advancedSummary: `${font} · ${spacing} · ${shadow}`,
+    };
+  }),
+);
 
 function clearPromotedTimer(): void {
   if (promotedTimer !== null) {
@@ -122,22 +134,7 @@ function findScrollableAncestor(el: HTMLElement | null): HTMLElement | null {
   return null;
 }
 
-function scopedId(base: string): string {
-  return props.idPrefix ? `${props.idPrefix}-${base}` : base;
-}
-
-function getWcagSummary(item: LocalColorBookmark): { passCount: number; totalCount: number } {
-  const results = evaluateWcagChecks(item.tokens);
-  const passCount = results.filter((entry) => entry.passAA).length;
-  return { passCount, totalCount: results.length };
-}
-
-function getAdvancedSummary(item: LocalColorBookmark): string {
-  const font = resolveFontOption(item.tokens.fontFamily).shortLabel;
-  const spacing = resolveSpacingOption(item.tokens.spacingDensity).label;
-  const shadow = resolveShadowOption(item.tokens.shadowElevation).label;
-  return `${font} · ${spacing} · ${shadow}`;
-}
+const scopedId = (base: string): string => (props.idPrefix ? `${props.idPrefix}-${base}` : base);
 
 function handleSave(): void {
   clearConfirmDelete();
@@ -193,31 +190,28 @@ async function handleToggleFinal(id: string): Promise<void> {
   }
 
   await nextTick();
-  if (isUnmounted) {
+  if (isUnmounted || !updated.isFinal) {
     return;
   }
 
-  if (updated.isFinal) {
-    const pinnedCard = listRef.value
-      ? (Array.from(
-          listRef.value.querySelectorAll<HTMLElement>('[data-testid="bookmark-card"]'),
-        ).find((el) => el.dataset.bookmarkId === id) ?? null)
-      : null;
-    const badgeEl =
-      pinnedCard?.querySelector<HTMLElement>('[data-testid="bookmark-final-badge"]') ?? null;
-    motionCtx.add(() => {
-      animateBookmarkPinPromote(pinnedCard, badgeEl, pinIconRefs.get(id) ?? null);
-    });
+  const pinnedCard = listRef.value
+    ? (Array.from(
+        listRef.value.querySelectorAll<HTMLElement>('[data-testid="bookmark-card"]'),
+      ).find((el) => el.dataset.bookmarkId === id) ?? null)
+    : null;
+  const badgeEl =
+    pinnedCard?.querySelector<HTMLElement>('[data-testid="bookmark-final-badge"]') ?? null;
+  motionCtx.add(() => {
+    animateBookmarkPinPromote(pinnedCard, badgeEl, pinIconRefs.get(id) ?? null);
+  });
 
-    if (listSectionRef.value) {
-      const scrollContainer = findScrollableAncestor(listSectionRef.value);
-      if (
-        scrollContainer &&
-        listSectionRef.value.getBoundingClientRect().top <
-          scrollContainer.getBoundingClientRect().top
-      ) {
-        scrollElementInsideContainer(scrollContainer, listSectionRef.value, 12);
-      }
+  if (listSectionRef.value) {
+    const scrollContainer = findScrollableAncestor(listSectionRef.value);
+    if (
+      scrollContainer &&
+      listSectionRef.value.getBoundingClientRect().top < scrollContainer.getBoundingClientRect().top
+    ) {
+      scrollElementInsideContainer(scrollContainer, listSectionRef.value, 12);
     }
   }
 }
@@ -251,11 +245,9 @@ onBeforeUnmount(() => {
   clearConfirmDelete();
   motionCtx.revert();
   for (const btn of heartButtonRefs.values()) {
-    btn.querySelectorAll('[data-motion-temp]').forEach((node) => node.remove());
+    clearMotionTempNodes(btn);
   }
-  if (listRef.value) {
-    listRef.value.querySelectorAll('[data-motion-temp]').forEach((node) => node.remove());
-  }
+  clearMotionTempNodes(listRef.value);
 });
 </script>
 
@@ -300,7 +292,7 @@ onBeforeUnmount(() => {
           :class="
             bookmarkStore.isAtLimit
               ? 'cursor-not-allowed border-zinc-300 bg-zinc-100 text-zinc-400 dark:border-gorilla-divider dark:bg-gorilla-disabled dark:text-zinc-500'
-              : 'cursor-pointer border-zinc-900 bg-zinc-900 text-white hover:bg-zinc-800 dark:border-lava dark:bg-lava dark:text-lava-ink dark:hover:bg-lava-hover'
+              : `cursor-pointer ${UI_BTN_PRIMARY_SM}`
           "
         >
           {{ bookmarkStore.isAtLimit ? '已達 12 筆上限，請先刪除舊書籤' : '儲存目前配色為書籤' }}
@@ -316,7 +308,7 @@ onBeforeUnmount(() => {
       <h3 :id="scopedId('bookmarks-list-heading')" class="sr-only">已儲存書籤清單</h3>
 
       <div
-        v-if="bookmarkStore.sortedBookmarks.length === 0"
+        v-if="bookmarkRows.length === 0"
         data-testid="bookmarks-empty-state"
         class="border border-dashed border-zinc-300 bg-zinc-50 px-3 py-6 text-center dark:border-gorilla-border-strong dark:bg-gorilla-recess"
       >
@@ -328,7 +320,7 @@ onBeforeUnmount(() => {
 
       <div v-else ref="listRef" class="space-y-2.5" data-testid="bookmarks-list">
         <Motion
-          v-for="item in bookmarkStore.sortedBookmarks"
+          v-for="{ item, wcag, allPass, advancedSummary } in bookmarkRows"
           :key="item.id"
           as="article"
           layout
@@ -358,7 +350,7 @@ onBeforeUnmount(() => {
                 </span>
               </div>
               <p class="mt-0.5 font-mono text-[11px] text-zinc-500 dark:text-gorilla-muted">
-                {{ getAdvancedSummary(item) }} · {{ item.tokens.radiusPx }}px /
+                {{ advancedSummary }} · {{ item.tokens.radiusPx }}px /
                 {{ item.tokens.fontSizeBasePx }}px
               </p>
             </div>
@@ -366,12 +358,12 @@ onBeforeUnmount(() => {
             <span
               class="shrink-0 px-1.5 py-0.5 font-mono text-[10px] font-semibold tabular-nums"
               :class="
-                getWcagSummary(item).passCount === getWcagSummary(item).totalCount
+                allPass
                   ? 'bg-emerald-50 text-emerald-800 dark:bg-emerald-950/70 dark:text-emerald-300'
                   : 'bg-red-50 text-red-700 dark:bg-red-950/70 dark:text-red-300'
               "
             >
-              {{ getWcagSummary(item).passCount }}/{{ getWcagSummary(item).totalCount }} AA
+              {{ wcag.passCount }}/{{ wcag.totalCount }} AA
             </span>
           </div>
 
@@ -400,7 +392,7 @@ onBeforeUnmount(() => {
             </button>
 
             <button
-              :ref="(el) => setHeartButtonRef(item.id, el)"
+              :ref="(el) => setMapElRef(heartButtonRefs, item.id, el)"
               type="button"
               data-testid="bookmark-like-btn"
               :aria-pressed="item.liked"
@@ -414,7 +406,7 @@ onBeforeUnmount(() => {
               "
               @click="handleToggleLike(item.id)"
             >
-              <span :ref="(el) => setHeartRef(item.id, el)" class="inline-flex">
+              <span :ref="(el) => setMapElRef(heartIconRefs, item.id, el)" class="inline-flex">
                 <Heart
                   class="h-3.5 w-3.5"
                   :class="item.liked ? 'fill-current' : ''"
@@ -439,7 +431,7 @@ onBeforeUnmount(() => {
               "
               @click="handleToggleFinal(item.id)"
             >
-              <span :ref="(el) => setPinRef(item.id, el)" class="inline-flex">
+              <span :ref="(el) => setMapElRef(pinIconRefs, item.id, el)" class="inline-flex">
                 <Pin class="h-3.5 w-3.5" aria-hidden="true" />
               </span>
             </button>

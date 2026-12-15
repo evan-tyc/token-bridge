@@ -6,9 +6,8 @@ import AppToast from '@/components/common/AppToast.vue';
 import HelpModal from '@/components/common/HelpModal.vue';
 import InteractiveTourOverlay from '@/components/common/InteractiveTourOverlay.vue';
 import ControlPanelTabs from '@/components/controls/ControlPanelTabs.vue';
-import LocalBookmarksPanel from '@/components/controls/LocalBookmarksPanel.vue';
-import TokenControlPanel from '@/components/controls/TokenControlPanel.vue';
 import ExportCodeModal from '@/components/export/ExportCodeModal.vue';
+import ControlPanelBody from '@/components/layout/ControlPanelBody.vue';
 import MobileControlDrawer from '@/components/layout/MobileControlDrawer.vue';
 import WorkbenchHeader from '@/components/layout/WorkbenchHeader.vue';
 import PreviewStage from '@/components/preview/PreviewStage.vue';
@@ -43,6 +42,24 @@ interface ToastState {
   onAction?: () => void;
 }
 
+function createManagedTimer() {
+  let id: ReturnType<typeof setTimeout> | null = null;
+  const clear = () => {
+    if (id !== null) {
+      clearTimeout(id);
+      id = null;
+    }
+  };
+  const schedule = (fn: () => void, ms: number) => {
+    clear();
+    id = setTimeout(() => {
+      id = null;
+      fn();
+    }, ms);
+  };
+  return { clear, schedule };
+}
+
 const tokenStore = useTokenStore();
 const bookmarkStore = useBookmarkStore();
 const themeStore = useWorkbenchThemeStore();
@@ -51,6 +68,7 @@ const isExportOpen = ref(false);
 const isHelpOpen = ref(false);
 const isTourOpen = ref(false);
 const tourPreviousTab = ref<WorkbenchControlTab | null>(null);
+const tourReturnFocusEl = ref<HTMLElement | null>(null);
 const isDrawerOpen = ref(false);
 const isDrawerExpanded = ref(false);
 const desktopAsideRef = ref<HTMLElement | null>(null);
@@ -66,10 +84,10 @@ const presetScanEvent = ref<PresetScanAnimationEvent | null>(null);
 const hasActiveShareQueryParam = ref(false);
 let presetScanNonce = 0;
 let toastSequence = 0;
-let toastTimer: ReturnType<typeof setTimeout> | null = null;
-let highlightTimer: ReturnType<typeof setTimeout> | null = null;
-let anchorTimer: ReturnType<typeof setTimeout> | null = null;
 let desktopMediaQuery: MediaQueryList | null = null;
+const toastTimer = createManagedTimer();
+const highlightTimer = createManagedTimer();
+const anchorTimer = createManagedTimer();
 
 function resolveIsDesktopViewport(): boolean {
   if (typeof window === 'undefined' || typeof window.matchMedia !== 'function') {
@@ -79,7 +97,16 @@ function resolveIsDesktopViewport(): boolean {
 }
 
 const isDesktopViewport = ref(resolveIsDesktopViewport());
-
+const hasOpenModal = computed(() => isExportOpen.value || isHelpOpen.value || isTourOpen.value);
+const wcagTotalCount = computed(() => tokenStore.wcagResults.length);
+const wcagBadgeText = computed(() =>
+  tokenStore.wcagFailCount > 0
+    ? `${tokenStore.wcagFailCount} 項未通過`
+    : `${wcagTotalCount.value}/${wcagTotalCount.value} 通過`,
+);
+const wcagBadgeTone = computed<'danger' | 'success'>(() =>
+  tokenStore.wcagFailCount > 0 ? 'danger' : 'success',
+);
 const toastOffsetClass = computed(() => {
   if (hasOpenModal.value) {
     return 'inset-x-3 top-3 sm:inset-x-auto sm:top-4 sm:right-5';
@@ -92,38 +119,18 @@ const toastOffsetClass = computed(() => {
   return 'inset-x-3 bottom-[calc(5.25rem+env(safe-area-inset-bottom,0px))] sm:inset-x-auto sm:right-5 lg:bottom-5';
 });
 
-const wcagTotalCount = computed(() => tokenStore.wcagResults.length);
-const wcagBadgeText = computed(() =>
-  tokenStore.wcagFailCount > 0
-    ? `${tokenStore.wcagFailCount} 項未通過`
-    : `${wcagTotalCount.value}/${wcagTotalCount.value} 通過`,
-);
-const wcagBadgeTone = computed<'danger' | 'success'>(() =>
-  tokenStore.wcagFailCount > 0 ? 'danger' : 'success',
-);
-const hasOpenModal = computed(() => isExportOpen.value || isHelpOpen.value || isTourOpen.value);
-
-function getHelpButtonEl(): HTMLElement | null {
-  if (typeof document === 'undefined') {
-    return null;
-  }
-  return document.querySelector<HTMLElement>('[data-testid="header-help-btn"]');
-}
-
-function openExportModal(): void {
-  isHelpOpen.value = false;
+function openModal(target: 'export' | 'help'): void {
   isTourOpen.value = false;
-  isExportOpen.value = true;
-}
-
-function openHelpModal(): void {
-  isExportOpen.value = false;
-  isTourOpen.value = false;
-  isHelpOpen.value = true;
+  isExportOpen.value = target === 'export';
+  isHelpOpen.value = target === 'help';
 }
 
 async function startDesktopTour(): Promise<void> {
   tourPreviousTab.value = activeControlTab.value;
+  tourReturnFocusEl.value =
+    typeof document !== 'undefined'
+      ? document.querySelector<HTMLElement>('[data-testid="header-help-btn"]')
+      : null;
   isExportOpen.value = false;
   isHelpOpen.value = false;
   await nextTick();
@@ -154,13 +161,6 @@ function closeDesktopTour(completed = false): void {
   }
 }
 
-function clearToastTimer(): void {
-  if (toastTimer !== null) {
-    clearTimeout(toastTimer);
-    toastTimer = null;
-  }
-}
-
 function showToast(
   message: string,
   options?: {
@@ -173,13 +173,12 @@ function showToast(
     boundRevision?: number;
   },
 ): void {
-  const nextKind: ToastKind = options?.kind ?? 'notice';
   const duration = options?.persistent ? null : (options?.durationMs ?? 2400);
-  clearToastTimer();
+  toastTimer.clear();
   toastSequence += 1;
   toastState.value = {
     id: toastSequence,
-    kind: nextKind,
+    kind: options?.kind ?? 'notice',
     message,
     actionLabel: options?.actionLabel,
     dismissible: options?.dismissible,
@@ -187,39 +186,16 @@ function showToast(
     boundRevision: options?.boundRevision,
     onAction: options?.onAction,
   };
-  if (duration === null) {
-    return;
+  if (duration !== null) {
+    toastTimer.schedule(() => {
+      toastState.value = null;
+    }, duration);
   }
-  toastTimer = setTimeout(() => {
-    toastState.value = null;
-    toastTimer = null;
-  }, duration);
 }
 
 function dismissToast(): void {
-  clearToastTimer();
+  toastTimer.clear();
   toastState.value = null;
-}
-
-function handleToastAction(): void {
-  const action = toastState.value?.onAction;
-  if (action) {
-    action();
-  }
-}
-
-function handleExportCopied(format: ExportFormat): void {
-  const { label } = getExportFormatMeta(format);
-  showToast(`已複製 ${label}`);
-}
-
-function handleExportDownloaded(format: ExportFormat): void {
-  const { filename } = getExportFormatMeta(format);
-  showToast(`已下載 ${filename}`);
-}
-
-function handleShareUrlCopied(): void {
-  showToast('已複製分享配色連結');
 }
 
 function showUndoToast(message: string): void {
@@ -229,9 +205,7 @@ function showUndoToast(message: string): void {
     dismissible: true,
     durationMs: 4000,
     boundRevision: tokenStore.historyRevision,
-    onAction: () => {
-      handleUndo();
-    },
+    onAction: handleUndo,
   });
 }
 
@@ -243,29 +217,20 @@ watch(
       hasActiveShareQueryParam.value = false;
     }
     if (toastState.value?.kind === 'undo' && toastState.value.boundRevision !== revision) {
-      clearToastTimer();
-      toastState.value = null;
+      dismissToast();
     }
   },
 );
 
-function clearHighlightTimer(): void {
-  if (highlightTimer !== null) {
-    clearTimeout(highlightTimer);
-    highlightTimer = null;
-  }
-}
-
 function flashChangedColorKeys(keys: readonly TokenColorKey[] | undefined): void {
-  clearHighlightTimer();
+  highlightTimer.clear();
   if (!keys || keys.length === 0) {
     highlightedColorKeys.value = [];
     return;
   }
   highlightedColorKeys.value = [...keys];
-  highlightTimer = setTimeout(() => {
+  highlightTimer.schedule(() => {
     highlightedColorKeys.value = [];
-    highlightTimer = null;
   }, 1400);
 }
 
@@ -289,19 +254,10 @@ function handleReset(): void {
   }
 }
 
-function clearAnchorTimer(): void {
-  if (anchorTimer !== null) {
-    clearTimeout(anchorTimer);
-    anchorTimer = null;
-  }
-}
-
 function pulseWcagAnchor(): void {
-  clearAnchorTimer();
   isWcagAnchored.value = true;
-  anchorTimer = setTimeout(() => {
+  anchorTimer.schedule(() => {
     isWcagAnchored.value = false;
-    anchorTimer = null;
   }, 800);
 }
 
@@ -336,10 +292,7 @@ function isTextInputElement(el: EventTarget | null): boolean {
   if (el.isContentEditable || el.tagName === 'TEXTAREA' || el.tagName === 'SELECT') {
     return true;
   }
-  if (el instanceof HTMLInputElement) {
-    return TEXT_INPUT_TYPES.has(el.type.toLowerCase());
-  }
-  return false;
+  return el instanceof HTMLInputElement && TEXT_INPUT_TYPES.has(el.type.toLowerCase());
 }
 
 function handleGlobalKeydown(event: KeyboardEvent): void {
@@ -354,7 +307,7 @@ function handleGlobalKeydown(event: KeyboardEvent): void {
 
   if (event.key === '?' && !event.ctrlKey && !event.metaKey && !event.altKey && !event.repeat) {
     event.preventDefault();
-    openHelpModal();
+    openModal('help');
     return;
   }
 
@@ -364,11 +317,10 @@ function handleGlobalKeydown(event: KeyboardEvent): void {
 
   const key = event.key.toLowerCase();
   if (key === 'z' && !event.shiftKey) {
-    if (!tokenStore.canUndo) {
-      return;
+    if (tokenStore.canUndo) {
+      event.preventDefault();
+      handleUndo();
     }
-    event.preventDefault();
-    handleUndo();
     return;
   }
 
@@ -408,23 +360,14 @@ function handleToggleTheme(event?: MouseEvent): void {
       }
     }
   }
-
-  runCircularThemeTransition(() => {
-    themeStore.toggleTheme();
-  }, origin);
+  runCircularThemeTransition(() => themeStore.toggleTheme(), origin);
 }
 
 function handleWcagFixed(outcome: WcagFixOutcome): void {
-  if (outcome.kind === 'dualBackground') {
-    flashChangedColorKeys(outcome.changedKeys);
-  } else if (outcome.changedKeys) {
+  if (outcome.changedKeys) {
     flashChangedColorKeys(outcome.changedKeys);
   }
   showUndoToast(outcome.message);
-}
-
-function handleBookmarkSaved(bookmark: LocalColorBookmark): void {
-  showToast(`已儲存書籤「${bookmark.name}」`);
 }
 
 function handleBookmarkApplied(bookmark: LocalColorBookmark): void {
@@ -433,18 +376,6 @@ function handleBookmarkApplied(bookmark: LocalColorBookmark): void {
   } else {
     showToast(`目前配色已與「${bookmark.name}」相同`);
   }
-}
-
-function handleBookmarkToggledLike(bookmark: LocalColorBookmark): void {
-  showToast(bookmark.liked ? `已標記喜愛「${bookmark.name}」` : `已取消喜愛「${bookmark.name}」`);
-}
-
-function handleBookmarkToggledFinal(bookmark: LocalColorBookmark): void {
-  showToast(
-    bookmark.isFinal
-      ? `已將「${bookmark.name}」設為唯一定案並置頂`
-      : `已取消「${bookmark.name}」唯一定案`,
-  );
 }
 
 function handleRestoreBookmark(payload: RemovedBookmarkPayload): void {
@@ -462,28 +393,21 @@ function handleBookmarkRemoved(payload: RemovedBookmarkPayload): void {
     actionLabel: '復原',
     dismissible: true,
     durationMs: 5000,
-    onAction: () => {
-      handleRestoreBookmark(payload);
-    },
+    onAction: () => handleRestoreBookmark(payload),
   });
 }
 
-function handleBookmarkLimitReached(): void {
-  showToast('已達 12 筆書籤上限，請先刪除舊書籤後再儲存。', { durationMs: 3200 });
-}
-
-function openMobileDrawer(): void {
-  lastDrawerTriggerEl.value = mobileTriggerRef.value;
-  pendingDrawerAnchorId.value = null;
+function openMobileDrawer(atWcag = false): void {
+  if (atWcag) {
+    activeControlTab.value = 'controls';
+    lastDrawerTriggerEl.value = mobileWcagTriggerRef.value;
+    pendingDrawerAnchorId.value = 'mobile-drawer-section-wcag-heading';
+    pulseWcagAnchor();
+  } else {
+    lastDrawerTriggerEl.value = mobileTriggerRef.value;
+    pendingDrawerAnchorId.value = null;
+  }
   isDrawerOpen.value = true;
-}
-
-function openMobileDrawerAtWcag(): void {
-  activeControlTab.value = 'controls';
-  lastDrawerTriggerEl.value = mobileWcagTriggerRef.value;
-  pendingDrawerAnchorId.value = 'mobile-drawer-section-wcag-heading';
-  isDrawerOpen.value = true;
-  pulseWcagAnchor();
 }
 
 async function handleMobileDrawerWcagAnchor(): Promise<void> {
@@ -531,9 +455,9 @@ onMounted(() => {
 });
 
 onBeforeUnmount(() => {
-  clearToastTimer();
-  clearHighlightTimer();
-  clearAnchorTimer();
+  toastTimer.clear();
+  highlightTimer.clear();
+  anchorTimer.clear();
   desktopMediaQuery?.removeEventListener('change', handleDesktopMediaChange);
   window.removeEventListener('keydown', handleGlobalKeydown);
 });
@@ -556,8 +480,8 @@ defineExpose({ showToast });
         :redo-label="tokenStore.nextRedoLabel"
         :can-reset="!tokenStore.isDefaultTokens"
         :workbench-theme="themeStore.theme"
-        @open-help="openHelpModal"
-        @open-export="openExportModal"
+        @open-help="openModal('help')"
+        @open-export="openModal('export')"
         @toggle-theme="handleToggleTheme"
         @undo="handleUndo"
         @redo="handleRedo"
@@ -582,30 +506,32 @@ defineExpose({ showToast });
             data-testid="desktop-aside-scroll"
             class="min-h-0 flex-1 overflow-x-hidden overflow-y-auto overscroll-contain [scrollbar-gutter:stable]"
           >
-            <div
-              v-if="activeControlTab === 'controls'"
-              id="tabpanel-controls"
-              role="tabpanel"
-              aria-labelledby="tab-controls"
-            >
-              <TokenControlPanel
-                :highlighted-keys="highlightedColorKeys"
-                :wcag-anchored="isWcagAnchored"
-                @preset-applied="handlePresetApplied"
-                @wcag-fixed="handleWcagFixed"
-              />
-            </div>
-
-            <div v-else id="tabpanel-bookmarks" role="tabpanel" aria-labelledby="tab-bookmarks">
-              <LocalBookmarksPanel
-                @saved="handleBookmarkSaved"
-                @applied="handleBookmarkApplied"
-                @toggled-like="handleBookmarkToggledLike"
-                @toggled-final="handleBookmarkToggledFinal"
-                @removed="handleBookmarkRemoved"
-                @limit-reached="handleBookmarkLimitReached"
-              />
-            </div>
+            <ControlPanelBody
+              :active-tab="activeControlTab"
+              :highlighted-keys="highlightedColorKeys"
+              :wcag-anchored="isWcagAnchored"
+              @preset-applied="handlePresetApplied"
+              @wcag-fixed="handleWcagFixed"
+              @saved="(bm) => showToast(`已儲存書籤「${bm.name}」`)"
+              @applied="handleBookmarkApplied"
+              @toggled-like="
+                (bm) =>
+                  showToast(bm.liked ? `已標記喜愛「${bm.name}」` : `已取消喜愛「${bm.name}」`)
+              "
+              @toggled-final="
+                (bm) =>
+                  showToast(
+                    bm.isFinal
+                      ? `已將「${bm.name}」設為唯一定案並置頂`
+                      : `已取消「${bm.name}」唯一定案`,
+                  )
+              "
+              @removed="handleBookmarkRemoved"
+              @limit-reached="
+                () =>
+                  showToast('已達 12 筆書籤上限，請先刪除舊書籤後再儲存。', { durationMs: 3200 })
+              "
+            />
           </div>
         </aside>
         <main
@@ -629,7 +555,7 @@ defineExpose({ showToast });
             :aria-expanded="isDrawerOpen"
             aria-controls="mobile-control-drawer"
             class="flex min-h-11 flex-1 cursor-pointer items-center gap-2 bg-zinc-900 px-3.5 py-2 text-xs font-medium text-white transition-colors hover:bg-zinc-800 focus-visible:outline-2 focus-visible:outline-offset-[-2px] focus-visible:outline-white dark:bg-lava dark:text-lava-ink dark:hover:bg-lava-hover dark:focus-visible:outline-lava-ink"
-            @click="openMobileDrawer"
+            @click="openMobileDrawer(false)"
           >
             <SlidersHorizontal class="h-4 w-4 shrink-0" aria-hidden="true" />
             <span>調色與檢核</span>
@@ -647,7 +573,7 @@ defineExpose({ showToast });
                 ? 'bg-red-700 text-white dark:bg-red-600'
                 : 'bg-emerald-800 text-white dark:bg-emerald-700'
             "
-            @click="openMobileDrawerAtWcag"
+            @click="openMobileDrawer(true)"
           >
             {{ wcagBadgeText }}
           </button>
@@ -680,49 +606,46 @@ defineExpose({ showToast });
           />
         </template>
 
-        <div
-          v-if="activeControlTab === 'controls'"
-          id="mobile-drawer-tabpanel-controls"
-          role="tabpanel"
-          aria-labelledby="mobile-drawer-tab-controls"
-        >
-          <TokenControlPanel
-            id-prefix="mobile-drawer"
-            :highlighted-keys="highlightedColorKeys"
-            :wcag-anchored="isWcagAnchored"
-            :show-mobile-reset="true"
-            :can-reset="!tokenStore.isDefaultTokens"
-            @preset-applied="handlePresetApplied"
-            @wcag-fixed="handleWcagFixed"
-            @reset="handleReset"
-          />
-        </div>
-
-        <div
-          v-else
-          id="mobile-drawer-tabpanel-bookmarks"
-          role="tabpanel"
-          aria-labelledby="mobile-drawer-tab-bookmarks"
-        >
-          <LocalBookmarksPanel
-            id-prefix="mobile-drawer"
-            @saved="handleBookmarkSaved"
-            @applied="handleBookmarkApplied"
-            @toggled-like="handleBookmarkToggledLike"
-            @toggled-final="handleBookmarkToggledFinal"
-            @removed="handleBookmarkRemoved"
-            @limit-reached="handleBookmarkLimitReached"
-          />
-        </div>
+        <ControlPanelBody
+          :active-tab="activeControlTab"
+          id-prefix="mobile-drawer"
+          tab-test-id-prefix="mobile-drawer-tab"
+          :highlighted-keys="highlightedColorKeys"
+          :wcag-anchored="isWcagAnchored"
+          :show-mobile-reset="true"
+          :can-reset="!tokenStore.isDefaultTokens"
+          @preset-applied="handlePresetApplied"
+          @wcag-fixed="handleWcagFixed"
+          @reset="handleReset"
+          @saved="(bm) => showToast(`已儲存書籤「${bm.name}」`)"
+          @applied="handleBookmarkApplied"
+          @toggled-like="
+            (bm) => showToast(bm.liked ? `已標記喜愛「${bm.name}」` : `已取消喜愛「${bm.name}」`)
+          "
+          @toggled-final="
+            (bm) =>
+              showToast(
+                bm.isFinal
+                  ? `已將「${bm.name}」設為唯一定案並置頂`
+                  : `已取消「${bm.name}」唯一定案`,
+              )
+          "
+          @removed="handleBookmarkRemoved"
+          @limit-reached="
+            () => showToast('已達 12 筆書籤上限，請先刪除舊書籤後再儲存。', { durationMs: 3200 })
+          "
+        />
       </MobileControlDrawer>
 
       <ExportCodeModal
         :open="isExportOpen"
         :tokens="tokenStore.tokens"
         @close="isExportOpen = false"
-        @copied="handleExportCopied"
-        @downloaded="handleExportDownloaded"
-        @share-copied="handleShareUrlCopied"
+        @copied="(fmt: ExportFormat) => showToast(`已複製 ${getExportFormatMeta(fmt).label}`)"
+        @downloaded="
+          (fmt: ExportFormat) => showToast(`已下載 ${getExportFormatMeta(fmt).filename}`)
+        "
+        @share-copied="() => showToast('已複製分享配色連結')"
       />
 
       <HelpModal :open="isHelpOpen" @close="isHelpOpen = false" @start-tour="startDesktopTour" />
@@ -732,7 +655,7 @@ defineExpose({ showToast });
         :open="isTourOpen"
         :steps="DESKTOP_TOUR_STEPS"
         :prepare-step="prepareTourStep"
-        :return-focus-el="getHelpButtonEl()"
+        :return-focus-el="tourReturnFocusEl"
         @close="closeDesktopTour(false)"
         @complete="closeDesktopTour(true)"
       />
@@ -746,7 +669,7 @@ defineExpose({ showToast });
         :action-label="toastState?.actionLabel"
         :dismissible="toastState?.dismissible ?? false"
         :offset-class="toastOffsetClass"
-        @action="handleToastAction"
+        @action="toastState?.onAction?.()"
         @dismiss="dismissToast"
       />
     </div>

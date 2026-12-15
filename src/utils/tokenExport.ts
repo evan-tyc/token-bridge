@@ -52,56 +52,7 @@ export const EXPORT_FORMATS: readonly ExportFormatMeta[] = [
 
 /** 依匯出格式識別碼取得對應中繼資料 */
 export function getExportFormatMeta(format: ExportFormat): ExportFormatMeta {
-  const matched = EXPORT_FORMATS.find((item) => item.id === format);
-  return matched ?? EXPORT_FORMATS[0]!;
-}
-
-/** 依表面材質與卡片表面明暗解析卡片邊框 CSS 宣告 */
-export function resolveCardBorderCss(config: DesignTokenConfig): string {
-  const option = resolveShadowOption(config.shadowElevation);
-  const isDarkSurface = detectDarkSurface(config.colors.surface);
-  const opacity = isDarkSurface ? option.darkBorderOpacity : option.lightBorderOpacity;
-
-  if (opacity <= 0) {
-    return '1px solid transparent';
-  }
-
-  const baseHex =
-    isDarkSurface && option.usePrimaryTextForDarkBorder
-      ? config.colors.textPrimary
-      : config.colors.textMuted;
-  const rgb = parseHexToRgb(normalizeHexColor(baseHex) ?? baseHex);
-
-  if (!rgb) {
-    return `${option.borderWidthPx}px solid transparent`;
-  }
-
-  return `${option.borderWidthPx}px solid rgb(${rgb.r} ${rgb.g} ${rgb.b} / ${opacity})`;
-}
-
-/** 將 Token 設定映射為右欄預覽舞台專用的局部 `--preview-*` CSS 變數 */
-export function toPreviewCssVars(config: DesignTokenConfig): Record<string, string> {
-  const fontOption = resolveFontOption(config.fontFamily);
-  const spacingOption = resolveSpacingOption(config.spacingDensity);
-  const shadowOption = resolveShadowOption(config.shadowElevation);
-  const isDarkSurface = detectDarkSurface(config.colors.surface);
-
-  return {
-    '--preview-primary': config.colors.primary,
-    '--preview-secondary': config.colors.secondary,
-    '--preview-background': config.colors.background,
-    '--preview-surface': config.colors.surface,
-    '--preview-text-primary': config.colors.textPrimary,
-    '--preview-text-muted': config.colors.textMuted,
-    '--preview-on-primary': resolveOnPrimaryHex(config.primaryTextMode),
-    '--preview-radius-base': `${config.radiusPx}px`,
-    '--preview-text-base': `${config.fontSizeBasePx}px`,
-    '--preview-font-sans': fontOption.cssStack,
-    '--preview-spacing': `${spacingOption.unitPx}px`,
-    '--preview-spacing-scale': String(spacingOption.scale),
-    '--preview-shadow-card': isDarkSurface ? shadowOption.darkCss : shadowOption.lightCss,
-    '--preview-border-card': resolveCardBorderCss(config),
-  };
+  return EXPORT_FORMATS.find((item) => item.id === format) ?? EXPORT_FORMATS[0]!;
 }
 
 function detectDarkSurface(surfaceHex: string): boolean {
@@ -112,52 +63,96 @@ function detectDarkSurface(surfaceHex: string): boolean {
   }
 }
 
-/** 依卡片表面（surface）明暗衍生高對比語意與狀態橫幅變數，支援深色主題自動適應 */
-export function toPreviewSurfaceSemanticVars(surfaceHex: string): Record<string, string> {
-  if (detectDarkSurface(surfaceHex)) {
-    return {
-      '--preview-danger-border': '#F87171',
-      '--preview-danger-text': '#FEE2E2',
-      '--preview-banner-success-stripe': '#4ADE80',
-      '--preview-banner-success-bg': '#052E16',
-      '--preview-banner-success-border': '#166534',
-      '--preview-banner-success-text': '#DCFCE7',
-      '--preview-banner-warning-stripe': '#FBBF24',
-      '--preview-banner-warning-bg': '#451A03',
-      '--preview-banner-warning-border': '#92400E',
-      '--preview-banner-warning-text': '#FEF3C7',
-      '--preview-banner-error-stripe': '#F87171',
-      '--preview-banner-error-bg': '#450A0A',
-      '--preview-banner-error-border': '#991B1B',
-      '--preview-banner-error-text': '#FEE2E2',
-    };
+function resolveCardBorderFromVisuals(
+  config: DesignTokenConfig,
+  option: ReturnType<typeof resolveShadowOption>,
+  isDarkSurface: boolean,
+): string {
+  const opacity = isDarkSurface ? option.darkBorderOpacity : option.lightBorderOpacity;
+  if (opacity <= 0) {
+    return '1px solid transparent';
   }
-
-  return {
-    '--preview-danger-border': '#DC2626',
-    '--preview-danger-text': '#991B1B',
-    '--preview-banner-success-stripe': '#15803D',
-    '--preview-banner-success-bg': '#F0FDF4',
-    '--preview-banner-success-border': '#BBF7D0',
-    '--preview-banner-success-text': '#14532D',
-    '--preview-banner-warning-stripe': '#B45309',
-    '--preview-banner-warning-bg': '#FFFBEB',
-    '--preview-banner-warning-border': '#FDE68A',
-    '--preview-banner-warning-text': '#78350F',
-    '--preview-banner-error-stripe': '#B91C1C',
-    '--preview-banner-error-bg': '#FEF2F2',
-    '--preview-banner-error-border': '#FECACA',
-    '--preview-banner-error-text': '#7F1D1D',
-  };
+  const baseHex =
+    isDarkSurface && option.usePrimaryTextForDarkBorder
+      ? config.colors.textPrimary
+      : config.colors.textMuted;
+  const rgb = parseHexToRgb(normalizeHexColor(baseHex) ?? baseHex);
+  return rgb
+    ? `${option.borderWidthPx}px solid rgb(${rgb.r} ${rgb.g} ${rgb.b} / ${opacity})`
+    : `${option.borderWidthPx}px solid transparent`;
 }
 
-function buildStandardTokenEntries(config: DesignTokenConfig): Array<[string, string]> {
+/** 依表面材質與卡片表面明暗解析卡片邊框 CSS 宣告 */
+export function resolveCardBorderCss(config: DesignTokenConfig): string {
+  return resolveCardBorderFromVisuals(
+    config,
+    resolveShadowOption(config.shadowElevation),
+    detectDarkSurface(config.colors.surface),
+  );
+}
+
+function resolveTokenVisuals(config: DesignTokenConfig) {
   const fontOption = resolveFontOption(config.fontFamily);
   const spacingOption = resolveSpacingOption(config.spacingDensity);
   const shadowOption = resolveShadowOption(config.shadowElevation);
-  const shadowCss = detectDarkSurface(config.colors.surface)
-    ? shadowOption.darkCss
-    : shadowOption.lightCss;
+  const isDarkSurface = detectDarkSurface(config.colors.surface);
+  const onPrimary = resolveOnPrimaryHex(config.primaryTextMode);
+  const shadowCss = isDarkSurface ? shadowOption.darkCss : shadowOption.lightCss;
+  const borderCss = resolveCardBorderFromVisuals(config, shadowOption, isDarkSurface);
+  return { fontOption, spacingOption, shadowOption, onPrimary, shadowCss, borderCss };
+}
+
+/** 將 Token 設定映射為右欄預覽舞台專用的局部 `--preview-*` CSS 變數 */
+export function toPreviewCssVars(config: DesignTokenConfig): Record<string, string> {
+  const { fontOption, spacingOption, onPrimary, shadowCss, borderCss } =
+    resolveTokenVisuals(config);
+
+  return {
+    '--preview-primary': config.colors.primary,
+    '--preview-secondary': config.colors.secondary,
+    '--preview-background': config.colors.background,
+    '--preview-surface': config.colors.surface,
+    '--preview-text-primary': config.colors.textPrimary,
+    '--preview-text-muted': config.colors.textMuted,
+    '--preview-on-primary': onPrimary,
+    '--preview-radius-base': `${config.radiusPx}px`,
+    '--preview-text-base': `${config.fontSizeBasePx}px`,
+    '--preview-font-sans': fontOption.cssStack,
+    '--preview-spacing': `${spacingOption.unitPx}px`,
+    '--preview-spacing-scale': String(spacingOption.scale),
+    '--preview-shadow-card': shadowCss,
+    '--preview-border-card': borderCss,
+  };
+}
+
+const SURFACE_SEMANTIC_TABLE: ReadonlyArray<readonly [string, string, string]> = [
+  ['--preview-danger-border', '#DC2626', '#F87171'],
+  ['--preview-danger-text', '#991B1B', '#FEE2E2'],
+  ['--preview-banner-success-stripe', '#15803D', '#4ADE80'],
+  ['--preview-banner-success-bg', '#F0FDF4', '#052E16'],
+  ['--preview-banner-success-border', '#BBF7D0', '#166534'],
+  ['--preview-banner-success-text', '#14532D', '#DCFCE7'],
+  ['--preview-banner-warning-stripe', '#B45309', '#FBBF24'],
+  ['--preview-banner-warning-bg', '#FFFBEB', '#451A03'],
+  ['--preview-banner-warning-border', '#FDE68A', '#92400E'],
+  ['--preview-banner-warning-text', '#78350F', '#FEF3C7'],
+  ['--preview-banner-error-stripe', '#B91C1C', '#F87171'],
+  ['--preview-banner-error-bg', '#FEF2F2', '#450A0A'],
+  ['--preview-banner-error-border', '#FECACA', '#991B1B'],
+  ['--preview-banner-error-text', '#7F1D1D', '#FEE2E2'],
+];
+
+/** 依卡片表面（surface）明暗衍生高對比語意與狀態橫幅變數，支援深色主題自動適應 */
+export function toPreviewSurfaceSemanticVars(surfaceHex: string): Record<string, string> {
+  const isDark = detectDarkSurface(surfaceHex);
+  return Object.fromEntries(
+    SURFACE_SEMANTIC_TABLE.map(([key, light, dark]) => [key, isDark ? dark : light]),
+  );
+}
+
+function buildStandardTokenEntries(config: DesignTokenConfig): Array<[string, string]> {
+  const { fontOption, spacingOption, onPrimary, shadowCss, borderCss } =
+    resolveTokenVisuals(config);
 
   return [
     ['--color-primary', config.colors.primary],
@@ -166,19 +161,18 @@ function buildStandardTokenEntries(config: DesignTokenConfig): Array<[string, st
     ['--color-surface', config.colors.surface],
     ['--color-text-primary', config.colors.textPrimary],
     ['--color-text-muted', config.colors.textMuted],
-    ['--color-on-primary', resolveOnPrimaryHex(config.primaryTextMode)],
+    ['--color-on-primary', onPrimary],
     ['--radius-base', `${config.radiusPx}px`],
     ['--text-base', `${config.fontSizeBasePx}px`],
     ['--font-sans', fontOption.cssStack],
     ['--spacing', `${spacingOption.unitPx}px`],
     ['--shadow-card', shadowCss],
-    ['--border-card', resolveCardBorderCss(config)],
+    ['--border-card', borderCss],
   ];
 }
 
 function formatBlock(selector: string, entries: Array<[string, string]>): string {
-  const lines = entries.map(([name, value]) => `  ${name}: ${value};`);
-  return `${selector} {\n${lines.join('\n')}\n}`;
+  return `${selector} {\n${entries.map(([name, value]) => `  ${name}: ${value};`).join('\n')}\n}`;
 }
 
 /** 產生標準 `:root` CSS 變數區塊（含 13 個標準變數） */
@@ -191,89 +185,42 @@ export function formatTailwindThemeExport(config: DesignTokenConfig): string {
   return formatBlock('@theme', buildStandardTokenEntries(config));
 }
 
-interface DtcgColorValue {
-  colorSpace: 'srgb';
-  components: [number, number, number];
-  alpha: number;
-  hex: string;
-}
-
-interface DtcgColorToken {
-  $type: 'color';
-  $value: DtcgColorValue;
-  $description: string;
-}
-
-type FigmaNumberScope = 'CORNER_RADIUS' | 'FONT_SIZE' | 'GAP';
-
-interface DtcgNumberToken {
-  $type: 'number';
-  $value: number;
-  $description: string;
-  $extensions: {
-    'com.figma.scopes': [FigmaNumberScope];
-  };
-}
-
-interface DtcgStringToken {
-  $type: 'string';
-  $value: string;
-  $description: string;
-  $extensions: {
-    'com.figma.scopes': ['FONT_FAMILY'];
-  };
-}
-
-interface DtcgDocument {
-  color: {
-    primary: DtcgColorToken;
-    secondary: DtcgColorToken;
-    background: DtcgColorToken;
-    surface: DtcgColorToken;
-    'text-primary': DtcgColorToken;
-    'text-muted': DtcgColorToken;
-    'on-primary': DtcgColorToken;
-  };
-  radius: {
-    base: DtcgNumberToken;
-  };
-  text: {
-    base: DtcgNumberToken;
-  };
-  font: {
-    sans: DtcgStringToken;
-  };
-  spacing: {
-    unit: DtcgNumberToken;
-    base: DtcgNumberToken;
-  };
-}
+type FigmaScope = 'CORNER_RADIUS' | 'FONT_SIZE' | 'GAP' | 'FONT_FAMILY';
 
 function toNormalizedSrgbComponent(channel255: number): number {
   return Number((channel255 / 255).toFixed(6));
 }
 
-function toDtcgColorValue(rawHex: string): DtcgColorValue {
+function createDtcgColorToken(rawHex: string, $description: string) {
   const hex = normalizeHexColor(rawHex) ?? '#000000';
   const rgb = parseHexToRgb(hex) ?? { r: 0, g: 0, b: 0 };
-
   return {
-    colorSpace: 'srgb',
-    components: [
-      toNormalizedSrgbComponent(rgb.r),
-      toNormalizedSrgbComponent(rgb.g),
-      toNormalizedSrgbComponent(rgb.b),
-    ],
-    alpha: 1,
-    hex,
+    $type: 'color' as const,
+    $value: {
+      colorSpace: 'srgb' as const,
+      components: [
+        toNormalizedSrgbComponent(rgb.r),
+        toNormalizedSrgbComponent(rgb.g),
+        toNormalizedSrgbComponent(rgb.b),
+      ] as [number, number, number],
+      alpha: 1,
+      hex,
+    },
+    $description,
   };
 }
 
-function createDtcgColorToken(rawHex: string, description: string): DtcgColorToken {
+function createDtcgScopedToken<T extends number | string>(
+  $type: T extends number ? 'number' : 'string',
+  $value: T,
+  $description: string,
+  scope: FigmaScope,
+) {
   return {
-    $type: 'color',
-    $value: toDtcgColorValue(rawHex),
-    $description: description,
+    $type,
+    $value,
+    $description,
+    $extensions: { 'com.figma.scopes': [scope] as [FigmaScope] },
   };
 }
 
@@ -283,7 +230,7 @@ export function formatDtcgJsonExport(config: DesignTokenConfig): string {
   const fontOption = resolveFontOption(config.fontFamily);
   const spacingOption = resolveSpacingOption(config.spacingDensity);
 
-  const document: DtcgDocument = {
+  const document = {
     color: {
       primary: createDtcgColorToken(config.colors.primary, 'Primary brand color (--color-primary)'),
       secondary: createDtcgColorToken(
@@ -312,52 +259,42 @@ export function formatDtcgJsonExport(config: DesignTokenConfig): string {
       ),
     },
     radius: {
-      base: {
-        $type: 'number',
-        $value: config.radiusPx,
-        $description: 'Base component corner radius in px (--radius-base)',
-        $extensions: {
-          'com.figma.scopes': ['CORNER_RADIUS'],
-        },
-      },
+      base: createDtcgScopedToken(
+        'number',
+        config.radiusPx,
+        'Base component corner radius in px (--radius-base)',
+        'CORNER_RADIUS',
+      ),
     },
     text: {
-      base: {
-        $type: 'number',
-        $value: config.fontSizeBasePx,
-        $description: 'Base body font size in px (--text-base)',
-        $extensions: {
-          'com.figma.scopes': ['FONT_SIZE'],
-        },
-      },
+      base: createDtcgScopedToken(
+        'number',
+        config.fontSizeBasePx,
+        'Base body font size in px (--text-base)',
+        'FONT_SIZE',
+      ),
     },
     font: {
-      sans: {
-        $type: 'string',
-        $value: fontOption.figmaFamily,
-        $description: `Primary font family for Figma text layers (${fontOption.label}; CSS --font-sans)`,
-        $extensions: {
-          'com.figma.scopes': ['FONT_FAMILY'],
-        },
-      },
+      sans: createDtcgScopedToken(
+        'string',
+        fontOption.figmaFamily,
+        `Primary font family for Figma text layers (${fontOption.label}; CSS --font-sans)`,
+        'FONT_FAMILY',
+      ),
     },
     spacing: {
-      unit: {
-        $type: 'number',
-        $value: spacingOption.unitPx,
-        $description: `Base Tailwind v4 spacing unit in px (--spacing; density: ${spacingOption.id})`,
-        $extensions: {
-          'com.figma.scopes': ['GAP'],
-        },
-      },
-      base: {
-        $type: 'number',
-        $value: spacingOption.basePx,
-        $description: `Standard 4x spacing step in px (${spacingOption.label} ${spacingOption.scale}x)`,
-        $extensions: {
-          'com.figma.scopes': ['GAP'],
-        },
-      },
+      unit: createDtcgScopedToken(
+        'number',
+        spacingOption.unitPx,
+        `Base Tailwind v4 spacing unit in px (--spacing; density: ${spacingOption.id})`,
+        'GAP',
+      ),
+      base: createDtcgScopedToken(
+        'number',
+        spacingOption.basePx,
+        `Standard 4x spacing step in px (${spacingOption.label} ${spacingOption.scale}x)`,
+        'GAP',
+      ),
     },
   };
 
@@ -385,84 +322,25 @@ function resolvePairColorHexes(
   }
 }
 
-interface StitchTypeScaleEntry {
-  key: string;
-  fontSize: number;
-  fontWeight: number;
-  lineHeight: number;
-  letterSpacing: string;
-}
-
-function buildStitchTypeScale(basePx: number): StitchTypeScaleEntry[] {
+function buildStitchTypeScale(basePx: number) {
   const headlineSize = Math.round(basePx * 1.5);
   const titleSize = Math.round(basePx * 1.125);
   const bodyMdSize = Math.max(12, basePx - 2);
   const labelMdSize = Math.max(11, basePx - 4);
 
   return [
-    {
-      key: 'headline-lg',
-      fontSize: headlineSize,
-      fontWeight: 700,
-      lineHeight: Math.round(headlineSize * 1.35),
-      letterSpacing: '-0.25px',
-    },
-    {
-      key: 'title-lg',
-      fontSize: titleSize,
-      fontWeight: 600,
-      lineHeight: Math.round(titleSize * 1.5),
-      letterSpacing: '0px',
-    },
-    {
-      key: 'body-lg',
-      fontSize: basePx,
-      fontWeight: 400,
-      lineHeight: Math.round(basePx * 1.5),
-      letterSpacing: '0px',
-    },
-    {
-      key: 'body-md',
-      fontSize: bodyMdSize,
-      fontWeight: 400,
-      lineHeight: Math.round(bodyMdSize * 1.5),
-      letterSpacing: '0px',
-    },
-    {
-      key: 'label-md',
-      fontSize: labelMdSize,
-      fontWeight: 500,
-      lineHeight: Math.round(labelMdSize * 1.5),
-      letterSpacing: '0.2px',
-    },
-  ];
-}
-
-function formatStitchRoundedYaml(radiusPx: number): string[] {
-  const sm = radiusPx === 0 ? 0 : Math.max(2, Math.round(radiusPx / 2));
-  const lg = radiusPx === 0 ? 0 : Math.min(28, radiusPx + 4);
-
-  return [
-    '```yaml',
-    'rounded:',
-    `  sm: ${sm}px`,
-    `  DEFAULT: ${radiusPx}px`,
-    `  md: ${radiusPx}px`,
-    `  lg: ${lg}px`,
-    '  full: 9999px',
-    '```',
-  ];
+    ['headline-lg', headlineSize, 700, Math.round(headlineSize * 1.35), '-0.25px'],
+    ['title-lg', titleSize, 600, Math.round(titleSize * 1.5), '0px'],
+    ['body-lg', basePx, 400, Math.round(basePx * 1.5), '0px'],
+    ['body-md', bodyMdSize, 400, Math.round(bodyMdSize * 1.5), '0px'],
+    ['label-md', labelMdSize, 500, Math.round(labelMdSize * 1.5), '0.2px'],
+  ] as const;
 }
 
 /** 產生 Google Stitch（Overview 卡片原生可解析）與 AI 開發代理專用的 `DESIGN.md` 規格文件 */
 export function formatStitchDesignMdExport(config: DesignTokenConfig): string {
-  const onPrimary = resolveOnPrimaryHex(config.primaryTextMode);
-  const fontOption = resolveFontOption(config.fontFamily);
-  const spacingOption = resolveSpacingOption(config.spacingDensity);
-  const shadowOption = resolveShadowOption(config.shadowElevation);
-  const isDarkSurface = detectDarkSurface(config.colors.surface);
-  const shadowCss = isDarkSurface ? shadowOption.darkCss : shadowOption.lightCss;
-  const borderCss = resolveCardBorderCss(config);
+  const { fontOption, spacingOption, shadowOption, onPrimary, shadowCss, borderCss } =
+    resolveTokenVisuals(config);
   const wcagChecks = evaluateWcagChecks(config);
   const dualConflict = evaluateDualBackgroundConflict(config);
   const surfaceWarning = evaluateSurfaceSeparation(config);
@@ -478,59 +356,31 @@ export function formatStitchDesignMdExport(config: DesignTokenConfig): string {
     ? `WCAG 2.1 AA validated design tokens exported from TokenBridge (${passedCount}/${totalCount} AA passed${conflictSuffix}).`
     : `Design tokens exported from TokenBridge (${passedCount}/${totalCount} AA passed; contrast fixes recommended${conflictSuffix}).`;
 
-  const frontMatterLines = [
-    '---',
-    'version: "alpha"',
-    'name: "TokenBridge Design System"',
-    `description: "${descriptionText}"`,
-    'omitted:',
-    '  - section: motion',
-    '    reason: "TokenBridge v1.1 focuses on static visual tokens and WCAG contrast; motion tokens are out of scope."',
-    '  - section: components',
-    '    reason: "TokenBridge exports platform-agnostic tokens without component-specific variant recipes."',
-    '---',
+  const overviewNotices = [
+    allPass
+      ? `- **無障礙驗證狀態**：**${passedCount}/${totalCount} 通過 WCAG 2.1 AA**。`
+      : `> [WARNING] 目前僅 **${passedCount}/${totalCount} 通過 WCAG 2.1 AA**（尚有 ${failCount} 項對比度低於 4.5:1），建議修正後再部署上線。`,
+    ...(dualConflict !== null
+      ? [`> [WARNING] 雙底色明暗基調衝突：${dualConflict.description}`]
+      : []),
+    ...(surfaceWarning !== null
+      ? [`> [WARNING] 表面邊界清晰度提示：${surfaceWarning.reason}`]
+      : []),
   ];
 
-  const overviewNotices: string[] = [];
-  if (allPass) {
-    overviewNotices.push(
-      `- **無障礙驗證狀態**：**${passedCount}/${totalCount} 通過 WCAG 2.1 AA**。`,
-    );
-  } else {
-    overviewNotices.push(
-      `> [WARNING] 目前僅 **${passedCount}/${totalCount} 通過 WCAG 2.1 AA**（尚有 ${failCount} 項對比度低於 4.5:1），建議修正後再部署上線。`,
-    );
-  }
-  if (dualConflict !== null) {
-    overviewNotices.push(`> [WARNING] 雙底色明暗基調衝突：${dualConflict.description}`);
-  }
-  if (surfaceWarning !== null) {
-    overviewNotices.push(`> [WARNING] 表面邊界清晰度提示：${surfaceWarning.reason}`);
-  }
-
-  const typographyYamlLines = [
-    '```yaml',
-    'typography:',
-    ...buildStitchTypeScale(config.fontSizeBasePx).flatMap((entry) => [
-      `  ${entry.key}:`,
+  const typographyLines = buildStitchTypeScale(config.fontSizeBasePx).flatMap(
+    ([key, fontSize, fontWeight, lineHeight, letterSpacing]) => [
+      `  ${key}:`,
       `    fontFamily: "${fontOption.stitchFamily}"`,
-      `    fontSize: ${entry.fontSize}px`,
-      `    fontWeight: ${entry.fontWeight}`,
-      `    lineHeight: ${entry.lineHeight}px`,
-      `    letterSpacing: ${entry.letterSpacing}`,
-    ]),
-    '```',
-  ];
+      `    fontSize: ${fontSize}px`,
+      `    fontWeight: ${fontWeight}`,
+      `    lineHeight: ${lineHeight}px`,
+      `    letterSpacing: ${letterSpacing}`,
+    ],
+  );
 
-  const spacingYamlLines = [
-    '```yaml',
-    'spacing:',
-    `  unit: ${spacingOption.unitPx}px`,
-    `  sm: ${spacingOption.unitPx * 2}px`,
-    `  md: ${spacingOption.basePx}px`,
-    `  lg: ${spacingOption.unitPx * 6}px`,
-    '```',
-  ];
+  const radiusSm = config.radiusPx === 0 ? 0 : Math.max(2, Math.round(config.radiusPx / 2));
+  const radiusLg = config.radiusPx === 0 ? 0 : Math.min(28, config.radiusPx + 4);
 
   const wcagRows = wcagChecks.map((check) => {
     const pairHexes = resolvePairColorHexes(config, check.pairId);
@@ -543,7 +393,16 @@ export function formatStitchDesignMdExport(config: DesignTokenConfig): string {
   });
 
   return [
-    ...frontMatterLines,
+    '---',
+    'version: "alpha"',
+    'name: "TokenBridge Design System"',
+    `description: "${descriptionText}"`,
+    'omitted:',
+    '  - section: motion',
+    '    reason: "TokenBridge v1.1 focuses on static visual tokens and WCAG contrast; motion tokens are out of scope."',
+    '  - section: components',
+    '    reason: "TokenBridge exports platform-agnostic tokens without component-specific variant recipes."',
+    '---',
     '',
     '# TokenBridge Design System',
     '',
@@ -577,19 +436,35 @@ export function formatStitchDesignMdExport(config: DesignTokenConfig): string {
     '',
     `主字體採用 \`${fontOption.label}\`（\`--font-sans\`），以全域基準字級 \`${config.fontSizeBasePx}px\`（\`--text-base\`）衍生階層，內文行高採無單位倍數 \`>= 1.5\`，並確保在 WCAG 1.4.4（200% 文字縮放）與 1.4.12（文字間距壓力測試）下不裁切或重疊。`,
     '',
-    ...typographyYamlLines,
+    '```yaml',
+    'typography:',
+    ...typographyLines,
+    '```',
     '',
     '## Shapes',
     '',
     `以基準圓角 \`${config.radiusPx}px\`（\`--radius-base\`）統一元件轉角語言；所有卡片、按鈕與導覽列須保留彈性高度並允許自動換行，勿寫死固定高度。`,
     '',
-    ...formatStitchRoundedYaml(config.radiusPx),
+    '```yaml',
+    'rounded:',
+    `  sm: ${radiusSm}px`,
+    `  DEFAULT: ${config.radiusPx}px`,
+    `  md: ${config.radiusPx}px`,
+    `  lg: ${radiusLg}px`,
+    '  full: 9999px',
+    '```',
     '',
     '## Spacing',
     '',
     `間距密度設定為 **${spacingOption.label}**（\`${spacingOption.scale}x\`），以 \`--spacing: ${spacingOption.unitPx}px\` 為基準倍數單位（標準 4 單位卡片內距為 \`${spacingOption.basePx}px\`）。`,
     '',
-    ...spacingYamlLines,
+    '```yaml',
+    'spacing:',
+    `  unit: ${spacingOption.unitPx}px`,
+    `  sm: ${spacingOption.unitPx * 2}px`,
+    `  md: ${spacingOption.basePx}px`,
+    `  lg: ${spacingOption.unitPx * 6}px`,
+    '```',
     '',
     '## Elevation',
     '',

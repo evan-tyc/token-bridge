@@ -1,5 +1,5 @@
 import { defineStore } from 'pinia';
-import { computed, ref } from 'vue';
+import { computed, ref, shallowRef } from 'vue';
 import {
   cloneTokens,
   createDefaultTokens,
@@ -86,11 +86,20 @@ const COLOR_LABEL_MAP = Object.fromEntries(
   TOKEN_COLOR_FIELDS.map((field) => [field.key, field.label]),
 ) as Record<TokenColorKey, string>;
 
+function pushBounded(
+  stack: readonly TokenHistoryEntry[],
+  entry: TokenHistoryEntry,
+): TokenHistoryEntry[] {
+  return stack.length >= MAX_HISTORY_STEPS
+    ? [...stack.slice(stack.length - MAX_HISTORY_STEPS + 1), entry]
+    : [...stack, entry];
+}
+
 /** TokenBridge 設計 Token 核心狀態管理 */
 export const useTokenStore = defineStore('tokens', () => {
-  const tokens = ref<DesignTokenConfig>(createDefaultTokens());
-  const undoStack = ref<TokenHistoryEntry[]>([]);
-  const redoStack = ref<TokenHistoryEntry[]>([]);
+  const tokens = shallowRef<DesignTokenConfig>(createDefaultTokens());
+  const undoStack = shallowRef<TokenHistoryEntry[]>([]);
+  const redoStack = shallowRef<TokenHistoryEntry[]>([]);
   const historyRevision = ref(0);
 
   const primaryColor = computed(() => tokens.value.colors.primary);
@@ -156,16 +165,17 @@ export const useTokenStore = defineStore('tokens', () => {
 
   const activePresetId = computed<TokenPresetId | null>(() => {
     const current = tokens.value;
-    const matched = TOKEN_PRESETS.find(
-      (preset) =>
-        areColorsEqual(current.colors, preset.colors) &&
-        current.primaryTextMode === preset.primaryTextMode &&
-        current.radiusPx === preset.radiusPx &&
-        current.fontFamily === preset.fontFamily &&
-        current.spacingDensity === preset.spacingDensity &&
-        current.shadowElevation === preset.shadowElevation,
+    return (
+      TOKEN_PRESETS.find(
+        (preset) =>
+          areColorsEqual(current.colors, preset.colors) &&
+          current.primaryTextMode === preset.primaryTextMode &&
+          current.radiusPx === preset.radiusPx &&
+          current.fontFamily === preset.fontFamily &&
+          current.spacingDensity === preset.spacingDensity &&
+          current.shadowElevation === preset.shadowElevation,
+      )?.id ?? null
     );
-    return matched ? matched.id : null;
   });
 
   function commitTokens(
@@ -179,7 +189,8 @@ export const useTokenStore = defineStore('tokens', () => {
     }
 
     const now = Date.now();
-    const top = undoStack.value.at(-1);
+    const stack = undoStack.value;
+    const top = stack.at(-1);
 
     if (
       options?.coalesceKey &&
@@ -187,28 +198,36 @@ export const useTokenStore = defineStore('tokens', () => {
       top.coalesceKey === options.coalesceKey &&
       now - top.timestamp <= COALESCE_WINDOW_MS
     ) {
-      if (areTokensEqual(sanitized, top.snapshot)) {
-        undoStack.value.pop();
-      } else {
-        top.timestamp = now;
-        top.label = label;
-      }
+      undoStack.value = areTokensEqual(sanitized, top.snapshot)
+        ? stack.slice(0, -1)
+        : [...stack.slice(0, -1), { ...top, timestamp: now, label }];
     } else {
-      undoStack.value.push({
+      undoStack.value = pushBounded(stack, {
         snapshot: cloneTokens(tokens.value),
         label,
         coalesceKey: options?.coalesceKey,
         timestamp: now,
       });
-      if (undoStack.value.length > MAX_HISTORY_STEPS) {
-        undoStack.value.shift();
-      }
     }
 
     redoStack.value = [];
     tokens.value = sanitized;
     historyRevision.value += 1;
     return true;
+  }
+
+  function updateField<K extends keyof Omit<DesignTokenConfig, 'colors'>>(
+    key: K,
+    value: DesignTokenConfig[K],
+    label: string,
+    coalesceKey: string,
+  ): void {
+    if (tokens.value[key] === value) {
+      return;
+    }
+    const next = cloneTokens(tokens.value);
+    next[key] = value;
+    commitTokens(next, label, { coalesceKey });
   }
 
   function setColor(key: TokenColorKey, rawHex: string): boolean {
@@ -226,49 +245,28 @@ export const useTokenStore = defineStore('tokens', () => {
 
   function setRadiusPx(value: number): void {
     const clamped = clampTokenInt(value, RADIUS_RANGE.min, RADIUS_RANGE.max);
-    if (clamped === null || clamped === tokens.value.radiusPx) {
-      return;
+    if (clamped !== null) {
+      updateField('radiusPx', clamped, '調整元件圓角', 'radius');
     }
-    const next = cloneTokens(tokens.value);
-    next.radiusPx = clamped;
-    commitTokens(next, '調整元件圓角', { coalesceKey: 'radius' });
   }
 
   function setFontSizeBasePx(value: number): void {
     const clamped = clampTokenInt(value, FONT_SIZE_RANGE.min, FONT_SIZE_RANGE.max);
-    if (clamped === null || clamped === tokens.value.fontSizeBasePx) {
-      return;
+    if (clamped !== null) {
+      updateField('fontSizeBasePx', clamped, '調整基準字級', 'fontSize');
     }
-    const next = cloneTokens(tokens.value);
-    next.fontSizeBasePx = clamped;
-    commitTokens(next, '調整基準字級', { coalesceKey: 'fontSize' });
   }
 
   function setFontFamily(value: TokenFontFamilyId): void {
-    if (tokens.value.fontFamily === value) {
-      return;
-    }
-    const next = cloneTokens(tokens.value);
-    next.fontFamily = value;
-    commitTokens(next, '調整預覽字體', { coalesceKey: 'fontFamily' });
+    updateField('fontFamily', value, '調整預覽字體', 'fontFamily');
   }
 
   function setSpacingDensity(value: TokenSpacingDensity): void {
-    if (tokens.value.spacingDensity === value) {
-      return;
-    }
-    const next = cloneTokens(tokens.value);
-    next.spacingDensity = value;
-    commitTokens(next, '調整間距密度', { coalesceKey: 'spacingDensity' });
+    updateField('spacingDensity', value, '調整間距密度', 'spacingDensity');
   }
 
   function setShadowElevation(value: TokenShadowElevation): void {
-    if (tokens.value.shadowElevation === value) {
-      return;
-    }
-    const next = cloneTokens(tokens.value);
-    next.shadowElevation = value;
-    commitTokens(next, '調整表面材質', { coalesceKey: 'shadowElevation' });
+    updateField('shadowElevation', value, '調整表面材質', 'shadowElevation');
   }
 
   function applyTokensSnapshot(next: DesignTokenConfig, label = '套用樣式快照'): boolean {
@@ -300,8 +298,7 @@ export const useTokenStore = defineStore('tokens', () => {
       spacingDensity: preset.spacingDensity,
       shadowElevation: preset.shadowElevation,
     };
-    const applied = commitTokens(next, `套用「${preset.label}」`);
-    return applied ? preset : null;
+    return commitTokens(next, `套用「${preset.label}」`) ? preset : null;
   }
 
   function applyWcagColorFix(pairId: WcagPairId): WcagPairFixOutcome | null {
@@ -345,19 +342,12 @@ export const useTokenStore = defineStore('tokens', () => {
   function applyDualBackgroundFix(
     polarity: DualBackgroundPolarity,
   ): DualBackgroundFixOutcome | null {
-    const conflict = dualBackgroundConflict.value;
-    if (!conflict) {
-      return null;
-    }
-    const option = conflict.options.find((item) => item.polarity === polarity);
+    const option = dualBackgroundConflict.value?.options.find((item) => item.polarity === polarity);
     if (!option) {
       return null;
     }
     const next = cloneTokens(tokens.value);
-    next.colors = {
-      ...next.colors,
-      ...option.patch,
-    };
+    next.colors = { ...next.colors, ...option.patch };
     const actionLabel = polarity === 'light' ? '統一淺底修正' : '統一深底修正';
     if (!commitTokens(next, actionLabel)) {
       return null;
@@ -370,45 +360,47 @@ export const useTokenStore = defineStore('tokens', () => {
     };
   }
 
-  function undo(): TokenHistoryStepOutcome | null {
-    const entry = undoStack.value.pop();
+  function stepHistory(direction: 'undo' | 'redo'): TokenHistoryStepOutcome | null {
+    const isUndo = direction === 'undo';
+    const fromStack = isUndo ? undoStack.value : redoStack.value;
+    const entry = fromStack.at(-1);
     if (!entry) {
       return null;
     }
-    redoStack.value.push({
+
+    let nextFrom = fromStack.slice(0, -1);
+    if (isUndo) {
+      const nextTop = nextFrom.at(-1);
+      if (nextTop?.coalesceKey !== undefined) {
+        nextFrom = [...nextFrom.slice(0, -1), { ...nextTop, coalesceKey: undefined }];
+      }
+    }
+
+    const nextTo = pushBounded(isUndo ? redoStack.value : undoStack.value, {
       snapshot: cloneTokens(tokens.value),
       label: entry.label,
       timestamp: 0,
     });
-    if (redoStack.value.length > MAX_HISTORY_STEPS) {
-      redoStack.value.shift();
+
+    if (isUndo) {
+      undoStack.value = nextFrom;
+      redoStack.value = nextTo;
+    } else {
+      redoStack.value = nextFrom;
+      undoStack.value = nextTo;
     }
-    const nextTop = undoStack.value.at(-1);
-    if (nextTop) {
-      nextTop.coalesceKey = undefined;
-    }
+
     tokens.value = cloneTokens(entry.snapshot);
     historyRevision.value += 1;
     return { label: entry.label };
   }
 
+  function undo(): TokenHistoryStepOutcome | null {
+    return stepHistory('undo');
+  }
+
   function redo(): TokenHistoryStepOutcome | null {
-    const entry = redoStack.value.pop();
-    if (!entry) {
-      return null;
-    }
-    undoStack.value.push({
-      snapshot: cloneTokens(tokens.value),
-      label: entry.label,
-      coalesceKey: undefined,
-      timestamp: 0,
-    });
-    if (undoStack.value.length > MAX_HISTORY_STEPS) {
-      undoStack.value.shift();
-    }
-    tokens.value = cloneTokens(entry.snapshot);
-    historyRevision.value += 1;
-    return { label: entry.label };
+    return stepHistory('redo');
   }
 
   function undoLastApply(): boolean {

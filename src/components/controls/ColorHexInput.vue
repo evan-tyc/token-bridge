@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { onBeforeUnmount, ref, watch } from 'vue';
 import { normalizeFullHexColor, normalizeHexColor } from '@/utils/color';
-import { animateSwatchFlash, createMotionContext } from '@/utils/motion';
+import { animateSwatchFlash, clearMotionTempNodes, createMotionContext } from '@/utils/motion';
 
 const props = withDefaults(
   defineProps<{
@@ -47,15 +47,6 @@ function clearInvalidTimer(): void {
   }
 }
 
-function showInvalidNotice(): void {
-  clearInvalidTimer();
-  invalidNotice.value = '已還原：請輸入 3 或 6 碼色碼';
-  invalidTimer = setTimeout(() => {
-    invalidNotice.value = null;
-    invalidTimer = null;
-  }, 2000);
-}
-
 watch(
   () => props.modelValue,
   (nextValue) => {
@@ -83,14 +74,11 @@ onBeforeUnmount(() => {
   clearInvalidTimer();
   cancelPickerFrame();
   motionCtx.revert();
-  if (cardRef.value) {
-    cardRef.value.querySelectorAll('[data-motion-temp]').forEach((node) => node.remove());
-  }
+  clearMotionTempNodes(cardRef.value);
 });
 
 function handlePickerInput(event: Event): void {
-  const target = event.target as HTMLInputElement;
-  const normalized = normalizeHexColor(target.value);
+  const normalized = normalizeHexColor((event.target as HTMLInputElement).value);
   if (!normalized) {
     return;
   }
@@ -125,9 +113,9 @@ function handleTextFocus(): void {
 }
 
 function handleTextInput(event: Event): void {
-  const target = event.target as HTMLInputElement;
-  draft.value = target.value;
-  const normalized = normalizeFullHexColor(target.value);
+  const value = (event.target as HTMLInputElement).value;
+  draft.value = value;
+  const normalized = normalizeFullHexColor(value);
   if (normalized) {
     clearInvalidTimer();
     invalidNotice.value = null;
@@ -145,15 +133,16 @@ function commitDraft(): void {
     return;
   }
   draft.value = props.modelValue;
-  showInvalidNotice();
+  clearInvalidTimer();
+  invalidNotice.value = '已還原：請輸入 3 或 6 碼色碼';
+  invalidTimer = setTimeout(() => {
+    invalidNotice.value = null;
+    invalidTimer = null;
+  }, 2000);
 }
 
 function handleTextBlur(): void {
   isFocused.value = false;
-  commitDraft();
-}
-
-function handleEnter(): void {
   commitDraft();
 }
 
@@ -220,7 +209,7 @@ function handleEscape(): void {
         @focus="handleTextFocus"
         @input="handleTextInput"
         @blur="handleTextBlur"
-        @keydown.enter="handleEnter"
+        @keydown.enter="commitDraft"
         @keydown.escape.stop="handleEscape"
       />
     </div>

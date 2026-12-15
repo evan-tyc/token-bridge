@@ -2,11 +2,13 @@
 import { CircleHelp, Code2, Moon, RotateCcw, RotateCw, Sun } from 'lucide-vue-next';
 import { AnimatePresence, Motion } from 'motion-v';
 import { computed, onBeforeUnmount, ref, watch } from 'vue';
+import { UI_BTN_OUTLINE_SM, UI_BTN_PRIMARY_SM } from '@/constants/uiClasses';
 import type { WorkbenchTheme } from '@/types/tokens';
 import {
   SPRING_SNAPPY,
   animatePulse,
   animateWcagRowSweep,
+  clearMotionTempNodes,
   createMotionContext,
 } from '@/utils/motion';
 
@@ -50,23 +52,6 @@ const wcagStatusLabel = computed(() =>
     ? `${props.wcagFailCount} 項未通過`
     : `${props.wcagPassCount}/${props.wcagTotalCount} 通過`,
 );
-
-const undoTitle = computed(() =>
-  props.canUndo && props.undoLabel ? `復原：${props.undoLabel} (Ctrl+Z)` : '目前無可復原步驟',
-);
-
-const undoAriaLabel = computed(() =>
-  props.canUndo && props.undoLabel ? `復原：${props.undoLabel}` : '復原',
-);
-
-const redoTitle = computed(() =>
-  props.canRedo && props.redoLabel ? `重做：${props.redoLabel} (Ctrl+Shift+Z)` : '目前無可重做步驟',
-);
-
-const redoAriaLabel = computed(() =>
-  props.canRedo && props.redoLabel ? `重做：${props.redoLabel}` : '重做',
-);
-
 const isDarkTheme = computed(() => props.workbenchTheme === 'dark');
 const themeToggleLabel = computed(() =>
   isDarkTheme.value ? '切換為工作台淺色主題' : '切換為工作台深色主題',
@@ -78,29 +63,24 @@ const motionCtx = createMotionContext();
 watch(
   () => props.wcagFailCount,
   (nextFail, prevFail) => {
+    if (prevFail === undefined || prevFail <= 0 || nextFail !== 0) {
+      return;
+    }
     const badgeEl = wcagBadgeRef.value;
     if (!badgeEl || badgeEl.offsetParent === null) {
       return;
     }
-    if (prevFail !== undefined && prevFail > 0 && nextFail === 0) {
-      motionCtx.revert();
-      motionCtx.add(() => {
-        animateWcagRowSweep(badgeEl, { skipScale: true });
-        animatePulse(badgeEl, {
-          fromScale: 0.72,
-          duration: 0.56,
-          ease: 'elastic.out(1, 0.48)',
-        });
-      });
-    }
+    motionCtx.revert();
+    motionCtx.add(() => {
+      animateWcagRowSweep(badgeEl, { skipScale: true });
+      animatePulse(badgeEl, { fromScale: 0.72, duration: 0.56, ease: 'elastic.out(1, 0.48)' });
+    });
   },
 );
 
 onBeforeUnmount(() => {
   motionCtx.revert();
-  if (wcagBadgeRef.value) {
-    wcagBadgeRef.value.querySelectorAll('[data-motion-temp]').forEach((node) => node.remove());
-  }
+  clearMotionTempNodes(wcagBadgeRef.value);
 });
 </script>
 
@@ -159,8 +139,12 @@ onBeforeUnmount(() => {
           type="button"
           data-testid="header-undo-btn"
           :disabled="!props.canUndo"
-          :title="undoTitle"
-          :aria-label="undoAriaLabel"
+          :title="
+            props.canUndo && props.undoLabel
+              ? `復原：${props.undoLabel} (Ctrl+Z)`
+              : '目前無可復原步驟'
+          "
+          :aria-label="props.canUndo && props.undoLabel ? `復原：${props.undoLabel}` : '復原'"
           class="inline-flex h-full w-9 items-center justify-center gap-1 text-xs font-medium transition-colors focus-visible:outline-2 focus-visible:outline-offset-[-2px] focus-visible:outline-zinc-900 sm:w-auto sm:px-2.5 dark:focus-visible:outline-lava"
           :class="
             props.canUndo
@@ -177,8 +161,12 @@ onBeforeUnmount(() => {
           type="button"
           data-testid="header-redo-btn"
           :disabled="!props.canRedo"
-          :title="redoTitle"
-          :aria-label="redoAriaLabel"
+          :title="
+            props.canRedo && props.redoLabel
+              ? `重做：${props.redoLabel} (Ctrl+Shift+Z)`
+              : '目前無可重做步驟'
+          "
+          :aria-label="props.canRedo && props.redoLabel ? `重做：${props.redoLabel}` : '重做'"
           class="inline-flex h-full w-9 items-center justify-center gap-1 border-l text-xs font-medium transition-colors focus-visible:outline-2 focus-visible:outline-offset-[-2px] focus-visible:outline-zinc-900 sm:w-auto sm:px-2.5 dark:focus-visible:outline-lava"
           :class="[
             props.canUndo || props.canRedo
@@ -203,7 +191,7 @@ onBeforeUnmount(() => {
         class="hidden h-9 items-center border px-2.5 text-xs font-medium transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-zinc-900 md:inline-flex dark:focus-visible:outline-lava"
         :class="
           props.canReset
-            ? 'cursor-pointer border-zinc-900 bg-white text-zinc-900 hover:bg-zinc-100 dark:border-gorilla-border-strong dark:bg-gorilla-recess dark:text-zinc-100 dark:hover:bg-gorilla-hover'
+            ? `cursor-pointer ${UI_BTN_OUTLINE_SM}`
             : 'cursor-not-allowed border-zinc-300 bg-zinc-50 text-zinc-400 dark:border-gorilla-divider dark:bg-gorilla-disabled dark:text-zinc-500'
         "
         @click="emit('reset')"
@@ -243,7 +231,8 @@ onBeforeUnmount(() => {
           aria-label="使用說明與快捷鍵"
           title="使用說明與快捷鍵 (?)"
           aria-haspopup="dialog"
-          class="inline-flex h-9 w-9 shrink-0 cursor-pointer items-center justify-center border border-zinc-900 bg-white text-zinc-900 transition-colors hover:bg-zinc-100 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-zinc-900 dark:border-gorilla-border-strong dark:bg-gorilla-recess dark:text-zinc-100 dark:hover:bg-gorilla-hover dark:focus-visible:outline-lava"
+          class="inline-flex h-9 w-9 shrink-0 cursor-pointer items-center justify-center"
+          :class="UI_BTN_OUTLINE_SM"
           @click="emit('open-help')"
         >
           <CircleHelp class="h-4 w-4 shrink-0" aria-hidden="true" />
@@ -252,7 +241,8 @@ onBeforeUnmount(() => {
         <button
           type="button"
           data-testid="header-export-btn"
-          class="inline-flex h-9 shrink-0 cursor-pointer items-center gap-1.5 border border-zinc-900 bg-zinc-900 px-2.5 text-xs font-medium text-white transition-colors hover:bg-zinc-800 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-zinc-900 sm:gap-2 sm:px-3.5 sm:text-[13px] dark:border-lava dark:bg-lava dark:text-lava-ink dark:hover:bg-lava-hover dark:focus-visible:outline-white"
+          class="inline-flex h-9 shrink-0 cursor-pointer items-center gap-1.5 px-2.5 text-xs font-medium sm:gap-2 sm:px-3.5 sm:text-[13px]"
+          :class="UI_BTN_PRIMARY_SM"
           @click="emit('open-export')"
         >
           <Code2 class="h-4 w-4 shrink-0" aria-hidden="true" />

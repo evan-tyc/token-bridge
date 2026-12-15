@@ -27,21 +27,14 @@ export {
   formatContrastRatio,
   getContrastRatio,
   getRelativeLuminance,
+  resolveDualBackgroundConflict,
 };
-export { resolveDualBackgroundConflict };
 
 /** 評估 Token 設定是否存在頁面與卡片底色明暗基調衝突，並回傳雙方案修正建議 */
 export function evaluateDualBackgroundConflict(
   config: DesignTokenConfig,
 ): DualBackgroundConflict | null {
   return resolveDualBackgroundConflict(config.colors);
-}
-
-interface WcagPairDefinition {
-  pairId: WcagPairId;
-  pairName: string;
-  foregroundHex: string;
-  backgroundHex: string;
 }
 
 const DARK_SURFACE_LUMINANCE_THRESHOLD = 0.179;
@@ -80,101 +73,42 @@ export function evaluateSurfaceSeparation(
 
 /** 檢核 5 組核心配對的 WCAG 2.1 對比度與 AA / AAA 通過狀態，未通過時附帶 OKLCH 智慧修正建議 */
 export function evaluateWcagChecks(config: DesignTokenConfig): WcagCheckResult[] {
+  const { background, surface, textPrimary, textMuted, primary } = config.colors;
   const onPrimaryHex = resolveOnPrimaryHex(config.primaryTextMode);
-  const pairs: readonly WcagPairDefinition[] = [
-    {
-      pairId: 'textPrimaryOnBackground',
-      pairName: '主文字 / 頁面底色',
-      foregroundHex: config.colors.textPrimary,
-      backgroundHex: config.colors.background,
-    },
-    {
-      pairId: 'textPrimaryOnSurface',
-      pairName: '主文字 / 卡片底色',
-      foregroundHex: config.colors.textPrimary,
-      backgroundHex: config.colors.surface,
-    },
-    {
-      pairId: 'textMutedOnBackground',
-      pairName: '次文字 / 頁面底色',
-      foregroundHex: config.colors.textMuted,
-      backgroundHex: config.colors.background,
-    },
-    {
-      pairId: 'textMutedOnSurface',
-      pairName: '次文字 / 卡片底色',
-      foregroundHex: config.colors.textMuted,
-      backgroundHex: config.colors.surface,
-    },
-    {
-      pairId: 'onPrimaryOnPrimary',
-      pairName: '主色按鈕字 / 主色',
-      foregroundHex: onPrimaryHex,
-      backgroundHex: config.colors.primary,
-    },
-  ];
-
-  const dualAnchors: readonly [string, string] = [config.colors.background, config.colors.surface];
+  const dualAnchors: readonly [string, string] = [background, surface];
   let cachedTextPrimaryFix: ColorAutoFixResult | null = null;
   let cachedTextMutedFix: ColorAutoFixResult | null = null;
 
-  const getTextPrimaryFix = (): ColorAutoFixResult => {
-    cachedTextPrimaryFix ??= solveColorForContrast(config.colors.textPrimary, dualAnchors);
-    return cachedTextPrimaryFix;
-  };
+  const pairs: ReadonlyArray<[WcagPairId, string, string, string]> = [
+    ['textPrimaryOnBackground', '主文字 / 頁面底色', textPrimary, background],
+    ['textPrimaryOnSurface', '主文字 / 卡片底色', textPrimary, surface],
+    ['textMutedOnBackground', '次文字 / 頁面底色', textMuted, background],
+    ['textMutedOnSurface', '次文字 / 卡片底色', textMuted, surface],
+    ['onPrimaryOnPrimary', '主色按鈕字 / 主色', onPrimaryHex, primary],
+  ];
 
-  const getTextMutedFix = (): ColorAutoFixResult => {
-    cachedTextMutedFix ??= solveColorForContrast(config.colors.textMuted, dualAnchors);
-    return cachedTextMutedFix;
-  };
-
-  return pairs.map(({ pairId, pairName, foregroundHex, backgroundHex }) => {
+  return pairs.map(([pairId, pairName, foregroundHex, backgroundHex]) => {
     const ratio = getContrastRatio(foregroundHex, backgroundHex);
     const passAA = ratio >= WCAG_AA_THRESHOLD;
-    const passAAA = ratio >= WCAG_AAA_THRESHOLD;
-
     const base: WcagCheckResult = {
       pairId,
       pairName,
       ratio,
       passAA,
-      passAAA,
+      passAAA: ratio >= WCAG_AAA_THRESHOLD,
     };
-
     if (passAA) {
       return base;
     }
 
-    if (pairId === 'textPrimaryOnBackground' || pairId === 'textPrimaryOnSurface') {
-      const fix = getTextPrimaryFix();
-      return {
-        ...base,
-        ...(fix.suggestedFixHex !== undefined ? { suggestedFixHex: fix.suggestedFixHex } : {}),
-        ...(fix.unfixableReason !== undefined ? { unfixableReason: fix.unfixableReason } : {}),
-      };
+    if (pairId === 'onPrimaryOnPrimary') {
+      return { ...base, ...resolvePrimaryButtonFix(primary, config.primaryTextMode) };
     }
 
-    if (pairId === 'textMutedOnBackground' || pairId === 'textMutedOnSurface') {
-      const fix = getTextMutedFix();
-      return {
-        ...base,
-        ...(fix.suggestedFixHex !== undefined ? { suggestedFixHex: fix.suggestedFixHex } : {}),
-        ...(fix.unfixableReason !== undefined ? { unfixableReason: fix.unfixableReason } : {}),
-      };
-    }
-
-    const primaryFix = resolvePrimaryButtonFix(config.colors.primary, config.primaryTextMode);
-    return {
-      ...base,
-      ...(primaryFix.suggestedPrimaryTextMode !== undefined
-        ? { suggestedPrimaryTextMode: primaryFix.suggestedPrimaryTextMode }
-        : {}),
-      ...(primaryFix.suggestedFixHex !== undefined
-        ? { suggestedFixHex: primaryFix.suggestedFixHex }
-        : {}),
-      ...(primaryFix.unfixableReason !== undefined
-        ? { unfixableReason: primaryFix.unfixableReason }
-        : {}),
-    };
+    const fix =
+      pairId === 'textPrimaryOnBackground' || pairId === 'textPrimaryOnSurface'
+        ? (cachedTextPrimaryFix ??= solveColorForContrast(textPrimary, dualAnchors))
+        : (cachedTextMutedFix ??= solveColorForContrast(textMuted, dualAnchors));
+    return { ...base, ...fix };
   });
 }

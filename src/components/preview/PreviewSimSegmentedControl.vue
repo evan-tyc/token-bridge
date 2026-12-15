@@ -1,8 +1,8 @@
 <script setup lang="ts" generic="T extends string | number">
-import { Motion } from 'motion-v';
-import { ref, useId } from 'vue';
+import { useId } from 'vue';
+import ActivePill from '@/components/common/ActivePill.vue';
 import type { SegmentedOption } from '@/types/tokens';
-import { SPRING_SEGMENT } from '@/utils/motion';
+import { resolveRovingIndex, setButtonRef } from '@/utils/rovingFocus';
 
 const props = withDefaults(
   defineProps<{
@@ -21,12 +21,8 @@ const emit = defineEmits<{
   'update:modelValue': [value: T];
 }>();
 
-const optionRefs = ref<Array<HTMLButtonElement | null>>([]);
+const optionRefs: Array<HTMLButtonElement | null> = [];
 const pillLayoutId = `preview-sim-segmented-${useId()}`;
-
-function setOptionRef(index: number, el: unknown): void {
-  optionRefs.value[index] = el instanceof HTMLButtonElement ? el : null;
-}
 
 function selectByIndex(index: number): void {
   const option = props.options[index];
@@ -34,31 +30,14 @@ function selectByIndex(index: number): void {
     return;
   }
   emit('update:modelValue', option.value);
-  optionRefs.value[index]?.focus();
+  optionRefs[index]?.focus();
 }
 
 function handleKeydown(event: KeyboardEvent, currentIndex: number): void {
-  const count = props.options.length;
-  if (count === 0) {
-    return;
-  }
-
-  let nextIndex: number | null = null;
-
-  if (event.key === 'ArrowRight' || event.key === 'ArrowDown') {
-    nextIndex = (currentIndex + 1) % count;
-  } else if (event.key === 'ArrowLeft' || event.key === 'ArrowUp') {
-    nextIndex = (currentIndex - 1 + count) % count;
-  } else if (event.key === 'Home') {
-    nextIndex = 0;
-  } else if (event.key === 'End') {
-    nextIndex = count - 1;
-  }
-
+  const nextIndex = resolveRovingIndex(event, currentIndex, props.options.length);
   if (nextIndex === null) {
     return;
   }
-
   event.preventDefault();
   selectByIndex(nextIndex);
 }
@@ -73,7 +52,7 @@ function handleKeydown(event: KeyboardEvent, currentIndex: number): void {
     <button
       v-for="(option, index) in props.options"
       :key="String(option.value)"
-      :ref="(el) => setOptionRef(index, el)"
+      :ref="(el) => setButtonRef(optionRefs, index, el)"
       type="button"
       role="radio"
       :data-testid="`${props.testIdPrefix}-${String(option.value)}`"
@@ -91,15 +70,7 @@ function handleKeydown(event: KeyboardEvent, currentIndex: number): void {
       @click="selectByIndex(index)"
       @keydown="handleKeydown($event, index)"
     >
-      <Motion
-        v-if="option.value === props.modelValue"
-        as="span"
-        :layout-id="pillLayoutId"
-        :transition="SPRING_SEGMENT"
-        data-testid="segmented-active-pill"
-        aria-hidden="true"
-        class="pointer-events-none absolute inset-0 z-0 bg-zinc-900 dark:bg-lava"
-      />
+      <ActivePill v-if="option.value === props.modelValue" :layout-id="pillLayoutId" />
       <span class="relative z-10">{{ option.label }}</span>
     </button>
   </div>
