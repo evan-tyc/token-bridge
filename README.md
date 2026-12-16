@@ -2,7 +2,7 @@
 
 通用型 Design Token 即時預覽與無障礙檢核工作台，在同一畫布即時調整色彩、尺寸與風格材質，自動驗證 WCAG 2.1 對比度並提供演算法修正、無障礙模擬與多格式匯出。
 
-- **Live Demo**：[https://evan-tyc.github.io/token-bridge/](https://evan-tyc.github.io/token-bridge/)（`v1.1.0` 純前端免登入）
+- **Live Demo**：[https://evan-tyc.github.io/var-bridge/](https://evan-tyc.github.io/var-bridge/)（`v1.1.0` 純前端免登入）
 
 ## 工程亮點
 
