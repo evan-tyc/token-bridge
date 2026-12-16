@@ -14,6 +14,13 @@ describe('App', () => {
   const originalRevokeObjectURL = Object.getOwnPropertyDescriptor(URL, 'revokeObjectURL');
   const originalMatchMedia = Object.getOwnPropertyDescriptor(window, 'matchMedia');
 
+  async function settleAsync(targetWrapper: {
+    vm: { $nextTick: () => Promise<void> };
+  }): Promise<void> {
+    await vi.dynamicImportSettled();
+    await targetWrapper.vm.$nextTick();
+  }
+
   function mockDesktopMedia(isDesktop: boolean): void {
     Object.defineProperty(window, 'matchMedia', {
       writable: true,
@@ -151,7 +158,7 @@ describe('App', () => {
     expect(wrapper.get('[data-testid="mobile-wcag-badge"]').text()).toBe('5/5 通過');
 
     await trigger.trigger('click');
-    await wrapper.vm.$nextTick();
+    await settleAsync(wrapper);
 
     const drawer = wrapper.get('[data-testid="mobile-control-drawer"]');
     expect(drawer.text()).toContain('基準色卡');
@@ -188,6 +195,7 @@ describe('App', () => {
 
     const openBtn = wrapper.get('[data-testid="header-export-btn"]');
     await openBtn.trigger('click');
+    await settleAsync(wrapper);
 
     expect(wrapper.find('[role="dialog"]').exists()).toBe(true);
 
@@ -318,7 +326,7 @@ describe('App', () => {
 
     const openBtn = wrapper.get('[data-testid="header-export-btn"]');
     await openBtn.trigger('click');
-    await wrapper.vm.$nextTick();
+    await settleAsync(wrapper);
 
     const copyBtn = wrapper.get('[data-testid="export-copy-btn"]');
     await copyBtn.trigger('click');
@@ -391,12 +399,12 @@ describe('App', () => {
     });
 
     await wrapper.get('[data-testid="mobile-drawer-trigger"]').trigger('click');
-    await wrapper.vm.$nextTick();
+    await settleAsync(wrapper);
     expect(wrapper.find('[data-testid="mobile-control-drawer"]').exists()).toBe(true);
 
     const openExportBtn = wrapper.get('[data-testid="header-export-btn"]');
     await openExportBtn.trigger('click');
-    await wrapper.vm.$nextTick();
+    await settleAsync(wrapper);
 
     expect(wrapper.find('#export-modal-title').exists()).toBe(true);
 
@@ -504,7 +512,7 @@ describe('App', () => {
     // Opening export modal hides background Undo toast from overlaying modal
     const openExportBtn = wrapper.get('[data-testid="header-export-btn"]');
     await openExportBtn.trigger('click');
-    await wrapper.vm.$nextTick();
+    await settleAsync(wrapper);
     expect(wrapper.find('[role="status"]').exists()).toBe(false);
 
     // Close modal -> Undo toast reappears, and Ctrl+Z triggers undo when focus is not in an input
@@ -540,7 +548,7 @@ describe('App', () => {
 
     const wcagTrigger = wrapper.get('[data-testid="mobile-wcag-badge"]');
     await wcagTrigger.trigger('click');
-    await wrapper.vm.$nextTick();
+    await settleAsync(wrapper);
     await wrapper.vm.$nextTick();
 
     const drawerWcagHeading = document.getElementById('mobile-drawer-section-wcag-heading');
@@ -660,7 +668,7 @@ describe('App', () => {
     expect(tokenStore.canUndo).toBe(true);
 
     await wrapper.get('[data-testid="header-export-btn"]').trigger('click');
-    await wrapper.vm.$nextTick();
+    await settleAsync(wrapper);
 
     await wrapper.get('[data-testid="copy-share-url-btn"]').trigger('click');
     expect(writeText).toHaveBeenCalledTimes(1);
@@ -696,7 +704,7 @@ describe('App', () => {
     const helpBtn = wrapper.get('[data-testid="header-help-btn"]');
     (helpBtn.element as HTMLButtonElement).focus();
     await helpBtn.trigger('click');
-    await wrapper.vm.$nextTick();
+    await settleAsync(wrapper);
     expect(wrapper.find('[data-testid="help-modal"]').exists()).toBe(true);
     expect(document.body.style.overflow).toBe('hidden');
 
@@ -741,7 +749,7 @@ describe('App', () => {
 
     // 6. ExportCodeModal open blocks ? shortcut
     await wrapper.get('[data-testid="header-export-btn"]').trigger('click');
-    await wrapper.vm.$nextTick();
+    await settleAsync(wrapper);
     expect(wrapper.find('#export-modal-title').exists()).toBe(true);
     window.dispatchEvent(new KeyboardEvent('keydown', { key: '?' }));
     await wrapper.vm.$nextTick();
@@ -781,11 +789,11 @@ describe('App', () => {
     });
 
     await wrapper.get('[data-testid="mobile-drawer-trigger"]').trigger('click');
-    await wrapper.vm.$nextTick();
+    await settleAsync(wrapper);
     expect(wrapper.find('[data-testid="mobile-control-drawer"]').exists()).toBe(true);
 
     await wrapper.get('[data-testid="header-help-btn"]').trigger('click');
-    await wrapper.vm.$nextTick();
+    await settleAsync(wrapper);
     expect(wrapper.find('[data-testid="help-modal"]').exists()).toBe(true);
 
     // First Escape closes HelpModal only
@@ -822,7 +830,7 @@ describe('App', () => {
 
     // Open drawer -> bottom bar becomes inert, half-height toast sits at top-16
     await wrapper.get('[data-testid="mobile-drawer-trigger"]').trigger('click');
-    await wrapper.vm.$nextTick();
+    await settleAsync(wrapper);
     expect(bottomBar.attributes('inert')).toBeDefined();
     expect(liveRegion.classes()).toContain('top-16');
     expect(liveRegion.classes()).toContain('sm:right-5');
@@ -849,7 +857,7 @@ describe('App', () => {
 
     // Opening modal switches toast offset to top-3/top-4
     await wrapper.get('[data-testid="header-help-btn"]').trigger('click');
-    await wrapper.vm.$nextTick();
+    await settleAsync(wrapper);
     expect(liveRegion.classes()).toContain('top-3');
 
     window.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape' }));
@@ -874,7 +882,7 @@ describe('App', () => {
     const tokenStore = useTokenStore(pinia);
 
     await wrapper.get('[data-testid="sidebar-tab-bookmarks"]').trigger('click');
-    await wrapper.vm.$nextTick();
+    await settleAsync(wrapper);
     expect(wrapper.find('[data-testid="bookmarks-empty-state"]').exists()).toBe(true);
 
     await wrapper.get('#bookmark-name-input').setValue('青藍初版');
@@ -969,13 +977,14 @@ describe('App', () => {
 
     // Switch sidebar to bookmarks tab first
     await wrapper.get('[data-testid="sidebar-tab-bookmarks"]').trigger('click');
+    await settleAsync(wrapper);
     expect(wrapper.find('#tabpanel-bookmarks').exists()).toBe(true);
 
     // Open HelpModal -> click start tour
     await wrapper.get('[data-testid="header-help-btn"]').trigger('click');
-    await wrapper.vm.$nextTick();
+    await settleAsync(wrapper);
     await wrapper.get('[data-testid="help-start-tour-btn"]').trigger('click');
-    await wrapper.vm.$nextTick();
+    await settleAsync(wrapper);
     await wrapper.vm.$nextTick();
 
     // Tour Step 1 switches left sidebar back to controls without touching tokens/history
@@ -1019,7 +1028,7 @@ describe('App', () => {
     const tokenStore = useTokenStore(pinia);
 
     await wrapper.get('[data-testid="sidebar-tab-bookmarks"]').trigger('click');
-    await wrapper.vm.$nextTick();
+    await settleAsync(wrapper);
 
     await wrapper.get('#bookmark-name-input').setValue('保護測試書籤');
     await wrapper.get('[data-testid="bookmark-save-btn"]').trigger('click');
@@ -1080,7 +1089,7 @@ describe('App', () => {
 
     expect(mobileWrapper.find('aside').exists()).toBe(false);
     await mobileWrapper.get('[data-testid="mobile-drawer-trigger"]').trigger('click');
-    await mobileWrapper.vm.$nextTick();
+    await settleAsync(mobileWrapper);
 
     const drawer = mobileWrapper.get('[data-testid="mobile-control-drawer"]');
     const mobileTab = drawer.get('[data-testid="mobile-drawer-tab-controls"]').element;

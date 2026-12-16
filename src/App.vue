@@ -1,16 +1,32 @@
 <script setup lang="ts">
 import { SlidersHorizontal } from 'lucide-vue-next';
 import { MotionConfig } from 'motion-v';
-import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue';
+import {
+  computed,
+  defineAsyncComponent,
+  nextTick,
+  onBeforeUnmount,
+  onMounted,
+  ref,
+  watch,
+} from 'vue';
 import AppToast from '@/components/common/AppToast.vue';
-import HelpModal from '@/components/common/HelpModal.vue';
-import InteractiveTourOverlay from '@/components/common/InteractiveTourOverlay.vue';
 import ControlPanelTabs from '@/components/controls/ControlPanelTabs.vue';
-import ExportCodeModal from '@/components/export/ExportCodeModal.vue';
 import ControlPanelBody from '@/components/layout/ControlPanelBody.vue';
-import MobileControlDrawer from '@/components/layout/MobileControlDrawer.vue';
+import type MobileControlDrawerComponent from '@/components/layout/MobileControlDrawer.vue';
 import WorkbenchHeader from '@/components/layout/WorkbenchHeader.vue';
 import PreviewStage from '@/components/preview/PreviewStage.vue';
+
+const HelpModal = defineAsyncComponent(() => import('@/components/common/HelpModal.vue'));
+const InteractiveTourOverlay = defineAsyncComponent(
+  () => import('@/components/common/InteractiveTourOverlay.vue'),
+);
+const ExportCodeModal = defineAsyncComponent(
+  () => import('@/components/export/ExportCodeModal.vue'),
+);
+const MobileControlDrawer = defineAsyncComponent(
+  () => import('@/components/layout/MobileControlDrawer.vue'),
+);
 import { DESKTOP_TOUR_STEPS, type TourStepConfig } from '@/constants/tour';
 import { type RemovedBookmarkPayload, useBookmarkStore } from '@/stores/useBookmarkStore';
 import { useTokenStore } from '@/stores/useTokenStore';
@@ -73,7 +89,7 @@ const tourReturnFocusEl = ref<HTMLElement | null>(null);
 const isDrawerOpen = ref(false);
 const isDrawerExpanded = ref(false);
 const desktopAsideRef = ref<HTMLElement | null>(null);
-const mobileDrawerRef = ref<InstanceType<typeof MobileControlDrawer> | null>(null);
+const mobileDrawerRef = ref<InstanceType<typeof MobileControlDrawerComponent> | null>(null);
 const mobileTriggerRef = ref<HTMLButtonElement | null>(null);
 const mobileWcagTriggerRef = ref<HTMLButtonElement | null>(null);
 const lastDrawerTriggerEl = ref<HTMLElement | null>(null);

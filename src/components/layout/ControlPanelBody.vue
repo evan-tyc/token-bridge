@@ -1,6 +1,10 @@
 <script setup lang="ts">
-import LocalBookmarksPanel from '@/components/controls/LocalBookmarksPanel.vue';
+import { defineAsyncComponent } from 'vue';
 import TokenControlPanel from '@/components/controls/TokenControlPanel.vue';
+
+const LocalBookmarksPanel = defineAsyncComponent(
+  () => import('@/components/controls/LocalBookmarksPanel.vue'),
+);
 import type { RemovedBookmarkPayload } from '@/stores/useBookmarkStore';
 import type {
   LocalColorBookmark,
