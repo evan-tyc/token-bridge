@@ -1,4 +1,4 @@
-# TokenBridge 設計對齊工作台
+# VarBridge 設計對齊工作台
 
 通用型 Design Token 即時預覽與無障礙檢核工作台，在同一畫布即時調整色彩、尺寸與風格材質，自動驗證 WCAG 2.1 對比度並提供演算法修正、無障礙模擬與多格式匯出。
 
@@ -51,6 +51,6 @@ src/
 └── utils/        # WCAG/OKLCH 演算法、動效、分享與 4 格式匯出
 ```
 
-後續規劃：`v1.2` 多版型情境與自訂品牌、`v2.0` Supabase 雲端建房與投票協作（詳見 [開發規格書](docs/TokenBridge_spec.md)）。
+後續規劃：`v1.2` 多版型情境與自訂品牌、`v2.0` Supabase 雲端建房與投票協作（詳見 [開發規格書](docs/VarBridge_spec.md)）。
 
 > 預覽中「臺中市政府青年局」等文案僅為 UI 排版示意假字，非官方網站。授權：[MIT License](LICENSE)。

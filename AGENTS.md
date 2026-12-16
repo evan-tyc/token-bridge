@@ -1,6 +1,6 @@
-# AGENTS.md — TokenBridge 專案協作規範
+# AGENTS.md — VarBridge 專案協作規範
 
-本文件定義開發與 AI 協作之工程邊界與品質基準，產品與欄位規格見 [開發規格書](docs/TokenBridge_spec.md)。
+本文件定義開發與 AI 協作之工程邊界與品質基準，產品與欄位規格見 [開發規格書](docs/VarBridge_spec.md)。
 
 ## 1. 技術棧與紀律
 

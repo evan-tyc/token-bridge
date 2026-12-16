@@ -353,8 +353,8 @@ export function formatStitchDesignMdExport(config: DesignTokenConfig): string {
   const conflictSuffix =
     dualConflict !== null ? '; dual-background polarity conflict detected' : '';
   const descriptionText = allPass
-    ? `WCAG 2.1 AA validated design tokens exported from TokenBridge (${passedCount}/${totalCount} AA passed${conflictSuffix}).`
-    : `Design tokens exported from TokenBridge (${passedCount}/${totalCount} AA passed; contrast fixes recommended${conflictSuffix}).`;
+    ? `WCAG 2.1 AA validated design tokens exported from VarBridge (${passedCount}/${totalCount} AA passed${conflictSuffix}).`
+    : `Design tokens exported from VarBridge (${passedCount}/${totalCount} AA passed; contrast fixes recommended${conflictSuffix}).`;
 
   const overviewNotices = [
     allPass
@@ -395,20 +395,20 @@ export function formatStitchDesignMdExport(config: DesignTokenConfig): string {
   return [
     '---',
     'version: "alpha"',
-    'name: "TokenBridge Design System"',
+    'name: "VarBridge Design System"',
     `description: "${descriptionText}"`,
     'omitted:',
     '  - section: motion',
-    '    reason: "TokenBridge v1.1 focuses on static visual tokens and WCAG contrast; motion tokens are out of scope."',
+    '    reason: "VarBridge v1.1 focuses on static visual tokens and WCAG contrast; motion tokens are out of scope."',
     '  - section: components',
-    '    reason: "TokenBridge exports platform-agnostic tokens without component-specific variant recipes."',
+    '    reason: "VarBridge exports platform-agnostic tokens without component-specific variant recipes."',
     '---',
     '',
-    '# TokenBridge Design System',
+    '# VarBridge Design System',
     '',
     '## Overview',
     '',
-    `本規範由 TokenBridge 匯出，包含 7 個語意色彩變數、字體（\`${fontOption.label}\`）、全域基準字級（\`${config.fontSizeBasePx}px\`）、基準圓角（\`${config.radiusPx}px\`）、間距密度（\`${spacingOption.label}\` \`${spacingOption.unitPx}px\`）與卡片表面材質（\`${shadowOption.label}\`），可直接供 Google Stitch 視覺解析與 AI 編碼代理實作。`,
+    `本規範由 VarBridge 匯出，包含 7 個語意色彩變數、字體（\`${fontOption.label}\`）、全域基準字級（\`${config.fontSizeBasePx}px\`）、基準圓角（\`${config.radiusPx}px\`）、間距密度（\`${spacingOption.label}\` \`${spacingOption.unitPx}px\`）與卡片表面材質（\`${shadowOption.label}\`），可直接供 Google Stitch 視覺解析與 AI 編碼代理實作。`,
     '',
     ...overviewNotices,
     '- **核心原則**：高對比可讀性（WCAG 2.1 AA）、元件彈性高度不寫死、顏色必搭配文字或圖示傳達狀態。',

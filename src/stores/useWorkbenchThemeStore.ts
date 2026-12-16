@@ -2,7 +2,7 @@ import { defineStore } from 'pinia';
 import { computed, ref } from 'vue';
 import type { WorkbenchTheme } from '@/types/tokens';
 
-export const WORKBENCH_THEME_STORAGE_KEY = 'tokenbridge:workbench-theme';
+export const WORKBENCH_THEME_STORAGE_KEY = 'varbridge:workbench-theme';
 
 /** 依 localStorage 與系統 prefers-color-scheme 解析初始工作台主題 */
 export function resolveInitialWorkbenchTheme(): WorkbenchTheme {

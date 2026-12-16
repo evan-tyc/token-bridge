@@ -1,7 +1,7 @@
 import type { DesignTokenConfig } from '@/types/tokens';
 import { sanitizeTokenConfig } from '@/utils/tokenSanitizer';
 
-export const TOKEN_DRAFT_STORAGE_KEY = 'tokenbridge:draft-tokens:v1';
+export const TOKEN_DRAFT_STORAGE_KEY = 'varbridge:draft-tokens:v1';
 
 function getSafeLocalStorage(): Storage | null {
   if (typeof window === 'undefined' || typeof window.localStorage === 'undefined') {

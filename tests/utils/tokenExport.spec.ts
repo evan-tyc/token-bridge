@@ -269,7 +269,7 @@ describe('tokenExport utils', () => {
     }
 
     expect(frontMatterBody).toContain('version: "alpha"');
-    expect(frontMatterBody).toContain('name: "TokenBridge Design System"');
+    expect(frontMatterBody).toContain('name: "VarBridge Design System"');
     expect(frontMatterBody).toContain('5/5 AA passed');
     expect(frontMatterBody).not.toContain('- section: spacing');
     expect(frontMatterBody).toContain('- section: motion');
@@ -278,7 +278,7 @@ describe('tokenExport utils', () => {
     expect(frontMatterBody).not.toContain('standard:');
     expect(frontMatterBody).not.toContain('wcagAA:');
     expect(frontMatterBody).not.toContain('tokens:');
-    expect(markdown).toContain('# TokenBridge Design System');
+    expect(markdown).toContain('# VarBridge Design System');
 
     const sectionHeadings = [
       '## Overview',

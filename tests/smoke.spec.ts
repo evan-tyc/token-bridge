@@ -68,7 +68,7 @@ describe('App', () => {
     });
 
     const text = wrapper.text();
-    expect(text).toContain('TokenBridge 設計對齊工作台');
+    expect(text).toContain('VarBridge 設計對齊工作台');
     expect(text).toContain('v1.1');
     expect(wrapper.get('#preview-navbar-search').attributes('name')).toBe('preview-navbar-search');
     expect(wrapper.get('#preview-privacy-agree').attributes('type')).toBe('checkbox');

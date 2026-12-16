@@ -95,7 +95,7 @@ function pushBounded(
     : [...stack, entry];
 }
 
-/** TokenBridge 設計 Token 核心狀態管理 */
+/** VarBridge 設計 Token 核心狀態管理 */
 export const useTokenStore = defineStore('tokens', () => {
   const tokens = shallowRef<DesignTokenConfig>(createDefaultTokens());
   const undoStack = shallowRef<TokenHistoryEntry[]>([]);

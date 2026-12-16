@@ -73,7 +73,7 @@ describe('ExportCodeModal', () => {
     expect(wrapper.get('[data-testid="export-filename"]').text()).toBe('tokens.json');
 
     await tabs[3]!.trigger('click');
-    expect(wrapper.get('pre code').text()).toContain('# TokenBridge Design System');
+    expect(wrapper.get('pre code').text()).toContain('# VarBridge Design System');
     expect(wrapper.get('[data-testid="export-filename"]').text()).toBe('DESIGN.md');
     wrapper.unmount();
   });

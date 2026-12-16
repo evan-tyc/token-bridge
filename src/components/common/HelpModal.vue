@@ -110,8 +110,8 @@ const KEYBOARD_SHORTCUTS = [
     <template #title> 使用說明<span class="hidden md:inline">與快捷鍵</span> </template>
 
     <template #description>
-      <span class="hidden md:inline">TokenBridge 快速上手步驟、WCAG 檢核機制與鍵盤操作速查。</span>
-      <span class="md:hidden">TokenBridge 快速上手步驟與 WCAG 檢核機制。</span>
+      <span class="hidden md:inline">VarBridge 快速上手步驟、WCAG 檢核機制與鍵盤操作速查。</span>
+      <span class="md:hidden">VarBridge 快速上手步驟與 WCAG 檢核機制。</span>
     </template>
 
     <section aria-labelledby="help-quickstart-heading" class="space-y-3">

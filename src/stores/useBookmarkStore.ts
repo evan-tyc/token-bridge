@@ -4,7 +4,7 @@ import { cloneTokens } from '@/constants/tokens';
 import type { DesignTokenConfig, LocalColorBookmark } from '@/types/tokens';
 import { isPlainRecord, sanitizeTokenConfig } from '@/utils/tokenSanitizer';
 
-export const LOCAL_BOOKMARKS_STORAGE_KEY = 'tokenbridge:local-bookmarks';
+export const LOCAL_BOOKMARKS_STORAGE_KEY = 'varbridge:local-bookmarks';
 export const MAX_LOCAL_BOOKMARKS = 12;
 
 export type SaveBookmarkResult =

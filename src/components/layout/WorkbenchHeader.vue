@@ -93,13 +93,13 @@ onBeforeUnmount(() => {
         class="flex h-7 w-7 shrink-0 items-center justify-center border border-brand bg-brand text-brand-ink"
         aria-hidden="true"
       >
-        <span class="font-mono text-xs font-semibold tracking-tighter">TB</span>
+        <span class="font-mono text-xs font-semibold tracking-tighter">VB</span>
       </div>
       <div class="flex min-w-0 items-baseline gap-x-2">
         <h1
           class="sr-only text-sm font-semibold tracking-tight text-zinc-900 sm:not-sr-only sm:truncate dark:text-zinc-100"
         >
-          TokenBridge<span class="hidden sm:inline"> 設計對齊工作台</span>
+          VarBridge<span class="hidden sm:inline"> 設計對齊工作台</span>
         </h1>
         <span
           class="hidden shrink-0 font-mono text-xs text-zinc-500 sm:inline dark:text-gorilla-muted"

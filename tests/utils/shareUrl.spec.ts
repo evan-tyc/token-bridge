@@ -144,10 +144,10 @@ describe('shareUrl utils', () => {
 
   it('builds clean ?t=v2.... share URLs while preserving room query params and hash', () => {
     const config = createDefaultTokens();
-    const url = buildShareUrl(config, 'https://tokenbridge.dev/?room=tb-12345678&t=old#preview');
+    const url = buildShareUrl(config, 'https://varbridge.dev/?room=tb-12345678&t=old#preview');
 
     expect(url).toBe(
-      'https://tokenbridge.dev/?room=tb-12345678&t=v2.1D4ED8.0369A1.F8FAFC.FFFFFF.0F172A.475569.L.6.16.n.m.s#preview',
+      'https://varbridge.dev/?room=tb-12345678&t=v2.1D4ED8.0369A1.F8FAFC.FFFFFF.0F172A.475569.L.6.16.n.m.s#preview',
     );
     expect(url).not.toContain('%23');
     expect(url).not.toContain('%2E');
@@ -168,17 +168,17 @@ describe('shareUrl utils', () => {
   });
 
   it('strips only the t param via stripShareParamFromUrl and clearShareParamFromLocation', () => {
-    expect(stripShareParamFromUrl('https://tokenbridge.dev/?room=tb-12345678')).toBeNull();
+    expect(stripShareParamFromUrl('https://varbridge.dev/?room=tb-12345678')).toBeNull();
     expect(
       stripShareParamFromUrl(
-        'https://tokenbridge.dev/?t=v1.1D4ED8.0369A1.F8FAFC.FFFFFF.0F172A.475569.L.6.16',
+        'https://varbridge.dev/?t=v1.1D4ED8.0369A1.F8FAFC.FFFFFF.0F172A.475569.L.6.16',
       ),
-    ).toBe('https://tokenbridge.dev/');
+    ).toBe('https://varbridge.dev/');
     expect(
       stripShareParamFromUrl(
-        'https://tokenbridge.dev/?room=tb-12345678&t=v1.1D4ED8.0369A1.F8FAFC.FFFFFF.0F172A.475569.L.6.16#top',
+        'https://varbridge.dev/?room=tb-12345678&t=v1.1D4ED8.0369A1.F8FAFC.FFFFFF.0F172A.475569.L.6.16#top',
       ),
-    ).toBe('https://tokenbridge.dev/?room=tb-12345678#top');
+    ).toBe('https://varbridge.dev/?room=tb-12345678#top');
 
     const replaceSpy = vi.spyOn(window.history, 'replaceState');
 

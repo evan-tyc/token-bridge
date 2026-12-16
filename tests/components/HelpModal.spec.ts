@@ -73,7 +73,7 @@ describe('HelpModal', () => {
 
     const desc = wrapper.get('#help-modal-description');
     expect(desc.get('span.hidden.md\\:inline').text()).toContain('鍵盤操作速查');
-    expect(desc.get('span.md\\:hidden').text()).toBe('TokenBridge 快速上手步驟與 WCAG 檢核機制。');
+    expect(desc.get('span.md\\:hidden').text()).toBe('VarBridge 快速上手步驟與 WCAG 檢核機制。');
 
     const shortcutsSection = wrapper.get('[data-testid="help-shortcuts-section"]');
     expect(shortcutsSection.classes()).toContain('hidden');
